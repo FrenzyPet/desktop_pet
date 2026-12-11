@@ -25,3 +25,11 @@
 - `make run` — собрать и запустить
 - `make test` — тесты (именно через make: без Xcode голый `swift test` не находит плагин Swift Testing)
 - `make format` — форматирование
+
+## Скиллы
+
+В `.claude/skills/` лежат `ponytail` (минимальное изменение, которое полностью решает задачу)
+и `ponytail-review` (ревью изменения). Это копии из
+[DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) на коммите `ebd1742`
+под лицензией MIT. Файлы не правим: чтобы обновить, копируем свежие `skills/<имя>/SKILL.md`
+из того же репозитория.
