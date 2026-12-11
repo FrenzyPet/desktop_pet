@@ -10,7 +10,8 @@ app.setActivationPolicy(.accessory)  // без иконки в Dock
 let size = NSSize(width: 64, height: 64)
 let visible = NSScreen.main?.visibleFrame ?? .zero
 let window = NSWindow(
-    contentRect: NSRect(origin: NSPoint(x: visible.midX - size.width / 2, y: visible.minY), size: size),
+    contentRect: NSRect(
+        origin: NSPoint(x: visible.midX - size.width / 2, y: visible.minY), size: size),
     styleMask: .borderless,
     backing: .buffered,
     defer: false
@@ -32,7 +33,8 @@ window.orderFrontRegardless()
 let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 statusItem.button?.title = "🐾"
 let menu = NSMenu()
-menu.addItem(NSMenuItem(title: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+menu.addItem(
+    NSMenuItem(title: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 statusItem.menu = menu
 
 app.run()
