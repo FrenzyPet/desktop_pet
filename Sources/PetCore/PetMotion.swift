@@ -3,6 +3,7 @@ struct PetMotion {
     private enum State {
         case sitting
         case idleClip(String)
+        case purring
         case standingUp(Walk)
         case walking(Walk)
         case eating
@@ -31,6 +32,7 @@ struct PetMotion {
         switch state {
         case .sitting: .pose(.sit)
         case .idleClip(let name): .idleClip(name)
+        case .purring: .idleClip("purr")
         case .standingUp: .transition(from: .sit, to: .walk)
         case .walking: .pose(.walk)
         case .eating: .eat
@@ -45,16 +47,29 @@ struct PetMotion {
         switch state {
         case .walking, .falling: .frame
         case .sitting: .after(idle.pause(using: &rng))
-        case .idleClip, .standingUp, .sittingDown, .held, .eating: .none
+        case .idleClip, .purring, .standingUp, .sittingDown, .held, .eating: .none
         }
     }
 
     private var horizontal: ClosedRange<Double> { facesLeft ? left : right }
 
+    var canPet: Bool {
+        guard placed else { return false }
+        switch state {
+        case .sitting, .idleClip: return true
+        default: return false
+        }
+    }
+
+    mutating func purr() {
+        wanderer?.reset()
+        state = .purring
+    }
+
     var canFeed: Bool {
         guard placed, mealTarget == nil else { return false }
         switch state {
-        case .sitting, .idleClip, .standingUp, .walking: return true
+        case .sitting, .idleClip, .purring, .standingUp, .walking: return true
         case .held, .falling, .sittingDown, .eating: return false
         }
     }
@@ -174,7 +189,7 @@ struct PetMotion {
         case .eating:
             mealTarget = nil
             state = .sitting
-        case .sittingDown, .idleClip: state = .sitting
+        case .sittingDown, .idleClip, .purring: state = .sitting
         default: break
         }
     }

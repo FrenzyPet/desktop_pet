@@ -24,6 +24,7 @@ final class PetController {
     private let schedule: (TimeInterval, DispatchWorkItem) -> Void
     private var pendingTick: DispatchWorkItem?
     private var pendingAutosave: DispatchWorkItem?
+    private var stroke: PettingGesture?
     private var rng = SystemRandomNumberGenerator()
 
     private(set) var needsUpdate = false
@@ -78,6 +79,7 @@ final class PetController {
     }
 
     func place(in visible: CGRect) {
+        stroke = nil
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
         let tail = width * pet.anchorPoint.x
@@ -105,6 +107,19 @@ final class PetController {
     func feed() {
         guard canFeed else { return }
         send(.feed)
+    }
+
+    func movePointer(over point: CGPoint, at time: TimeInterval) {
+        guard simulation.canPet, pet.manifest.clips["purr"]?.loop == false else { return }
+        if stroke == nil {
+            stroke = PettingGesture(x: point.x, y: point.y, time: time)
+        } else if stroke?.move(x: point.x, y: point.y, time: time) == true {
+            send(.pet)
+        }
+    }
+
+    func endStroke() {
+        stroke = nil
     }
 
     func pickUp(at point: CGPoint) {
@@ -152,6 +167,7 @@ final class PetController {
         let interval = timeSinceLastEvent()
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep, using: &rng)
+        if !simulation.canPet { stroke = nil }
         for command in commands {
             switch command {
             case .position(let x, let y, let facesLeft):

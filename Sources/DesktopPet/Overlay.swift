@@ -225,6 +225,7 @@ final class OverlayScene: SKScene {
     func handleMouseEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            controller?.endStroke()
             heldButtons.insert(event.buttonNumber)
             if event.type == .leftMouseDown, let point = localPoint(event),
                 pet.hits(pet.convert(point, from: self))
@@ -244,6 +245,11 @@ final class OverlayScene: SKScene {
         case .mouseMoved:
             // После системного перетаскивания монитор может пропустить mouseUp.
             cancelMouseInteraction()
+            if let point = localPoint(event), pet.hits(pet.convert(point, from: self)) {
+                controller?.movePointer(over: point, at: event.timestamp)
+            } else {
+                controller?.endStroke()
+            }
         default:
             return
         }
