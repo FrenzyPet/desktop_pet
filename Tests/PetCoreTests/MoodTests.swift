@@ -1,14 +1,15 @@
-import PetCore
 import Testing
+
+@testable import PetCore
 
 @Test func sixHoursWithoutFoodMakeSenecaHungry() {
     var needs = Needs()
     var mood = Mood(needs: needs)
     #expect(mood == .serene)
-    needs.advance(by: 3 * 3600)
+    needs.advance(by: 3 * 3600, sleeping: false)
     mood.update(for: needs)
     #expect(mood == .content)
-    needs.advance(by: 3 * 3600)
+    needs.advance(by: 3 * 3600, sleeping: false)
     mood.update(for: needs)
     #expect(mood == .hungry)
 }

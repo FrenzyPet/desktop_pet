@@ -2,6 +2,9 @@
 public enum Mood: Equatable, Sendable {
     case serene, content, bored, hungry, sleepy, aloof
 
+    static let sleepyThreshold = 0.30
+    static let sereneThreshold = 0.80
+
     public init(needs: Needs) {
         self = .content
         update(for: needs)
@@ -14,13 +17,13 @@ public enum Mood: Equatable, Sendable {
             self = .aloof
         } else if isLow(needs.satiety, for: .hungry, enter: 0.30, exit: 0.40) {
             self = .hungry
-        } else if isLow(needs.energy, for: .sleepy, enter: 0.30, exit: 0.40) {
+        } else if isLow(needs.energy, for: .sleepy, enter: Self.sleepyThreshold, exit: 0.40) {
             self = .sleepy
         } else if isLow(needs.mood, for: .bored, enter: 0.40, exit: 0.50) {
             self = .bored
         } else {
             let lowest = min(needs.satiety, needs.energy, needs.mood)
-            let serene = self == .serene ? lowest > 0.70 : lowest >= 0.80
+            let serene = self == .serene ? lowest > 0.70 : lowest >= Self.sereneThreshold
             self = serene ? .serene : .content
         }
     }

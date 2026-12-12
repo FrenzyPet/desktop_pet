@@ -3,6 +3,7 @@ import Foundation
 /// Потребности питомца. Каждое значение в диапазоне 0...1, где 1 — полностью удовлетворено.
 public struct Needs: Equatable, Codable, Sendable {
     private static let hourlyDecay = (satiety: 0.125, energy: 0.10, mood: 0.05)
+    private static let hourlyRecovery = 0.20
 
     public private(set) var satiety: Double
     public private(set) var energy: Double
@@ -23,13 +24,18 @@ public struct Needs: Equatable, Codable, Sendable {
         )
     }
 
-    /// Убывание за время бодрствования без ухода. Интервал в секундах передаёт оболочка.
-    public mutating func advance(by seconds: TimeInterval) {
+    /// Изменение шкал за один интервал сна или бодрствования в секундах.
+    mutating func advance(by seconds: TimeInterval, sleeping: Bool) {
         guard seconds.isFinite, seconds > 0 else { return }
         let hours = seconds / 3600
+        let energyRate = sleeping ? Self.hourlyRecovery : -Self.hourlyDecay.energy
         satiety = Self.clamp(satiety - Self.hourlyDecay.satiety * hours)
-        energy = Self.clamp(energy - Self.hourlyDecay.energy * hours)
+        energy = Self.clamp(energy + energyRate * hours)
         mood = Self.clamp(mood - Self.hourlyDecay.mood * hours)
+    }
+
+    func sleepTimeToReachEnergy(_ target: Double) -> TimeInterval {
+        max(0, target - energy) / Self.hourlyRecovery * 3600
     }
 
     private static func clamp(_ value: Double) -> Double {
