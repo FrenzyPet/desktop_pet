@@ -92,6 +92,8 @@ final class PetSprite: SKSpriteNode {
                 bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
                     | CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw SpriteError.invalidSheet(manifest.sheet) }
+        // RGB — ключ палитры. Назначаем sRGB без пересчёта байтов по профилю PNG.
+        let image = image.copy(colorSpace: space) ?? image
         mask.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         try SpritePalette.apply(colors, to: mask)
         guard let sheet = mask.makeImage() else { throw SpriteError.invalidSheet(manifest.sheet) }
