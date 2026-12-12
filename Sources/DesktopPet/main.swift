@@ -9,7 +9,10 @@ do {
     let pet = try PetSprite(
         coat: defaults.string(forKey: "OverlayCoat"), eyes: defaults.string(forKey: "OverlayEyes"))
     if defaults.bool(forKey: "OverlayFlip") { pet.xScale *= -1 }
-    overlay = try Overlay(pet: pet, previewClip: defaults.string(forKey: "OverlayClip"))
+    let store = PetStore(
+        url: URL.applicationSupportDirectory.appending(path: "DesktopPet/state.json"))
+    overlay = try Overlay(
+        pet: pet, previewClip: defaults.string(forKey: "OverlayClip"), store: store)
 } catch {
     NSLog("Не удалось загрузить спрайты Сенеки: %@", String(describing: error))
     exit(EXIT_FAILURE)
