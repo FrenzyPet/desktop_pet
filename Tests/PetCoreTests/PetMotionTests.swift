@@ -103,6 +103,8 @@ func walkWaitsForTransitionsAndUsesFacingBounds(left: Bool) {
     #expect(pet.nextIdlePause(using: &rng) != nil)
 }
 
+private let clipsBeforeWalk = 15...30
+
 @Test func wandersBetweenRestsAndChoosesDifferentDestinations() throws {
     var pet = PetMotion()
     pet.place(facingLeft: 50...920, facingRight: 80...950, vertical: 20...400, center: 500)
@@ -112,14 +114,14 @@ func walkWaitsForTransitionsAndUsesFacingBounds(left: Bool) {
     var distances = Set<Double>()
     for _ in 0..<20 {
         var clips = 0
-        for _ in 0..<8 {
+        for _ in 0...clipsBeforeWalk.upperBound {
             let pause = try #require(pet.nextIdlePause(using: &rng))
             #expect((2...16).contains(pause))
             guard let clip = pet.idlePauseFinished(using: &rng) else { break }
             #expect(clip == "blink" || clip == "tailTwitch")
             clips += 1
         }
-        #expect((3...7).contains(clips))
+        #expect(clipsBeforeWalk.contains(clips))
         counts.insert(clips)
         try #require(pet.animation == .transition(from: .sit, to: .walk))
         let start = pet.x
@@ -143,7 +145,7 @@ func wanderUsesCurrentFloorAndCountsDistanceAfterTurning(left: Bool) {
     var rng = TestRandom()
     pet.place(facingLeft: 0...95, facingRight: 32...127, vertical: 0...100, center: left ? 0 : 127)
     pet.start(walkingTo: nil)
-    for _ in 0..<16 {
+    for _ in 0...clipsBeforeWalk.upperBound {
         #expect(pet.idlePauseFinished(using: &rng) != nil)
         #expect(pet.facesLeft == left)
         #expect(pet.x == (left ? 0 : 127))
@@ -151,7 +153,7 @@ func wanderUsesCurrentFloorAndCountsDistanceAfterTurning(left: Bool) {
 
     #expect(pet.nextIdlePause(using: &rng) != nil)
     pet.place(facingLeft: 0...96, facingRight: 32...128, vertical: 0...100, center: 64)
-    for _ in 0..<8 where pet.animation == .pose(.sit) {
+    for _ in 0...clipsBeforeWalk.upperBound where pet.animation == .pose(.sit) {
         _ = pet.idlePauseFinished(using: &rng)
     }
     #expect(pet.facesLeft != left)
@@ -167,14 +169,16 @@ func wanderUsesCurrentFloorAndCountsDistanceAfterTurning(left: Bool) {
     var rng = TestRandom()
     pet.start(walkingTo: nil)
     for _ in 0..<3 {
-        for _ in 0..<3 { #expect(pet.idlePauseFinished(using: &rng) != nil) }
+        for _ in 0..<clipsBeforeWalk.lowerBound {
+            #expect(pet.idlePauseFinished(using: &rng) != nil)
+        }
         pet.pickUp(atX: pet.x, y: pet.y)
         #expect(pet.idlePauseFinished(using: &rng) == nil)
         #expect(pet.animation == .pose(.held))
         pet.release()
         pet.transitionFinished(pet.animation)
     }
-    for _ in 0..<8 where pet.animation == .pose(.sit) {
+    for _ in 0...clipsBeforeWalk.upperBound where pet.animation == .pose(.sit) {
         _ = pet.idlePauseFinished(using: &rng)
     }
     #expect(pet.animation == .transition(from: .sit, to: .walk))
@@ -187,7 +191,9 @@ func wanderUsesCurrentFloorAndCountsDistanceAfterTurning(left: Bool) {
     pet.transitionFinished(pet.animation)
     pet.advance(by: 2)
     pet.transitionFinished(pet.animation)
-    for _ in 0..<20 { #expect(pet.idlePauseFinished(using: &rng) != nil) }
+    for _ in 0...clipsBeforeWalk.upperBound {
+        #expect(pet.idlePauseFinished(using: &rng) != nil)
+    }
     #expect(pet.x == 250)
     #expect(pet.animation == .pose(.sit))
 }
