@@ -5,6 +5,30 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+@Test func overnightGapAdvancesNeedsOnlyOnceAndKeepsFrameTimeSeparate() throws {
+    _ = NSApplication.shared
+    let pet = try PetSprite()
+    var time = 100.0
+    let controller = PetController(pet: pet, now: { time })
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 600))
+    controller.pickUp(at: pet.position)
+    controller.drag(to: CGPoint(x: 300, y: 400))
+    controller.release()
+    controller.update(at: 10)
+
+    // Mac спал 7,5 часа без перезапуска приложения и без скрытия панели.
+    time += 7.5 * 3600
+    controller.update(at: 10.1)
+    let sleep = controller.simulation.sleep
+    #expect(sleep.isSleeping)
+    #expect(abs(sleep.needs.satiety - 0.0625) < 1e-12)
+    #expect(abs(pet.position.y - 391) < 0.01)
+    controller.update(at: 10.2)
+    #expect(controller.simulation.sleep.needs == sleep.needs)
+    #expect(abs(pet.position.y - 364) < 0.01)
+}
+
+@MainActor
 @Test func needsUseElapsedTimeAcrossPausesWithoutAnotherTimer() throws {
     _ = NSApplication.shared
     let pet = try PetSprite()
