@@ -7,14 +7,23 @@ final class Overlay: NSObject, NSApplicationDelegate {
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
     private let view = OverlayView()
-    private let scene: OverlayScene
+    let scene: OverlayScene
     private var mouseMonitors: [Any] = []
 
-    init(pet: PetSprite, previewClip: String?, store: PetStore? = nil) throws {
+    init(
+        store: PetStore? = nil, previewClip: String? = nil, fps: Int = 0,
+        coat: String? = nil, eyes: String? = nil, flip: Bool = false
+    ) throws {
+        let simulate = previewClip == nil && fps <= 0
+        let session = simulate ? store?.open() : nil
+        let pet = try PetSprite(
+            coat: coat, eyes: eyes, savedCoat: session?.saved?.coat, savedEyes: session?.saved?.eyes
+        )
+        if flip { pet.xScale *= -1 }
         try pet.play(previewClip ?? "sit")
-        scene = OverlayScene(pet: pet)
-        if previewClip == nil && scene.fps <= 0 {
-            scene.controller = PetController(pet: pet, store: store)
+        scene = OverlayScene(pet: pet, fps: fps)
+        if simulate {
+            scene.controller = PetController(pet: pet, session: session)
         }
     }
 
@@ -137,14 +146,15 @@ private final class OverlayView: SKView {
 }
 
 final class OverlayScene: SKScene {
-    let fps = UserDefaults.standard.integer(forKey: "OverlayFPS")
+    let fps: Int
     let pet: PetSprite
     var controller: PetController?
     private var firstUpdate = true
     private var heldButtons: Set<Int> = []
 
-    init(pet: PetSprite) {
+    init(pet: PetSprite, fps: Int = 0) {
         self.pet = pet
+        self.fps = fps
         super.init(size: CGSize(width: 1, height: 1))
         addChild(pet)
     }

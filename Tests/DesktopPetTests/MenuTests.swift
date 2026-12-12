@@ -7,8 +7,8 @@ import Testing
 @MainActor
 @Test func menuTogglesSamePanelAndKeepsQuitAvailable() throws {
     let app = NSApplication.shared
-    let pet = try PetSprite()
-    let overlay = try Overlay(pet: pet, previewClip: "loaf")
+    let overlay = try Overlay(previewClip: "loaf")
+    let pet = overlay.scene.pet
     let menu = overlay.makeMenu()
     overlay.applicationDidFinishLaunching(
         Notification(name: NSApplication.didFinishLaunchingNotification))
@@ -51,8 +51,8 @@ import Testing
 @MainActor
 @Test func hidingEndsDragAndShowingDoesNotSkipFall() throws {
     _ = NSApplication.shared
-    let pet = try PetSprite()
-    let overlay = try Overlay(pet: pet, previewClip: nil)
+    let overlay = try Overlay()
+    let pet = overlay.scene.pet
     let menu = overlay.makeMenu()
     overlay.applicationDidFinishLaunching(
         Notification(name: NSApplication.didFinishLaunchingNotification))

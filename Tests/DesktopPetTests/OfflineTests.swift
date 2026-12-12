@@ -14,7 +14,7 @@ import Testing
     var saves: [DispatchWorkItem] = []
     var ticks: [DispatchWorkItem] = []
     let controller = PetController(
-        pet: try PetSprite(), store: store,
+        pet: try PetSprite(coat: "silver", eyes: "green"), session: store.open(),
         schedule: { delay, work in
             if delay == 60 { saves.append(work) } else { ticks.append(work) }
         },
@@ -25,7 +25,9 @@ import Testing
 
     time = 60
     saves.removeFirst().perform()
-    #expect(try store.load()?.sleep.timeUntilTransition == 1140)
+    let first = try #require(try store.load())
+    #expect(first.sleep.timeUntilTransition == 1140)
+    #expect(first.coat == "silver" && first.eyes == "green")
     #expect(ticks.count == 1 && !ticks[0].isCancelled)
     controller.suspend()
     #expect(ticks[0].isCancelled)
@@ -56,7 +58,7 @@ import Testing
     #expect(try store.load() == nil)
     var time = 0.0
     let first = PetController(
-        pet: try PetSprite(), store: store, now: { .init(total: time, awake: time) })
+        pet: try PetSprite(), session: store.open(), now: { .init(total: time, awake: time) })
     first.suspend()
     time += 30 * 60
     let exit = Date(timeIntervalSince1970: 1_800_000_000)
@@ -67,7 +69,8 @@ import Testing
     #expect(saved.sleep.timeUntilTransition == 1800)
 
     let second = PetController(
-        pet: try PetSprite(), store: store, launchedAt: exit.addingTimeInterval(7 * 24 * 3600),
+        pet: try PetSprite(), session: store.open(),
+        launchedAt: exit.addingTimeInterval(7 * 24 * 3600),
         now: { .init(total: time, awake: time) })
     second.start(walkingTo: nil)
     let restored = second.simulation.sleep
@@ -105,6 +108,26 @@ private func stateJSON(version: Int, elapsed: Int) -> String {
 }
 
 @MainActor
+@Test func legacyStateKeepsSleepAndGainsPaletteDefaults() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    try Data(stateJSON(version: 1, elapsed: 300).utf8).write(to: url)
+    let session = try #require(store.open())
+    let legacy = try #require(session.saved)
+    #expect(legacy.coat == nil && legacy.eyes == nil)
+    let controller = PetController(
+        pet: try PetSprite(), session: session, launchedAt: legacy.savedAt,
+        now: { .init(total: 0, awake: 0) })
+    controller.terminate(at: legacy.savedAt)
+    let saved = try #require(try store.load())
+    #expect(saved.version == 1)
+    #expect(saved.sleep.timeUntilTransition == 900)
+    #expect(saved.coat == "ginger" && saved.eyes == "amber")
+}
+
+@MainActor
 @Test(arguments: [
     "invalid", stateJSON(version: 2, elapsed: 0), stateJSON(version: 1, elapsed: 1200),
 ])
@@ -114,7 +137,8 @@ func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) thro
     defer { try? FileManager.default.removeItem(at: url) }
     let invalid = Data(json.utf8)
     try invalid.write(to: url)
-    let controller = PetController(pet: try PetSprite(), store: PetStore(url: url)) { _, _ in
+    let controller = PetController(pet: try PetSprite(), session: PetStore(url: url).open()) {
+        _, _ in
         Issue.record("При ошибке загрузки автосохранение должно быть отключено")
     }
     controller.terminate()

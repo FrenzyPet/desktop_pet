@@ -58,11 +58,16 @@ struct AnimationManifest: Decodable {
 
 final class PetSprite: SKSpriteNode {
     let manifest: AnimationManifest
+    private(set) var coat: String?
+    private(set) var eyes: String?
     private let textures: [SKTexture]
     private let mask: CGContext
     private var index = 0
 
-    convenience init(bundle: Bundle = .module, coat: String? = nil, eyes: String? = nil) throws {
+    convenience init(
+        bundle: Bundle = .module, coat: String? = nil, eyes: String? = nil,
+        savedCoat: String? = nil, savedEyes: String? = nil
+    ) throws {
         guard let directory = bundle.url(forResource: "Sprites", withExtension: nil)
         else { throw CocoaError(.fileNoSuchFile) }
         let decoder = JSONDecoder()
@@ -71,6 +76,11 @@ final class PetSprite: SKSpriteNode {
             from: Data(contentsOf: directory.appending(path: "animations.json")))
         let palette = try decoder.decode(
             SpritePalette.self, from: Data(contentsOf: directory.appending(path: "palette.json")))
+        // Если цвет исчез из палитры, заменяем только его. Ошибка в явном флаге остаётся ошибкой.
+        let coat =
+            coat ?? savedCoat.flatMap { palette.coats[$0] == nil ? nil : $0 } ?? palette.baseCoat
+        let eyes =
+            eyes ?? savedEyes.flatMap { palette.eyes[$0] == nil ? nil : $0 } ?? palette.baseEyes
         let url = directory.appending(path: manifest.sheet)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
@@ -78,6 +88,8 @@ final class PetSprite: SKSpriteNode {
         try self.init(
             manifest: manifest, image: image,
             colors: palette.replacements(coat: coat, eyes: eyes))
+        self.coat = coat
+        self.eyes = eyes
     }
 
     init(manifest: AnimationManifest, image: CGImage, colors: [UInt32: UInt32]) throws {

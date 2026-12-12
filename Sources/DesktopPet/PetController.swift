@@ -29,7 +29,7 @@ final class PetController {
 
     init(
         pet: PetSprite,
-        store: PetStore? = nil,
+        session: PetStore.Session? = nil,
         launchedAt: Date = Date(),
         schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -40,20 +40,12 @@ final class PetController {
         self.schedule = schedule
         self.now = now
         lastEvent = now()
-        let saved: PetState?
-        do {
-            saved = try store?.load()
-            self.store = store
-        } catch {
-            // Не перезаписываем файл, который эта версия приложения не смогла прочитать.
-            NSLog("Не удалось загрузить состояние Сенеки: %@", String(describing: error))
-            saved = nil
-            self.store = nil
-        }
+        store = session?.store
+        let saved = session?.saved
         simulation = PetSimulation(
             facesLeft: pet.xScale < 0, sleep: saved?.sleep ?? SleepCycle(),
             offlineFor: saved.map { launchedAt.timeIntervalSince($0.savedAt) } ?? 0)
-        if self.store != nil { scheduleAutosave() }
+        if store != nil { scheduleAutosave() }
     }
 
     func terminate(at date: Date = Date()) {
@@ -77,7 +69,8 @@ final class PetController {
 
     private func save(at date: Date) {
         do {
-            try store?.save(PetState(sleep: simulation.sleep, savedAt: date))
+            try store?.save(
+                PetState(sleep: simulation.sleep, savedAt: date, coat: pet.coat, eyes: pet.eyes))
         } catch {
             NSLog("Не удалось сохранить состояние Сенеки: %@", String(describing: error))
         }
