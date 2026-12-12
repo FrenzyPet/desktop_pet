@@ -27,8 +27,9 @@ final class Overlay: NSObject, NSApplicationDelegate {
         scene.addChild(placeholder)
         placeOverlay()
 
-        // Для замеров в M1 запускаем с -OverlayFPS 15 или 60.
-        view.preferredFramesPerSecond = scene.fps == 60 ? 60 : 15
+        if scene.fps > 0 {
+            view.preferredFramesPerSecond = scene.fps
+        }
         if scene.fps == 60 {
             let move = SKAction.moveBy(x: 128, y: 0, duration: 2)
             placeholder.run(.repeatForever(.sequence([move, move.reversed()])))
@@ -59,6 +60,6 @@ private final class OverlayScene: SKScene {
 
     override func didFinishUpdate() {
         // При запуске и смене экрана сначала рисуем один кадр.
-        if fps == 0 { view?.isPaused = true }
+        if fps <= 0 { view?.isPaused = true }
     }
 }
