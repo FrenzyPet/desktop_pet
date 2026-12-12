@@ -25,11 +25,15 @@ public struct Needs: Equatable, Codable, Sendable {
     }
 
     /// Изменение шкал за один интервал сна или бодрствования в секундах.
-    mutating func advance(by seconds: TimeInterval, sleeping: Bool) {
-        guard seconds.isFinite, seconds > 0 else { return }
+    mutating func advance(by seconds: TimeInterval, sleeping: Bool, fedAt: TimeInterval? = nil) {
+        guard seconds.isFinite, seconds >= 0 else { return }
         let hours = seconds / 3600
         let energyRate = sleeping ? Self.hourlyRecovery : -Self.hourlyDecay.energy
-        satiety = Self.clamp(satiety - Self.hourlyDecay.satiety * hours)
+        if let fedAt {
+            satiety = Self.clamp(1 - Self.hourlyDecay.satiety * ((seconds - fedAt) / 3600))
+        } else {
+            satiety = Self.clamp(satiety - Self.hourlyDecay.satiety * hours)
+        }
         energy = Self.clamp(energy + energyRate * hours)
         mood = Self.clamp(mood - Self.hourlyDecay.mood * hours)
     }

@@ -1,0 +1,36 @@
+import SpriteKit
+
+/// Три кадра одного размера: полная миска, остатки корма и пустая миска.
+@MainActor
+final class FoodBowl {
+    let node: SKSpriteNode
+    private let frames: [SKTexture]
+
+    init?() {
+        guard
+            let url = Bundle.module.url(
+                forResource: "bowl", withExtension: "png", subdirectory: "Sprites"),
+            let image = NSImage(contentsOf: url)
+        else { return nil }
+        let sheet = SKTexture(image: image)
+        frames = (0..<3).map { index in
+            let rect = CGRect(x: CGFloat(index) / 3, y: 0, width: 1.0 / 3, height: 1)
+            let frame = SKTexture(rect: rect, in: sheet)
+            frame.filteringMode = .nearest
+            return frame
+        }
+        node = SKSpriteNode(texture: frames[0])
+        node.anchorPoint = CGPoint(x: 0.5, y: 0)
+        node.zPosition = 1
+    }
+
+    func empty(over duration: TimeInterval) {
+        node.run(.animate(with: frames, timePerFrame: duration / Double(frames.count)))
+    }
+
+    func remove() {
+        node.removeAllActions()
+        node.removeFromParent()
+        node.texture = frames[0]
+    }
+}

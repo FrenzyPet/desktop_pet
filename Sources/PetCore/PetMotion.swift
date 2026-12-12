@@ -5,6 +5,7 @@ struct PetMotion {
         case idleClip(String)
         case standingUp(Walk)
         case walking(Walk)
+        case eating
         case held(offsetX: Double, offsetY: Double)
         case falling(Fall)
         case sittingDown(from: PetCommand.Pose)
@@ -20,6 +21,7 @@ struct PetMotion {
     private var right = 0.0...0.0
     private var vertical = 0.0...0.0
     private var placed = false
+    private var mealTarget: Double?
 
     init(facesLeft: Bool = false) {
         self.facesLeft = facesLeft
@@ -31,6 +33,7 @@ struct PetMotion {
         case .idleClip(let name): .idleClip(name)
         case .standingUp: .transition(from: .sit, to: .walk)
         case .walking: .pose(.walk)
+        case .eating: .eat
         case .held: .pose(.held)
         case .falling: .pose(.fall)
         case .sittingDown(let from): .transition(from: from, to: .sit)
@@ -42,11 +45,52 @@ struct PetMotion {
         switch state {
         case .walking, .falling: .frame
         case .sitting: .after(idle.pause(using: &rng))
-        case .idleClip, .standingUp, .sittingDown, .held: .none
+        case .idleClip, .standingUp, .sittingDown, .held, .eating: .none
         }
     }
 
     private var horizontal: ClosedRange<Double> { facesLeft ? left : right }
+
+    var canFeed: Bool {
+        guard placed, mealTarget == nil else { return false }
+        switch state {
+        case .sitting, .idleClip, .standingUp, .walking: return true
+        case .held, .falling, .sittingDown, .eating: return false
+        }
+    }
+
+    var bowl: PetCommand.Bowl? {
+        guard let mealTarget else { return nil }
+        if case .eating = state { return .init(x: x, y: y, facesLeft: facesLeft) }
+        let target = min(max(mealTarget, horizontal.lowerBound), horizontal.upperBound)
+        return .init(x: target, y: vertical.lowerBound, facesLeft: facesLeft)
+    }
+
+    mutating func feed() {
+        guard canFeed else { return }
+        wanderer?.reset()
+        // Если впереди тесно, выбираем сторону, где больше места после поворота.
+        let distance = 120.0
+        let leftRoom = min(x, left.upperBound) - left.lowerBound
+        let rightRoom = right.upperBound - max(x, right.lowerBound)
+        if (facesLeft ? leftRoom : rightRoom) < distance && leftRoom != rightRoom {
+            facesLeft = leftRoom > rightRoom
+        }
+        clampPosition()
+        let target =
+            facesLeft ? max(left.lowerBound, x - distance) : min(right.upperBound, x + distance)
+        mealTarget = target
+        guard target != x else {
+            state = .eating
+            return
+        }
+        let path = Walk(from: x, to: target)
+        if case .walking = state {
+            state = .walking(path)
+        } else {
+            state = .standingUp(path)
+        }
+    }
 
     /// Оболочка рассчитывает допустимые координаты лап для обоих направлений.
     mutating func place(
@@ -91,6 +135,7 @@ struct PetMotion {
     }
 
     mutating func pickUp(atX cursorX: Double, y cursorY: Double) {
+        mealTarget = nil
         wanderer?.reset()
         state = .held(offsetX: cursorX - x, offsetY: cursorY - y)
     }
@@ -112,7 +157,7 @@ struct PetMotion {
         case .walking(let walk):
             let step = walk.advance(from: x, by: seconds, within: horizontal)
             x = step.x
-            if step.arrived { state = .sittingDown(from: .walk) }
+            if step.arrived { state = mealTarget == nil ? .sittingDown(from: .walk) : .eating }
         case .falling(var fall):
             let step = fall.advance(from: y, by: seconds, floor: vertical.lowerBound)
             y = step.y
@@ -126,6 +171,9 @@ struct PetMotion {
         guard completed == animation else { return }
         switch state {
         case .standingUp(let walk): state = .walking(walk)
+        case .eating:
+            mealTarget = nil
+            state = .sitting
         case .sittingDown, .idleClip: state = .sitting
         default: break
         }

@@ -57,6 +57,27 @@
         { "index": 21, "ms": 125 }
       ]
     },
+    "eat": {
+      "loop": false,
+      "frames": [
+        { "index": 13, "ms": 100 },
+        { "index": 12, "ms": 100 },
+        { "index": 11, "ms": 100 },
+        { "index": 1, "ms": 120 },
+        { "index": 2, "ms": 120 },
+        { "index": 3, "ms": 360 },
+        { "index": 2, "ms": 220 },
+        { "index": 3, "ms": 280 },
+        { "index": 2, "ms": 160 },
+        { "index": 3, "ms": 340 },
+        { "index": 2, "ms": 120 },
+        { "index": 1, "ms": 130 },
+        { "index": 4, "ms": 120 },
+        { "index": 5, "ms": 250 },
+        { "index": 4, "ms": 100 },
+        { "index": 0, "ms": 80 }
+      ]
+    },
     "sitDown": {
       "loop": false,
       "frames": [
