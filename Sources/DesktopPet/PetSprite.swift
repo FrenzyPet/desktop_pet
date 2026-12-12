@@ -3,6 +3,10 @@ import SpriteKit
 
 enum SpriteError: Error, Equatable {
     case invalidSheet(String)
+    case invalidPalette
+    case unknownCoat(String)
+    case unknownEyes(String)
+    case invalidPixel(String)
     case invalidGeometry
     case invalidClip(String)
     case invalidPose(String)
@@ -58,29 +62,41 @@ final class PetSprite: SKSpriteNode {
     private let mask: CGContext
     private var index = 0
 
-    convenience init(bundle: Bundle = .module) throws {
+    convenience init(bundle: Bundle = .module, coat: String? = nil, eyes: String? = nil) throws {
         guard let directory = bundle.url(forResource: "Sprites", withExtension: nil)
         else { throw CocoaError(.fileNoSuchFile) }
-        let data = try Data(contentsOf: directory.appending(path: "animations.json"))
-        let manifest = try JSONDecoder().decode(AnimationManifest.self, from: data)
+        let decoder = JSONDecoder()
+        let manifest = try decoder.decode(
+            AnimationManifest.self,
+            from: Data(contentsOf: directory.appending(path: "animations.json")))
+        let palette = try decoder.decode(
+            SpritePalette.self, from: Data(contentsOf: directory.appending(path: "palette.json")))
         let url = directory.appending(path: manifest.sheet)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
             let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw SpriteError.invalidSheet(manifest.sheet) }
-        try self.init(manifest: manifest, image: image)
+        try self.init(
+            manifest: manifest, image: image,
+            colors: palette.replacements(coat: coat, eyes: eyes))
     }
 
-    init(manifest: AnimationManifest, image: CGImage) throws {
+    init(manifest: AnimationManifest, image: CGImage, colors: [UInt32: UInt32]) throws {
         self.manifest = manifest
         try manifest.validate(sheetWidth: image.width, sheetHeight: image.height)
 
         guard
+            let space = CGColorSpace(name: CGColorSpace.sRGB),
             let mask = CGContext(
                 data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                bytesPerRow: 0, space: space,
+                bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
+                    | CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw SpriteError.invalidSheet(manifest.sheet) }
+        // RGB — ключ палитры. Назначаем sRGB без пересчёта байтов по профилю PNG.
+        let image = image.copy(colorSpace: space) ?? image
         mask.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        try SpritePalette.apply(colors, to: mask)
+        guard let sheet = mask.makeImage() else { throw SpriteError.invalidSheet(manifest.sheet) }
         self.mask = mask
 
         let w = manifest.width
@@ -88,7 +104,7 @@ final class PetSprite: SKSpriteNode {
         var textures: [SKTexture] = []
         for y in stride(from: 0, to: image.height, by: h) {
             for x in stride(from: 0, to: image.width, by: w) {
-                guard let frame = image.cropping(to: CGRect(x: x, y: y, width: w, height: h))
+                guard let frame = sheet.cropping(to: CGRect(x: x, y: y, width: w, height: h))
                 else { throw SpriteError.invalidSheet(manifest.sheet) }
                 let texture = SKTexture(cgImage: frame)
                 texture.filteringMode = .nearest

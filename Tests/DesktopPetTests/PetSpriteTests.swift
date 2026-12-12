@@ -54,6 +54,23 @@ private func manifest(
 }
 
 @MainActor
+@Test func displayP3TagPreservesPaletteBytes() throws {
+    let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+    let context = try #require(
+        CGContext(
+            data: nil, width: 6, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    let amber = try #require(
+        CGColor(colorSpace: space, components: [1, 203.0 / 255, 82.0 / 255, 1]))
+    context.setFillColor(amber)
+    context.fill(CGRect(x: 0, y: 0, width: 6, height: 4))
+
+    let pet = try PetSprite(
+        manifest: manifest(), image: #require(context.makeImage()), colors: [0xFFCB52: 0x57E49D])
+    #expect(pet.hits(.zero))
+}
+
+@MainActor
 @Test func hitFollowsFramePivotAndDirection() throws {
     // В первом кадре закрашен верхний левый пиксель, в четвёртом — нижний правый.
     let context = try #require(
@@ -63,7 +80,8 @@ private func manifest(
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
     context.fill(CGRect(x: 0, y: 3, width: 1, height: 1))
     context.fill(CGRect(x: 5, y: 0, width: 1, height: 1))
-    let pet = try PetSprite(manifest: manifest(), image: #require(context.makeImage()))
+    let pet = try PetSprite(
+        manifest: manifest(), image: #require(context.makeImage()), colors: [0: 0])
     let scene = OverlayScene(pet: pet)
     func hits(_ x: CGFloat, _ y: CGFloat) -> Bool {
         pet.hits(pet.convert(CGPoint(x: x, y: y), from: scene))
