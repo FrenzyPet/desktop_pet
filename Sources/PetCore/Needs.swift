@@ -1,28 +1,38 @@
 import Foundation
 
 /// Потребности питомца. Каждое значение в диапазоне 0...1, где 1 — полностью удовлетворено.
-/// Заготовка: реальные скорости и правила появятся в M2 (см. docs/ROADMAP.md).
 public struct Needs: Equatable, Codable, Sendable {
-    public var satiety: Double
-    public var energy: Double
-    public var mood: Double
+    private static let hourlyDecay = (satiety: 0.125, energy: 0.10, mood: 0.05)
+
+    public private(set) var satiety: Double
+    public private(set) var energy: Double
+    public private(set) var mood: Double
 
     public init(satiety: Double = 1, energy: Double = 1, mood: Double = 1) {
-        self.satiety = satiety
-        self.energy = energy
-        self.mood = mood
+        self.satiety = Self.clamp(satiety)
+        self.energy = Self.clamp(energy)
+        self.mood = Self.clamp(mood)
     }
 
-    /// Продвигает симуляцию на `seconds`. Время всегда приходит снаружи —
-    /// ядро не читает системные часы, поэтому тестируется детерминированно.
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            satiety: values.decode(Double.self, forKey: .satiety),
+            energy: values.decode(Double.self, forKey: .energy),
+            mood: values.decode(Double.self, forKey: .mood)
+        )
+    }
+
+    /// Убывание за время бодрствования без ухода. Интервал в секундах передаёт оболочка.
     public mutating func advance(by seconds: TimeInterval) {
+        guard seconds.isFinite, seconds > 0 else { return }
         let hours = seconds / 3600
-        satiety = Self.clamp(satiety - 0.10 * hours)
-        energy = Self.clamp(energy - 0.06 * hours)
-        mood = Self.clamp(mood - 0.08 * hours)
+        satiety = Self.clamp(satiety - Self.hourlyDecay.satiety * hours)
+        energy = Self.clamp(energy - Self.hourlyDecay.energy * hours)
+        mood = Self.clamp(mood - Self.hourlyDecay.mood * hours)
     }
 
     private static func clamp(_ value: Double) -> Double {
-        min(1, max(0, value))
+        value.isNaN ? 0 : min(1, max(0, value))
     }
 }
