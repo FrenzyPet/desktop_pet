@@ -98,6 +98,23 @@
         { "index": 0, "ms": 50 }
       ]
     },
+    "purr": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 60 },
+        { "index": 4, "ms": 120 },
+        { "index": 5, "ms": 130, "overlay": "purr-soft.png" },
+        { "index": 5, "ms": 210, "overlay": "purr-loud.png" },
+        { "index": 5, "ms": 120, "overlay": "purr-soft.png" },
+        { "index": 5, "ms": 140 },
+        { "index": 5, "ms": 140, "overlay": "purr-soft.png" },
+        { "index": 5, "ms": 270, "overlay": "purr-loud.png" },
+        { "index": 5, "ms": 140, "overlay": "purr-soft.png" },
+        { "index": 5, "ms": 120 },
+        { "index": 4, "ms": 170 },
+        { "index": 0, "ms": 80 }
+      ]
+    },
     "tailTwitch": {
       "loop": false,
       "frames": [

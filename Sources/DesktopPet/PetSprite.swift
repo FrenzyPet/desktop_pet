@@ -21,6 +21,7 @@ struct AnimationManifest: Decodable {
     struct Clip: Decodable {
         struct Frame: Decodable {
             let index, ms: Int
+            var overlay: String?
         }
 
         let loop: Bool
@@ -61,6 +62,8 @@ final class PetSprite: SKSpriteNode {
     private(set) var coat: String?
     private(set) var eyes: String?
     private let textures: [SKTexture]
+    private var overlays: [String: SKSpriteNode] = [:]
+    private var activeOverlay: SKSpriteNode?
     private let mask: CGContext
     private var index = 0
 
@@ -81,15 +84,31 @@ final class PetSprite: SKSpriteNode {
             coat ?? savedCoat.flatMap { palette.coats[$0] == nil ? nil : $0 } ?? palette.baseCoat
         let eyes =
             eyes ?? savedEyes.flatMap { palette.eyes[$0] == nil ? nil : $0 } ?? palette.baseEyes
-        let url = directory.appending(path: manifest.sheet)
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
-        else { throw SpriteError.invalidSheet(manifest.sheet) }
+        func loadImage(_ name: String) throws -> CGImage {
+            let url = directory.appending(path: name)
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            else { throw SpriteError.invalidSheet(name) }
+            return image
+        }
         try self.init(
-            manifest: manifest, image: image,
+            manifest: manifest, image: loadImage(manifest.sheet),
             colors: palette.replacements(coat: coat, eyes: eyes))
         self.coat = coat
         self.eyes = eyes
+        let names = manifest.clips.values.flatMap { $0.frames.compactMap(\.overlay) }
+        for name in Set(names) {
+            let image = try loadImage(name)
+            guard image.width == manifest.width, image.height == manifest.height else {
+                throw SpriteError.invalidSheet(name)
+            }
+            let texture = SKTexture(cgImage: image)
+            texture.filteringMode = .nearest
+            let node = SKSpriteNode(texture: texture)
+            node.anchorPoint = anchorPoint
+            node.zPosition = 1
+            overlays[name] = node
+        }
     }
 
     init(manifest: AnimationManifest, image: CGImage, colors: [UInt32: UInt32]) throws {
@@ -135,14 +154,14 @@ final class PetSprite: SKSpriteNode {
     func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
         guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
         removeAction(forKey: "clip")
-        show(clip.frames[0].index)
+        show(clip.frames[0])
         scene?.view?.isPaused = false
         if clip.loop && clip.frames.count == 1 { return }
 
         let sequence = SKAction.sequence(
             clip.frames.flatMap { frame in
                 [
-                    SKAction.run { [weak self] in self?.show(frame.index) },
+                    SKAction.run { [weak self] in self?.show(frame) },
                     SKAction.wait(forDuration: Double(frame.ms) / 1000),
                 ]
             })
@@ -155,9 +174,16 @@ final class PetSprite: SKSpriteNode {
         }
     }
 
-    private func show(_ index: Int) {
-        self.index = index
+    private func show(_ frame: AnimationManifest.Clip.Frame) {
+        index = frame.index
         texture = textures[index]
+        // Декор следует за спрайтом, но не попадает в маску кликов.
+        let overlay = frame.overlay.flatMap { overlays[$0] }
+        if activeOverlay !== overlay {
+            activeOverlay?.removeFromParent()
+            activeOverlay = overlay
+            if let overlay { addChild(overlay) }
+        }
     }
 
     func hits(_ point: CGPoint) -> Bool {

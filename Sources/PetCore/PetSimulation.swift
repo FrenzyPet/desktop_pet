@@ -5,6 +5,7 @@ public enum WorldEvent: Equatable, Sendable {
         vertical: ClosedRange<Double>, center: Double)
     case start(walkingTo: Double?)
     case feed
+    case pet
     case pickUp(x: Double, y: Double)
     case drag(x: Double, y: Double)
     case release
@@ -53,6 +54,7 @@ public struct PetSimulation {
     private var isSuspended = false
     private var hasStarted = false
     public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
+    public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
     public private(set) var sleep: SleepCycle
 
     public init(
@@ -111,6 +113,10 @@ public struct PetSimulation {
         case .feed:
             guard hasStarted else { return [] }
             motion.feed()
+        case .pet:
+            guard canPet else { return [] }
+            motion.purr()
+            sleep.pet()
         case .pickUp(let x, let y):
             motion.pickUp(atX: x, y: y)
         case .drag(let x, let y):

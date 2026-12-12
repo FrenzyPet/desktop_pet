@@ -1,0 +1,96 @@
+import AppKit
+import SpriteKit
+import Testing
+
+@testable import DesktopPet
+
+@MainActor
+@Test(arguments: [false, true])
+func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws {
+    _ = NSApplication.shared
+    let area = CGRect(x: 0, y: 0, width: 600, height: 400)
+    let panel = NSPanel(contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
+    let view = SKView(frame: area)
+    panel.contentView = view
+    let pet = try PetSprite()
+    if left { pet.xScale *= -1 }
+    let scene = OverlayScene(pet: pet)
+    scene.size = area.size
+    view.presentScene(scene)
+    var ticks: [DispatchWorkItem] = []
+    let controller = PetController(pet: pet) { _, work in ticks.append(work) }
+    scene.controller = controller
+    controller.place(in: area)
+    controller.start(walkingTo: nil)
+    view.isPaused = true
+    let first = try #require(ticks.first)
+
+    func send(_ x: CGFloat, _ time: Double, _ type: NSEvent.EventType = .mouseMoved) throws {
+        let point = CGPoint(x: 300 + (left ? -x : x), y: 60)
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: time,
+                windowNumber: panel.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 1))
+        scene.handleMouseEvent(event)
+    }
+    // Прозрачная часть кадра над хвостом разрывает жест.
+    try send(-4, 0)
+    try send(16, 0.1)
+    try send(-50, 0.15)
+    try send(-4, 0.2)
+    try send(16, 0.3)
+    try send(16, 0.31, .rightMouseDown)
+    try send(16, 0.32, .rightMouseUp)
+    try send(-4, 0.4)
+    try send(16, 0.5)
+    #expect(view.isPaused && !first.isCancelled)
+    try send(-4, 0.6)
+    #expect(!view.isPaused && first.isCancelled)
+    #expect(pet.hasActions() && !controller.simulation.canPet)
+    #expect(pet.position == CGPoint(x: 300, y: 0))
+    try send(-4, 0.7, .leftMouseDown)
+    try send(36, 0.8, .leftMouseDragged)
+    #expect(pet.position.x == (left ? 260 : 340))
+    try send(36, 0.9, .leftMouseUp)
+    #expect(ticks.count == 1)
+}
+
+@MainActor
+@Test func purrUsesClosedEyesAndClickThroughRipplesThenReturnsToRest() throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite(coat: "silver", eyes: "green")
+    let scene = OverlayScene(pet: pet)
+    scene.size = CGSize(width: 600, height: 400)
+    renderer.scene = scene
+    var ticks: [DispatchWorkItem] = []
+    let controller = PetController(pet: pet) { _, work in ticks.append(work) }
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    let sitting = pet.texture
+    func stroke() {
+        for step in 0...2 {
+            controller.movePointer(
+                over: CGPoint(x: step == 1 ? 316 : 296, y: 60), at: Double(step) / 10)
+        }
+    }
+    stroke()
+    for i in 0...28 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(pet.texture !== sitting)
+    #expect(pet.children.count == 1)
+    #expect(!pet.hits(CGPoint(x: 19, y: 28)))
+    stroke()
+    for i in 29...180 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(pet.children.isEmpty && pet.texture === sitting)
+    #expect(!pet.hasActions() && controller.simulation.canPet)
+    #expect(ticks.count == 2)
+
+    stroke()
+    for i in 181...209 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(pet.children.count == 1)
+    controller.feed()
+    #expect(pet.children.isEmpty)
+    #expect(!controller.canFeed)
+}
