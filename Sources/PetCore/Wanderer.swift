@@ -12,7 +12,7 @@ struct Wanderer {
         facingRight right: ClosedRange<Double>,
         using rng: inout some RandomNumberGenerator
     ) -> Double? {
-        let remaining = remainingClips ?? Int.random(in: 15...30, using: &rng)
+        let remaining = remainingClips ?? Int.random(in: 5...8, using: &rng)
         guard remaining == 0 else {
             remainingClips = remaining - 1
             return nil
