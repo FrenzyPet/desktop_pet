@@ -1,5 +1,5 @@
 /// Пауза в секундах от конца предыдущей вставки. Иногда Сенека долго смотрит в одну точку.
-public struct IdleRoutine {
+struct IdleRoutine {
     static let steps: [(clip: String, pause: ClosedRange<Double>)] = [
         ("blink", 3...4.5),
         ("tailTwitch", 4...6),
@@ -12,13 +12,13 @@ public struct IdleRoutine {
     ]
     private var index = 0
 
-    public init() {}
+    func pause(using rng: inout some RandomNumberGenerator) -> Double {
+        Double.random(in: Self.steps[index].pause, using: &rng)
+    }
 
-    public mutating func next(using rng: inout some RandomNumberGenerator) -> (
-        clip: String, pause: Double
-    ) {
-        let step = Self.steps[index]
+    mutating func nextClip() -> String {
+        let clip = Self.steps[index].clip
         index = (index + 1) % Self.steps.count
-        return (step.clip, Double.random(in: step.pause, using: &rng))
+        return clip
     }
 }
