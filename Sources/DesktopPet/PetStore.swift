@@ -3,7 +3,14 @@ import PetCore
 
 struct PetStore {
     enum LoadError: Error {
-        case unsupportedVersion(Int)
+        case olderVersion(Int)
+        case newerVersion(Int)
+        case corrupt
+        case unreadable
+    }
+
+    private struct Header: Decodable {
+        let version: Int
     }
 
     let url: URL
@@ -14,23 +21,30 @@ struct PetStore {
     }
 
     // Спрайт и симуляция должны стартовать из одного снимка.
-    func open() -> Session? {
+    func open() throws(LoadError) -> Session {
         do {
             return Session(store: self, saved: try load())
         } catch {
-            // Не перезаписываем файл, который эта версия приложения не смогла прочитать.
             NSLog("Не удалось загрузить состояние Сенеки: %@", String(describing: error))
-            return nil
+            if let reason = error as? LoadError { throw reason }
+            if error is DecodingError { throw .corrupt }
+            throw .unreadable
         }
     }
 
     func load() throws -> PetState? {
         do {
-            let state = try JSONDecoder().decode(PetState.self, from: Data(contentsOf: url))
-            guard state.version == PetState.currentVersion else {
-                throw LoadError.unsupportedVersion(state.version)
+            let data = try Data(contentsOf: url)
+            let decoder = JSONDecoder()
+            // У другой версии может не быть ни одного из ожидаемых полей, кроме version.
+            let header = try decoder.decode(Header.self, from: data)
+            if header.version < PetState.currentVersion {
+                throw LoadError.olderVersion(header.version)
             }
-            return state
+            if header.version > PetState.currentVersion {
+                throw LoadError.newerVersion(header.version)
+            }
+            return try decoder.decode(PetState.self, from: data)
         } catch CocoaError.fileReadNoSuchFile {
             return nil
         }

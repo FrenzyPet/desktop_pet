@@ -14,7 +14,7 @@ import Testing
     var saves: [DispatchWorkItem] = []
     var ticks: [DispatchWorkItem] = []
     let controller = PetController(
-        pet: try PetSprite(coat: "silver", eyes: "green"), session: store.open(),
+        pet: try PetSprite(coat: "silver", eyes: "green"), session: try store.open(),
         schedule: { delay, work in
             if delay == 60 { saves.append(work) } else { ticks.append(work) }
         },
@@ -58,7 +58,7 @@ import Testing
     #expect(try store.load() == nil)
     var time = 0.0
     let first = PetController(
-        pet: try PetSprite(), session: store.open(), now: { .init(total: time, awake: time) })
+        pet: try PetSprite(), session: try store.open(), now: { .init(total: time, awake: time) })
     first.suspend()
     time += 30 * 60
     let exit = Date(timeIntervalSince1970: 1_800_000_000)
@@ -69,7 +69,7 @@ import Testing
     #expect(saved.sleep.timeUntilTransition == 1800)
 
     let second = PetController(
-        pet: try PetSprite(), session: store.open(),
+        pet: try PetSprite(), session: try store.open(),
         launchedAt: exit.addingTimeInterval(7 * 24 * 3600),
         now: { .init(total: time, awake: time) })
     second.start(walkingTo: nil)
@@ -114,7 +114,7 @@ private func stateJSON(version: Int, elapsed: Int) -> String {
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
     try Data(stateJSON(version: 1, elapsed: 300).utf8).write(to: url)
-    let session = try #require(store.open())
+    let session = try store.open()
     let legacy = try #require(session.saved)
     #expect(legacy.coat == nil && legacy.eyes == nil)
     let controller = PetController(
@@ -130,6 +130,7 @@ private func stateJSON(version: Int, elapsed: Int) -> String {
 @MainActor
 @Test(arguments: [
     "invalid", stateJSON(version: 2, elapsed: 0), stateJSON(version: 1, elapsed: 1200),
+    #"{"version":0}"#, #"{"version":2,"sleep":"new format"}"#,
 ])
 func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) throws {
     _ = NSApplication.shared
@@ -137,8 +138,9 @@ func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) thro
     defer { try? FileManager.default.removeItem(at: url) }
     let invalid = Data(json.utf8)
     try invalid.write(to: url)
-    let controller = PetController(pet: try PetSprite(), session: PetStore(url: url).open()) {
-        _, _ in
+    let session = try? PetStore(url: url).open()
+    #expect(session == nil)
+    let controller = PetController(pet: try PetSprite(), session: session) { _, _ in
         Issue.record("При ошибке загрузки автосохранение должно быть отключено")
     }
     controller.terminate()
