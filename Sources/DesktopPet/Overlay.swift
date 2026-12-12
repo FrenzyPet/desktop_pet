@@ -8,6 +8,7 @@ final class Overlay: NSObject, NSApplicationDelegate {
         backing: .buffered, defer: false)
     private let view = OverlayView()
     let scene: OverlayScene
+    private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
 
     init(
@@ -15,7 +16,15 @@ final class Overlay: NSObject, NSApplicationDelegate {
         coat: String? = nil, eyes: String? = nil, flip: Bool = false
     ) throws {
         let simulate = previewClip == nil && fps <= 0
-        let session = simulate ? store?.open() : nil
+        var session: PetStore.Session?
+        if simulate, let store {
+            do {
+                session = try store.open()
+            } catch {
+                // Без сессии контроллер не запишет поверх исходного файла даже при выходе.
+                loadFailure = (store.url, error)
+            }
+        }
         let pet = try PetSprite(
             coat: coat, eyes: eyes, savedCoat: session?.saved?.coat, savedEyes: session?.saved?.eyes
         )
@@ -33,10 +42,35 @@ final class Overlay: NSObject, NSApplicationDelegate {
             withTitle: "Спрятать Сенеку", action: #selector(toggleVisibility(_:)), keyEquivalent: ""
         ).target = self
         menu.addItem(.separator())
+        if let loadFailure {
+            let message: String
+            switch loadFailure.reason {
+            case .corrupt:
+                message = "Файл сохранения повреждён"
+            case .unreadable:
+                message = "Не удалось прочитать файл"
+            case .olderVersion(let version):
+                message = "Устаревший формат сохранения (v\(version))"
+            case .newerVersion(let version):
+                message = "Сохранение из более новой версии (v\(version))"
+            }
+            menu.addItem(.sectionHeader(title: "Сохранение отключено"))
+            menu.addItem(withTitle: message, action: nil, keyEquivalent: "").isEnabled = false
+            menu.addItem(
+                withTitle: "Показать сохранение в Finder", action: #selector(revealSave),
+                keyEquivalent: ""
+            ).target = self
+            menu.addItem(.separator())
+        }
         menu.addItem(
             withTitle: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
         ).target = NSApplication.shared
         return menu
+    }
+
+    @objc private func revealSave() {
+        guard let loadFailure else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([loadFailure.url])
     }
 
     @objc private func toggleVisibility(_ sender: NSMenuItem) {
