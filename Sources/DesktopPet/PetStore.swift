@@ -8,6 +8,22 @@ struct PetStore {
 
     let url: URL
 
+    struct Session {
+        let store: PetStore
+        let saved: PetState?
+    }
+
+    // Спрайт и симуляция должны стартовать из одного снимка.
+    func open() -> Session? {
+        do {
+            return Session(store: self, saved: try load())
+        } catch {
+            // Не перезаписываем файл, который эта версия приложения не смогла прочитать.
+            NSLog("Не удалось загрузить состояние Сенеки: %@", String(describing: error))
+            return nil
+        }
+    }
+
     func load() throws -> PetState? {
         do {
             let state = try JSONDecoder().decode(PetState.self, from: Data(contentsOf: url))
