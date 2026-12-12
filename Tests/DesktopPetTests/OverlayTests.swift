@@ -120,7 +120,7 @@ func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
 }
 
 @MainActor
-@Test func noWalkWhenAlreadyAtTargetOrTooWide() throws {
+@Test func noWalkWhenAlreadyAtTargetOrFloorTooNarrow() throws {
     let pet = try PetSprite()
     let controller = PetController(pet: pet)
     controller.place(in: CGRect(x: 0, y: 0, width: 400, height: 100))
@@ -130,4 +130,20 @@ func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
     controller.start(walkingTo: 500)
     #expect(!pet.hasActions())
     #expect(pet.position.x == 40)
+}
+
+@MainActor
+@Test func targetUnderPawsPreservesDirectionAndPosition() throws {
+    let pet = try PetSprite()
+    pet.xScale = -abs(pet.xScale)
+    let controller = PetController(pet: pet)
+    // На полу шириной в кадр разворот вокруг смещённой точки опоры сдвинул бы кота.
+    controller.place(in: CGRect(origin: .zero, size: pet.frame.size))
+    let position = pet.position
+
+    controller.start(walkingTo: Double(position.x))
+
+    #expect(pet.xScale < 0)
+    #expect(pet.position == position)
+    #expect(!pet.hasActions())
 }
