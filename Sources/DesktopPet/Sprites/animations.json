@@ -1,0 +1,33 @@
+{
+  "sheet": "seneca.png",
+  "width": 64,
+  "height": 48,
+  "pivot": { "x": 40, "y": 0 },
+  "poses": ["sit", "loaf"],
+  "transitions": {
+    "sit": { "loaf": "lieDown" },
+    "loaf": { "sit": "sitUp" }
+  },
+  "clips": {
+    "sit": { "loop": true, "frames": [{ "index": 0, "ms": 1000 }] },
+    "loaf": { "loop": true, "frames": [{ "index": 3, "ms": 1000 }] },
+    "lieDown": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 300 },
+        { "index": 1, "ms": 160 },
+        { "index": 2, "ms": 120 },
+        { "index": 3, "ms": 200 }
+      ]
+    },
+    "sitUp": {
+      "loop": false,
+      "frames": [
+        { "index": 3, "ms": 300 },
+        { "index": 2, "ms": 120 },
+        { "index": 1, "ms": 160 },
+        { "index": 0, "ms": 200 }
+      ]
+    }
+  }
+}

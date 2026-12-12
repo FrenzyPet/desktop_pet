@@ -7,8 +7,12 @@ final class Overlay: NSObject, NSApplicationDelegate {
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
     private let view = OverlayView()
-    private let scene = OverlayScene()
+    private let scene: OverlayScene
     private var mouseMonitors: [Any] = []
+
+    init(pet: PetSprite) {
+        scene = OverlayScene(pet: pet)
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.isOpaque = false
@@ -26,10 +30,6 @@ final class Overlay: NSObject, NSApplicationDelegate {
         window.contentView = view
         scene.backgroundColor = .clear
         scene.scaleMode = .resizeFill
-        let placeholder = scene.placeholder
-        placeholder.fillColor = .systemOrange
-        placeholder.lineWidth = 0
-        scene.addChild(placeholder)
         placeOverlay()
 
         if scene.fps > 0 {
@@ -37,12 +37,12 @@ final class Overlay: NSObject, NSApplicationDelegate {
         }
         if scene.fps == 60 {
             let move = SKAction.moveBy(x: 128, y: 0, duration: 2)
-            placeholder.run(.repeatForever(.sequence([move, move.reversed()])))
+            scene.pet.run(.repeatForever(.sequence([move, move.reversed()])))
         }
         view.presentScene(scene)
         window.orderFrontRegardless()
 
-        // Пока окно пропускает мышь, движения получает другое приложение. Над квадратом — мы.
+        // Пока окно пропускает мышь, движения получает другое приложение. Над котом — мы.
         let mouseEvents: NSEvent.EventTypeMask = [
             .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
             .leftMouseUp, .rightMouseUp, .otherMouseUp,
@@ -73,14 +73,11 @@ final class Overlay: NSObject, NSApplicationDelegate {
         guard let screen = NSScreen.screens.first else { return }
         window.setFrame(screen.frame, display: true)
         let visible = screen.visibleFrame
-        let placeholder = scene.placeholder
-        placeholder.position = CGPoint(
+        scene.pet.position = CGPoint(
             x: visible.midX - screen.frame.minX,
-            y: visible.minY - screen.frame.minY + placeholder.frame.height / 2
+            y: visible.minY - screen.frame.minY
         )
-        assert(abs(window.convertToScreen(placeholder.frame).minY - visible.minY) < 1)
-        assert(scene.hitsPlaceholder(at: placeholder.position))
-        assert(!scene.hitsPlaceholder(at: placeholder.frame.insetBy(dx: 1, dy: 1).origin))
+        assert(abs(window.convertPoint(toScreen: scene.pet.position).y - visible.minY) < 1)
         view.isPaused = false
     }
 }
@@ -99,13 +96,16 @@ private final class OverlayView: SKView {
 
 final class OverlayScene: SKScene {
     let fps = UserDefaults.standard.integer(forKey: "OverlayFPS")
-    let placeholder = SKShapeNode(rectOf: CGSize(width: 64, height: 64), cornerRadius: 12)
+    let pet: PetSprite
     private var heldButtons: Set<Int> = []
 
-    func hitsPlaceholder(at point: CGPoint) -> Bool {
-        let local = placeholder.convert(point, from: self)
-        return placeholder.path?.contains(local) == true
+    init(pet: PetSprite) {
+        self.pet = pet
+        super.init(size: CGSize(width: 1, height: 1))
+        addChild(pet)
     }
+
+    required init?(coder: NSCoder) { fatalError() }
 
     func handleMouseEvent(_ event: NSEvent) {
         switch event.type {
@@ -127,17 +127,17 @@ final class OverlayScene: SKScene {
     }
 
     private func updateMouseTarget() {
-        // Сохраняем получателя до отпускания последней кнопки, даже если квадрат уехал.
+        // Сохраняем получателя до отпускания последней кнопки, даже если кот ушёл.
         guard heldButtons.isEmpty, let view, let window = view.window else { return }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        let ignore = !hitsPlaceholder(at: convertPoint(fromView: point))
+        let ignore = !pet.hits(pet.convert(convertPoint(fromView: point), from: self))
         if window.ignoresMouseEvents != ignore { window.ignoresMouseEvents = ignore }
     }
 
     override func didFinishUpdate() {
-        // Квадрат может проехать под неподвижным курсором.
+        // Силуэт под неподвижным курсором может измениться.
         updateMouseTarget()
         // При запуске и смене экрана сначала рисуем один кадр.
-        if fps <= 0 { view?.isPaused = true }
+        if fps <= 0 && !pet.hasActions() { view?.isPaused = true }
     }
 }

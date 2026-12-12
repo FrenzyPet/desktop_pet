@@ -17,8 +17,8 @@ func mouseTargetStaysUntilRelease(startInside: Bool) throws {
         styleMask: .borderless, backing: .buffered, defer: false)
     let view = SKView(frame: panel.frame)
     panel.contentView = view
-    let scene = OverlayScene(size: view.bounds.size)
-    scene.addChild(scene.placeholder)
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = view.bounds.size
     view.presentScene(scene)
     view.isPaused = true
 
@@ -32,13 +32,19 @@ func mouseTargetStaysUntilRelease(startInside: Bool) throws {
     }
 
     let cursor = panel.mouseLocationOutsideOfEventStream
-    scene.placeholder.position = startInside ? cursor : .zero
+    let inside = CGPoint(x: cursor.x, y: cursor.y - 32)
+    scene.pet.position = startInside ? inside : .zero
     try send(.mouseMoved)
     #expect(panel.ignoresMouseEvents == !startInside)
     try send(.leftMouseDown)
-    scene.placeholder.position = startInside ? .zero : cursor
+    scene.pet.position = startInside ? .zero : inside
     scene.didFinishUpdate()
     #expect(panel.ignoresMouseEvents == !startInside)
     try send(.leftMouseUp)
     #expect(panel.ignoresMouseEvents == startInside)
+
+    try send(.leftMouseDown)
+    panel.alphaValue = 0.6
+    try send(.mouseMoved)
+    #expect(panel.alphaValue == 1)
 }
