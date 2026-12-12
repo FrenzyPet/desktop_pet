@@ -24,11 +24,7 @@ public struct Needs: Equatable, Codable, Sendable {
         )
     }
 
-    /// Убывание за время бодрствования без ухода. Интервал в секундах передаёт оболочка.
-    public mutating func advance(by seconds: TimeInterval) {
-        advance(by: seconds, sleeping: false)
-    }
-
+    /// Изменение шкал за один интервал сна или бодрствования в секундах.
     mutating func advance(by seconds: TimeInterval, sleeping: Bool) {
         guard seconds.isFinite, seconds > 0 else { return }
         let hours = seconds / 3600
