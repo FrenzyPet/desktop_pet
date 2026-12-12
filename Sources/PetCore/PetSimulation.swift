@@ -1,0 +1,104 @@
+/// События оболочки в координатах сцены. Длительности указаны в секундах.
+public enum WorldEvent: Equatable, Sendable {
+    case place(
+        facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
+        vertical: ClosedRange<Double>, center: Double)
+    case start(walkingTo: Double?)
+    case pickUp(x: Double, y: Double)
+    case drag(x: Double, y: Double)
+    case release
+    case frame(delta: Double)
+    case animationFinished(PetCommand.Animation)
+    case idlePauseFinished
+    case suspend
+    case resume
+}
+
+/// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
+public enum PetCommand: Equatable, Sendable {
+    public enum Pose: String, Sendable {
+        case sit, walk, held, fall
+    }
+
+    public enum Animation: Equatable, Sendable {
+        case pose(Pose)
+        case transition(from: Pose, to: Pose)
+        case idleClip(String)
+    }
+
+    public enum Tick: Equatable, Sendable {
+        case frame
+        case after(Double)
+        case none
+    }
+
+    case position(x: Double, y: Double, facesLeft: Bool)
+    case play(Animation)
+    case schedule(Tick)
+}
+
+/// Объединяет движение и потребности. Системные часы и генератор остаются в оболочке.
+public struct PetSimulation {
+    private var motion: PetMotion
+    private var isSuspended = false
+    private var hasStarted = false
+    public private(set) var sleep = SleepCycle()
+
+    public init(facesLeft: Bool = false) {
+        motion = PetMotion(facesLeft: facesLeft)
+    }
+
+    private var position: PetCommand {
+        .position(x: motion.x, y: motion.y, facesLeft: motion.facesLeft)
+    }
+
+    /// elapsed — время с предыдущего события, включая покой и скрытие.
+    /// Только кадры двигают кота, по отдельной дельте SpriteKit.
+    public mutating func handle(
+        _ event: WorldEvent, elapsed: Double, using rng: inout some RandomNumberGenerator
+    ) -> [PetCommand] {
+        sleep.advance(by: elapsed)
+        let previousPosition = position
+        let previousAnimation = motion.animation
+        let wasStarted = hasStarted
+        switch event {
+        case .suspend:
+            guard !isSuspended else { return [] }
+            isSuspended = true
+            return [.schedule(.none)]
+        case .resume:
+            guard isSuspended else { return [] }
+            isSuspended = false
+            return [.schedule(motion.nextTick(using: &rng))]
+        case .place(let left, let right, let vertical, let center):
+            motion.place(facingLeft: left, facingRight: right, vertical: vertical, center: center)
+        case .animationFinished(let animation):
+            // Завершение уже проигранного клипа может прийти во время скрытия.
+            motion.animationFinished(animation)
+        case _ where isSuspended:
+            return []
+        case .start(let target):
+            hasStarted = true
+            motion.start(walkingTo: target)
+        case .pickUp(let x, let y):
+            motion.pickUp(atX: x, y: y)
+        case .drag(let x, let y):
+            motion.drag(toX: x, y: y)
+        case .release:
+            motion.release()
+        case .frame(let delta):
+            guard delta.isFinite, delta > 0 else { return [] }
+            motion.advance(by: delta)
+        case .idlePauseFinished:
+            motion.idlePauseFinished(using: &rng)
+        }
+
+        var commands: [PetCommand] = []
+        if position != previousPosition { commands.append(position) }
+        if hasStarted != wasStarted || motion.animation != previousAnimation {
+            commands.append(.play(motion.animation))
+            if !isSuspended { commands.append(.schedule(motion.nextTick(using: &rng))) }
+        }
+        return commands
+    }
+}

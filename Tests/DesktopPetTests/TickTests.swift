@@ -5,6 +5,30 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+@Test func needsUseElapsedTimeAcrossPausesWithoutAnotherTimer() throws {
+    _ = NSApplication.shared
+    let pet = try PetSprite()
+    var time = 100.0
+    var pending: [DispatchWorkItem] = []
+    let controller = PetController(
+        pet: pet, schedule: { _, work in pending.append(work) }, now: { time })
+    controller.start(walkingTo: nil)
+    time += 600
+    controller.suspend()
+    try #require(pending.count == 1)
+    #expect(pending[0].isCancelled)
+    time += 600
+    controller.resume()
+    #expect(controller.simulation.sleep.isSleeping)
+    #expect(pending.count == 2)
+    time += 2400
+    controller.pickUp(at: pet.position)
+    #expect(!controller.simulation.sleep.isSleeping)
+    #expect(abs(controller.simulation.sleep.needs.satiety - 0.875) < 1e-12)
+    #expect(pending.count == 2)
+}
+
+@MainActor
 @Test func idleTicksStopWhileHiddenAndResumeOnce() throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))

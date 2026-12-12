@@ -4,12 +4,12 @@ import PetCore
 @MainActor
 final class PetController {
     private let pet: PetSprite
-    private var motion: PetMotion
-    private var displayed: PetMotion.Animation?
+    private(set) var simulation: PetSimulation
+    private let now: () -> TimeInterval
+    private var lastEvent: TimeInterval?
     private var lastUpdate: TimeInterval?
     private let schedule: (TimeInterval, DispatchWorkItem) -> Void
     private var pendingTick: DispatchWorkItem?
-    private var isSuspended = false
     private var rng = SystemRandomNumberGenerator()
 
     private(set) var needsUpdate = false
@@ -18,11 +18,13 @@ final class PetController {
         pet: PetSprite,
         schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-        }
+        },
+        now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         self.pet = pet
         self.schedule = schedule
-        motion = PetMotion(facesLeft: pet.xScale < 0)
+        self.now = now
+        simulation = PetSimulation(facesLeft: pet.xScale < 0)
     }
 
     func place(in visible: CGRect) {
@@ -36,41 +38,34 @@ final class PetController {
         }
         let floor = Double(visible.minY)
         let ceiling = max(floor, Double(visible.maxY - pet.frame.height))
-        motion.place(
-            facingLeft: range(nose, tail), facingRight: range(tail, nose),
-            vertical: floor...ceiling, center: visible.midX)
-        syncPosition()
+        send(
+            .place(
+                facingLeft: range(nose, tail), facingRight: range(tail, nose),
+                vertical: floor...ceiling, center: visible.midX))
     }
 
     func start(walkingTo target: Double?) {
-        motion.start(walkingTo: target)
-        render()
+        send(.start(walkingTo: target))
     }
 
     func pickUp(at point: CGPoint) {
-        motion.pickUp(atX: point.x, y: point.y)
-        render()
+        send(.pickUp(x: point.x, y: point.y))
     }
 
     func drag(to point: CGPoint) {
-        motion.drag(toX: point.x, y: point.y)
-        syncPosition()
+        send(.drag(x: point.x, y: point.y))
     }
 
     func release() {
-        motion.release()
-        render()
+        send(.release)
     }
 
     func suspend() {
-        isSuspended = true
-        stopTicks()
+        send(.suspend)
     }
 
     func resume() {
-        guard isSuspended else { return }
-        isSuspended = false
-        scheduleTicks()
+        send(.resume)
     }
 
     func update(at time: TimeInterval) {
@@ -81,25 +76,29 @@ final class PetController {
             return
         }
         guard time > lastUpdate else { return }
-        motion.advance(by: time - lastUpdate)
         self.lastUpdate = time
-        render()
+        send(.frame(delta: time - lastUpdate))
     }
 
-    private func syncPosition() {
-        let point = CGPoint(x: motion.x, y: motion.y)
-        guard pet.position != point else { return }
-        pet.position = point
-        pet.scene?.view?.isPaused = false
+    private func send(_ event: WorldEvent) {
+        let time = now()
+        let elapsed = time - (lastEvent ?? time)
+        if time.isFinite && elapsed >= 0 { lastEvent = time }
+        for command in simulation.handle(event, elapsed: elapsed, using: &rng) {
+            switch command {
+            case .position(let x, let y, let facesLeft):
+                if (pet.xScale < 0) != facesLeft { pet.xScale *= -1 }
+                pet.position = CGPoint(x: x, y: y)
+                pet.scene?.view?.isPaused = false
+            case .play(let animation):
+                play(animation)
+            case .schedule(let tick):
+                scheduleTicks(tick)
+            }
+        }
     }
 
-    private func render() {
-        syncPosition()
-        if (pet.xScale < 0) != motion.facesLeft { pet.xScale *= -1 }
-        let animation = motion.animation
-        guard displayed != animation else { return }
-        displayed = animation
-        stopTicks()
+    private func play(_ animation: PetCommand.Animation) {
         switch animation {
         case .pose(let pose):
             play(pose.rawValue)
@@ -112,15 +111,13 @@ final class PetController {
             }
             play(clip, finishing: animation)
         }
-        scheduleTicks()
     }
 
-    private func play(_ clip: String, finishing animation: PetMotion.Animation? = nil) {
+    private func play(_ clip: String, finishing animation: PetCommand.Animation? = nil) {
         do {
             if let animation {
                 try pet.play(clip) { [weak self] in
-                    self?.motion.animationFinished(animation)
-                    self?.render()
+                    self?.send(.animationFinished(animation))
                 }
             } else {
                 try pet.play(clip)
@@ -130,16 +127,12 @@ final class PetController {
         }
     }
 
-    private func stopTicks() {
+    private func scheduleTicks(_ tick: PetCommand.Tick) {
         needsUpdate = false
         lastUpdate = nil
         pendingTick?.cancel()
         pendingTick = nil
-    }
-
-    private func scheduleTicks() {
-        guard !isSuspended else { return }
-        switch motion.nextTick(using: &rng) {
+        switch tick {
         case .frame:
             needsUpdate = true
         case .after(let delay):
@@ -147,8 +140,7 @@ final class PetController {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 pendingTick = nil
-                motion.idlePauseFinished(using: &rng)
-                render()
+                send(.idlePauseFinished)
             }
             pendingTick = work
             schedule(delay, work)
