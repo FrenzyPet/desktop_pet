@@ -63,9 +63,9 @@ func mouseTargetStaysUntilRelease(startInside: Bool) throws {
     #expect(panel.ignoresMouseEvents == startInside)
 
     try send(.leftMouseDown)
-    panel.alphaValue = 0.6
+    scene.pet.position = startInside ? inside : .zero
     try send(.mouseMoved)
-    #expect(panel.alphaValue == 1)
+    #expect(panel.ignoresMouseEvents == !startInside)
 }
 
 @MainActor
@@ -85,16 +85,16 @@ func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
     controller.start(walkingTo: target)
     #expect((pet.xScale < 0) == (target < floor.midX))
     #expect(pet.hasActions())
-    #expect(!controller.isWalking)
+    #expect(!controller.needsUpdate)
 
     var resized = false
     var frames = Set<ObjectIdentifier>()
     for tick in 0...600 {
         renderer.update(atTime: 1 + Double(tick) / 60)
-        if controller.isWalking, let texture = pet.texture {
+        if controller.needsUpdate, let texture = pet.texture {
             frames.insert(ObjectIdentifier(texture))
         }
-        if controller.isWalking && !resized && pet.position.x != floor.midX {
+        if controller.needsUpdate && !resized && pet.position.x != floor.midX {
             floor = floor.insetBy(dx: 30, dy: 20)
             let x = pet.position.x
             controller.place(in: floor)
@@ -103,11 +103,11 @@ func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
         }
         #expect(pet.position.y == floor.minY)
         #expect(pet.frame.minX >= floor.minX && pet.frame.maxX <= floor.maxX)
-        if !controller.isWalking && !pet.hasActions() { break }
+        if !controller.needsUpdate && !pet.hasActions() { break }
     }
     #expect(resized)
     #expect(frames.count > 1)
-    #expect(!controller.isWalking)
+    #expect(!controller.needsUpdate)
     #expect(!pet.hasActions())
     #expect(pet.texture === sitting)
     if target < floor.minX {
