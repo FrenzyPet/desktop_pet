@@ -22,6 +22,7 @@ final class PetController {
     private var lastUpdate: TimeInterval?
     private let schedule: (TimeInterval, DispatchWorkItem) -> Void
     private var pendingTick: DispatchWorkItem?
+    private var pendingAutosave: DispatchWorkItem?
     private var rng = SystemRandomNumberGenerator()
 
     private(set) var needsUpdate = false
@@ -52,11 +53,29 @@ final class PetController {
         simulation = PetSimulation(
             facesLeft: pet.xScale < 0, sleep: saved?.sleep ?? SleepCycle(),
             offlineFor: saved.map { launchedAt.timeIntervalSince($0.savedAt) } ?? 0)
+        if self.store != nil { scheduleAutosave() }
     }
 
     func terminate(at date: Date = Date()) {
+        pendingAutosave?.cancel()
+        pendingAutosave = nil
         // Учитываем время с последнего события, даже если панель давно скрыта.
         suspend()
+        save(at: date)
+    }
+
+    private func scheduleAutosave() {
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            send(.autosave)
+            save(at: Date())
+            scheduleAutosave()
+        }
+        pendingAutosave = work
+        schedule(60, work)
+    }
+
+    private func save(at date: Date) {
         do {
             try store?.save(PetState(sleep: simulation.sleep, savedAt: date))
         } catch {

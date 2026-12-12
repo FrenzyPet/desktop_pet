@@ -28,6 +28,22 @@ private let floorEvent = WorldEvent.place(
         ])
 }
 
+@Test func autosaveAfterMacSleepUpdatesNeedsWithoutInterruptingFall() {
+    var pet = PetSimulation()
+    var rng = TestRandom()
+    _ = pet.handle(floorEvent, elapsed: 0, using: &rng)
+    _ = pet.handle(.pickUp(x: 200, y: 20), elapsed: 0, using: &rng)
+    _ = pet.handle(.drag(x: 240, y: 220), elapsed: 0, using: &rng)
+    _ = pet.handle(.release, elapsed: 0, using: &rng)
+
+    let night = 8.0 * 3600
+    let commands = pet.handle(.autosave, elapsed: night, systemSleep: night, using: &rng)
+    #expect(commands.isEmpty)
+    #expect(abs(pet.sleep.needs.satiety - 0.25) < 1e-12)
+    let frame = pet.handle(.frame(delta: 0.1), elapsed: 0, using: &rng)
+    #expect(frame == [.position(x: 240, y: 211, facesLeft: false)])
+}
+
 @Test func hiddenTimeAdvancesNeedsWithoutMovingSeneca() {
     var pet = PetSimulation()
     var rng = TestRandom()
