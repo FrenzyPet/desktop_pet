@@ -9,22 +9,26 @@ private final class TestPanel: NSPanel {
 }
 
 @MainActor
-@Test func idleScenePausesAfterStartupAndWakesForMotion() throws {
+@Test func idleSceneWaitsForSecondUpdateAndWakesAfterEveryPresentation() throws {
     _ = NSApplication.shared
     let view = SKView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
     let pet = try PetSprite()
     let scene = OverlayScene(pet: pet)
-    view.presentScene(scene)
-    scene.didFinishUpdate()
-    #expect(!view.isPaused)
-    scene.didFinishUpdate()
-    #expect(view.isPaused)
-    try pet.play("blink")
-    scene.didFinishUpdate()
-    #expect(!view.isPaused)
-    try pet.play("sit")
-    scene.didFinishUpdate()
-    #expect(view.isPaused)
+    for _ in 0..<3 {
+        view.presentScene(scene)
+        view.isPaused = false
+        scene.didFinishUpdate()
+        #expect(!view.isPaused)
+        scene.didFinishUpdate()
+        #expect(view.isPaused)
+        try pet.play("blink")
+        scene.didFinishUpdate()
+        #expect(!view.isPaused)
+        try pet.play("sit")
+        scene.didFinishUpdate()
+        #expect(view.isPaused)
+        view.presentScene(nil)
+    }
 }
 
 @MainActor

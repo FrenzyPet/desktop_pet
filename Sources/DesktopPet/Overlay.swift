@@ -150,6 +150,10 @@ final class OverlayScene: SKScene {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    override func didMove(to view: SKView) {
+        firstUpdate = true
+    }
+
     override func update(_ currentTime: TimeInterval) {
         controller?.update(at: currentTime)
     }
