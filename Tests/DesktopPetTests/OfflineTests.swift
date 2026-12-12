@@ -5,6 +5,49 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+@Test func autosaveKeepsIdleTickAndContinuesWhileHiddenUntilQuit() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    var time = 0.0
+    var saves: [DispatchWorkItem] = []
+    var ticks: [DispatchWorkItem] = []
+    let controller = PetController(
+        pet: try PetSprite(), store: store,
+        schedule: { delay, work in
+            if delay == 60 { saves.append(work) } else { ticks.append(work) }
+        },
+        now: { .init(total: time, awake: time) })
+    controller.start(walkingTo: nil)
+    try #require(saves.count == 1 && ticks.count == 1)
+    #expect(try store.load() == nil)
+
+    time = 60
+    saves.removeFirst().perform()
+    #expect(try store.load()?.sleep.timeUntilTransition == 1140)
+    #expect(ticks.count == 1 && !ticks[0].isCancelled)
+    controller.suspend()
+    #expect(ticks[0].isCancelled)
+    try #require(saves.count == 1)
+
+    time = 30 * 60
+    saves.removeFirst().perform()
+    let saved = try #require(try store.load())
+    #expect(saved.sleep.isSleeping)
+    #expect(saved.sleep.timeUntilTransition == 1800)
+    #expect(ticks.count == 1)
+    try #require(saves.count == 1)
+
+    time += 15
+    let exit = saved.savedAt.addingTimeInterval(15)
+    controller.terminate(at: exit)
+    #expect(saves[0].isCancelled)
+    #expect(try store.load()?.savedAt == exit)
+    #expect(try store.load()?.sleep.timeUntilTransition == 1785)
+}
+
+@MainActor
 @Test func hiddenQuitAndRestartPreserveTheCurrentNap() throws {
     _ = NSApplication.shared
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -65,13 +108,15 @@ private func stateJSON(version: Int, elapsed: Int) -> String {
 @Test(arguments: [
     "invalid", stateJSON(version: 2, elapsed: 0), stateJSON(version: 1, elapsed: 1200),
 ])
-func unreadableStateIsNotOverwrittenOnQuit(json: String) throws {
+func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) throws {
     _ = NSApplication.shared
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let invalid = Data(json.utf8)
     try invalid.write(to: url)
-    let controller = PetController(pet: try PetSprite(), store: PetStore(url: url))
+    let controller = PetController(pet: try PetSprite(), store: PetStore(url: url)) { _, _ in
+        Issue.record("При ошибке загрузки автосохранение должно быть отключено")
+    }
     controller.terminate()
     #expect(try Data(contentsOf: url) == invalid)
 }

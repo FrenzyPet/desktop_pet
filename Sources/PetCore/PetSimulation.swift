@@ -10,6 +10,7 @@ public enum WorldEvent: Equatable, Sendable {
     case frame(delta: Double)
     case animationFinished(PetCommand.Animation)
     case idlePauseFinished
+    case autosave
     case suspend
     case resume
 }
@@ -75,6 +76,9 @@ public struct PetSimulation {
         let previousAnimation = motion.animation
         let wasStarted = hasStarted
         switch event {
+        case .autosave:
+            // Потребности уже обновлены. Движение и расписание тиков не меняем.
+            return []
         case .suspend:
             guard !isSuspended else { return [] }
             isSuspended = true
