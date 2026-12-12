@@ -77,13 +77,16 @@ import Testing
     let raised = pet.position
     #expect(abs(raised.y - start.y - 160) < 0.01)
     menu.performActionForItem(at: 0)
-    #expect(scene.controller?.needsUpdate == true)
+    #expect(scene.controller?.needsUpdate == false)
     menu.performActionForItem(at: 0)
+    #expect(scene.controller?.needsUpdate == true)
     scene.update(1)
     scene.update(1.1)
     let falling = pet.position
     #expect(falling.y < raised.y && falling.y > start.y)
     menu.performActionForItem(at: 0)
+    scene.update(50)
+    #expect(pet.position == falling)
     menu.performActionForItem(at: 0)
     scene.update(100)
     #expect(pet.position == falling)

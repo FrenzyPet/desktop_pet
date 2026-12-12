@@ -1,0 +1,102 @@
+import AppKit
+import SpriteKit
+import Testing
+
+@testable import DesktopPet
+
+@MainActor
+@Test func idleTicksStopWhileHiddenAndResumeOnce() throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    renderer.scene = scene
+    var pending: [DispatchWorkItem] = []
+    let controller = PetController(pet: pet) { delay, work in
+        #expect((2...16).contains(delay))
+        pending.append(work)
+    }
+    scene.controller = controller
+    controller.start(walkingTo: nil)
+    #expect(!controller.needsUpdate)
+    let first = try #require(pending.first)
+    controller.suspend()
+    #expect(first.isCancelled)
+    controller.resume()
+    controller.resume()
+    try #require(pending.count == 2)
+    first.perform()
+    #expect(!pet.hasActions())
+
+    pending[1].perform()
+    #expect(pet.hasActions())
+    controller.suspend()
+    controller.resume()
+    #expect(pending.count == 2)
+    for frame in 0...60 { renderer.update(atTime: 1 + Double(frame) / 60) }
+    #expect(!pet.hasActions())
+    try #require(pending.count == 3)
+    controller.pickUp(at: pet.position)
+    #expect(pending[2].isCancelled)
+}
+
+@MainActor
+@Test func delayedTicksLeadToFrameTicksAndBackToRest() throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    scene.size = CGSize(width: 1000, height: 400)
+    renderer.scene = scene
+    var pending: [DispatchWorkItem] = []
+    let controller = PetController(pet: pet) { _, work in pending.append(work) }
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    let start = pet.position
+    var walked = false
+    var frame = 0
+    // Ускоряем только ожидание. Кадры и завершения клипов обрабатывает SpriteKit.
+    for _ in 0...30 {
+        try #require(pending.count == 1)
+        let tick = pending.removeFirst()
+        tick.perform()
+        for _ in 0..<480 {
+            frame += 1
+            renderer.update(atTime: Double(frame) / 60)
+            if controller.needsUpdate { walked = true }
+            if !pending.isEmpty { break }
+        }
+        try #require(pending.count == 1)
+        #expect(!controller.needsUpdate && !pet.hasActions())
+        if walked { break }
+    }
+    #expect(walked)
+    #expect(abs(pet.position.x - start.x) >= 96)
+    #expect(pet.position.y == start.y)
+}
+
+@MainActor
+@Test func frameTicksIgnoreInvalidTimesAndKeepFallSpeedAcrossPause() throws {
+    _ = NSApplication.shared
+    let pet = try PetSprite()
+    let controller = PetController(pet: pet)
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 600))
+    controller.pickUp(at: pet.position)
+    controller.drag(to: CGPoint(x: 300, y: 400))
+    controller.release()
+    controller.update(at: 10)
+    controller.update(at: 10.1)
+    #expect(abs(pet.position.y - 391) < 0.01)
+    for time in [10.1, 9, Double.nan, .infinity] { controller.update(at: time) }
+    controller.update(at: 10.2)
+    #expect(abs(pet.position.y - 364) < 0.01)
+
+    controller.suspend()
+    controller.update(at: 100)
+    controller.resume()
+    controller.update(at: 200)
+    #expect(abs(pet.position.y - 364) < 0.01)
+    controller.update(at: 200.1)
+    #expect(abs(pet.position.y - 319) < 0.01)
+}
