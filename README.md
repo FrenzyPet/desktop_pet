@@ -47,18 +47,24 @@ open dist/DesktopPet.app --args -OverlayCoat silver -OverlayEyes green -OverlayC
 
 ### Проверка анимаций
 
-Флаг `-OverlayClip` принимает имя клипа из
-[манифеста](Sources/DesktopPet/Sprites/animations.json), по умолчанию `sit`.
-Переход проигрывается один раз и оставляет кота в конечной позе.
+При обычном запуске Сенека сидит, иногда медленно моргает и подёргивает кончиком хвоста.
+Первое моргание — через 3–4,5 секунды. Между движениями бывают паузы до 16 секунд.
+
+Флаг `-OverlayClip` показывает только выбранный клип из
+[манифеста](Sources/DesktopPet/Sprites/animations.json). Разовый клип оставляет кота
+в конечной позе. Для неподвижного кота укажи `-OverlayClip sit`.
 
 ```bash
-open dist/DesktopPet.app --args -OverlayClip lieDown  # лечь буханкой
-open dist/DesktopPet.app --args -OverlayClip sitUp   # подняться
+open dist/DesktopPet.app --args -OverlayClip blink       # моргнуть
+open dist/DesktopPet.app --args -OverlayClip tailTwitch  # дёрнуть кончиком хвоста
+open dist/DesktopPet.app --args -OverlayClip lieDown     # лечь буханкой
+open dist/DesktopPet.app --args -OverlayClip sitUp       # подняться
 open dist/DesktopPet.app --args -OverlayClip loaf -OverlayFlip YES  # отразить буханку
 ```
 
 Без `-OverlayFPS` или при значении ≤ 0 SpriteKit встаёт на паузу, когда картинка неподвижна.
-Положительное число задаёт целевую частоту кадров. При значении 60 включается тестовое
+Положительное число задаёт целевую частоту кадров и отключает автоматические
+микродвижения для замеров. При значении 60 включается тестовое
 движение вдоль экрана.
 
 ```bash

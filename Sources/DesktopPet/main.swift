@@ -8,9 +8,8 @@ do {
     let defaults = UserDefaults.standard
     let pet = try PetSprite(
         coat: defaults.string(forKey: "OverlayCoat"), eyes: defaults.string(forKey: "OverlayEyes"))
-    try pet.play(defaults.string(forKey: "OverlayClip") ?? "sit")
     if defaults.bool(forKey: "OverlayFlip") { pet.xScale *= -1 }
-    overlay = Overlay(pet: pet)
+    overlay = try Overlay(pet: pet, previewClip: defaults.string(forKey: "OverlayClip"))
 } catch {
     NSLog("Не удалось загрузить спрайты Сенеки: %@", String(describing: error))
     exit(EXIT_FAILURE)

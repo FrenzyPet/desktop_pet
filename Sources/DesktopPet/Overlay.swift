@@ -8,10 +8,13 @@ final class Overlay: NSObject, NSApplicationDelegate {
         backing: .buffered, defer: false)
     private let view = OverlayView()
     private let scene: OverlayScene
+    private let controller: PetController?
     private var mouseMonitors: [Any] = []
 
-    init(pet: PetSprite) {
+    init(pet: PetSprite, previewClip: String?) throws {
+        try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet)
+        controller = previewClip == nil && scene.fps <= 0 ? PetController(pet: pet) : nil
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -41,6 +44,7 @@ final class Overlay: NSObject, NSApplicationDelegate {
         }
         view.presentScene(scene)
         window.orderFrontRegardless()
+        controller?.scheduleIdleMotion()
 
         // Пока окно пропускает мышь, движения получает другое приложение. Над котом — мы.
         let mouseEvents: NSEvent.EventTypeMask = [
@@ -97,6 +101,7 @@ private final class OverlayView: SKView {
 final class OverlayScene: SKScene {
     let fps = UserDefaults.standard.integer(forKey: "OverlayFPS")
     let pet: PetSprite
+    private var firstUpdate = true
     private var heldButtons: Set<Int> = []
 
     init(pet: PetSprite) {
@@ -137,7 +142,11 @@ final class OverlayScene: SKScene {
     override func didFinishUpdate() {
         // Силуэт под неподвижным курсором может измениться.
         updateMouseTarget()
-        // При запуске и смене экрана сначала рисуем один кадр.
+        // Если остановить SKView на первом обновлении, он иногда не возобновляет отрисовку.
+        if firstUpdate {
+            firstUpdate = false
+            return
+        }
         if fps <= 0 && !pet.hasActions() { view?.isPaused = true }
     }
 }
