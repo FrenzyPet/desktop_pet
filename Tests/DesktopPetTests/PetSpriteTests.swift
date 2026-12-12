@@ -18,11 +18,11 @@ import Testing
 }
 
 private func manifest(
-    index: Int = 0, ms: Int = 100, transition: String = "down"
+    index: Int = 0, ms: Int = 100, poses: [String] = ["sit", "loaf"], transition: String? = nil
 ) -> AnimationManifest {
     AnimationManifest(
         sheet: "test.png", width: 3, height: 2, pivot: .init(x: 1, y: 1),
-        poses: ["sit", "loaf"], transitions: ["sit": ["loaf": transition]],
+        poses: poses, transitions: transition.map { ["sit": ["loaf": $0]] } ?? [:],
         clips: [
             "sit": .init(loop: true, frames: [.init(index: index, ms: ms)]),
             "loaf": .init(loop: true, frames: [.init(index: 3, ms: 100)]),
@@ -39,6 +39,12 @@ private func manifest(
     }
     #expect(throws: SpriteError.invalidClip("sit")) {
         try manifest(ms: 0).validate(sheetWidth: 6, sheetHeight: 4)
+    }
+    #expect(throws: SpriteError.invalidPose("sit")) {
+        try manifest(poses: ["loaf"]).validate(sheetWidth: 6, sheetHeight: 4)
+    }
+    #expect(throws: SpriteError.invalidPose("walk")) {
+        try manifest(poses: ["sit", "walk"]).validate(sheetWidth: 6, sheetHeight: 4)
     }
     for name in ["missing", "loaf"] {
         #expect(throws: SpriteError.invalidTransition("sit", "loaf")) {
