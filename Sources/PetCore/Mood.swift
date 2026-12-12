@@ -1,0 +1,31 @@
+/// Общее состояние Сенеки. Числовое настроение Needs.mood — одна из трёх его составляющих.
+public enum Mood: Equatable, Sendable {
+    case serene, content, bored, hungry, sleepy, aloof
+
+    public init(needs: Needs) {
+        self = .content
+        update(for: needs)
+    }
+
+    /// После изменения потребностей обновляем текущее состояние, чтобы учесть порог выхода.
+    public mutating func update(for needs: Needs) {
+        // Более важное состояние может прервать текущее даже до достижения порога выхода.
+        if isLow(needs.mood, for: .aloof, enter: 0.15, exit: 0.25) {
+            self = .aloof
+        } else if isLow(needs.satiety, for: .hungry, enter: 0.30, exit: 0.40) {
+            self = .hungry
+        } else if isLow(needs.energy, for: .sleepy, enter: 0.30, exit: 0.40) {
+            self = .sleepy
+        } else if isLow(needs.mood, for: .bored, enter: 0.40, exit: 0.50) {
+            self = .bored
+        } else {
+            let lowest = min(needs.satiety, needs.energy, needs.mood)
+            let serene = self == .serene ? lowest > 0.70 : lowest >= 0.80
+            self = serene ? .serene : .content
+        }
+    }
+
+    private func isLow(_ level: Double, for state: Mood, enter: Double, exit: Double) -> Bool {
+        self == state ? level < exit : level <= enter
+    }
+}
