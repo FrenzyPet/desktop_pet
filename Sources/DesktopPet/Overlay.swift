@@ -145,7 +145,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         scene.updateMouseTarget()
         view.isPaused = false
 
-        // Пока окно пропускает мышь, движения получает другое приложение. Над котом — мы.
+        // Пока панель неактивна, движения даже над котом могут приходить глобально.
         let mouseEvents: NSEvent.EventTypeMask = [
             .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
             .leftMouseUp, .rightMouseUp, .otherMouseUp,
@@ -218,8 +218,16 @@ final class OverlayScene: SKScene {
     }
 
     private func localPoint(_ event: NSEvent) -> CGPoint? {
-        guard let view, let window = view.window, event.window === window else { return nil }
-        return convertPoint(fromView: view.convert(event.locationInWindow, from: nil))
+        guard let view, let window = view.window else { return nil }
+        let point: CGPoint
+        if event.window === window {
+            point = event.locationInWindow
+        } else {
+            // У глобального события нет координат в нашей панели. Чужие клики не ловим.
+            guard event.type == .mouseMoved else { return nil }
+            point = window.mouseLocationOutsideOfEventStream
+        }
+        return convertPoint(fromView: view.convert(point, from: nil))
     }
 
     func handleMouseEvent(_ event: NSEvent) {

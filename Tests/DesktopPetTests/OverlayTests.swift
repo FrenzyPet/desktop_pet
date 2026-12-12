@@ -5,7 +5,46 @@ import Testing
 @testable import DesktopPet
 
 private final class TestPanel: NSPanel {
-    override var mouseLocationOutsideOfEventStream: NSPoint { NSPoint(x: 50, y: 50) }
+    var cursor = NSPoint(x: 50, y: 50)
+    override var mouseLocationOutsideOfEventStream: NSPoint { cursor }
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func globalMouseMovesCanPetWithoutCapturingClicks(switchToLocal: Bool) throws {
+    _ = NSApplication.shared
+    let panel = TestPanel(
+        contentRect: CGRect(x: 100, y: 100, width: 600, height: 400),
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    let view = SKView(frame: CGRect(origin: .zero, size: panel.frame.size))
+    panel.contentView = view
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = view.bounds.size
+    view.presentScene(scene)
+    let controller = PetController(pet: scene.pet, schedule: { _, _ in })
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    view.isPaused = true
+
+    func send(_ type: NSEvent.EventType, _ x: CGFloat, _ time: Double, local: Bool = false) throws {
+        panel.cursor = CGPoint(x: x, y: 60)
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: type,
+                location: local ? panel.cursor : panel.convertPoint(toScreen: panel.cursor),
+                modifierFlags: [], timestamp: time, windowNumber: local ? panel.windowNumber : 0,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
+        scene.handleMouseEvent(event)
+    }
+
+    try send(.leftMouseDown, 296, 0)
+    #expect(controller.simulation.canPet)
+    try send(.leftMouseUp, 296, 0.05)
+    try send(.mouseMoved, 296, 0.1)
+    try send(.mouseMoved, 316, 0.2, local: switchToLocal)
+    try send(.mouseMoved, 296, 0.3, local: switchToLocal)
+    #expect(!controller.simulation.canPet && scene.pet.hasActions() && !view.isPaused)
 }
 
 @MainActor
