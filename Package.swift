@@ -14,6 +14,6 @@ let package = Package(
             resources: [.copy("Sprites")]
         ),
         .testTarget(name: "PetCoreTests", dependencies: ["PetCore"]),
-        .testTarget(name: "DesktopPetTests", dependencies: ["DesktopPet"]),
+        .testTarget(name: "DesktopPetTests", dependencies: ["DesktopPet", "PetCore"]),
     ]
 )

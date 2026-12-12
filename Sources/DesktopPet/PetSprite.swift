@@ -120,7 +120,7 @@ final class PetSprite: SKSpriteNode {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func play(_ name: String) throws {
+    func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
         guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
         removeAction(forKey: "clip")
         show(clip.frames[0].index)
@@ -134,7 +134,13 @@ final class PetSprite: SKSpriteNode {
                     SKAction.wait(forDuration: Double(frame.ms) / 1000),
                 ]
             })
-        run(clip.loop ? .repeatForever(sequence) : sequence, withKey: "clip")
+        if clip.loop {
+            run(.repeatForever(sequence), withKey: "clip")
+        } else if let completion {
+            run(.sequence([sequence, .run(completion)]), withKey: "clip")
+        } else {
+            run(sequence, withKey: "clip")
+        }
     }
 
     private func show(_ index: Int) {

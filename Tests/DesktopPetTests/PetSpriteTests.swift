@@ -2,6 +2,19 @@ import SpriteKit
 import Testing
 
 @testable import DesktopPet
+@testable import PetCore
+
+@MainActor
+@Test(arguments: Set(IdleRoutine.steps.map(\.clip)).sorted())
+func idleMotionReturnsToSit(_ name: String) throws {
+    let pet = try PetSprite()
+    let sit = try #require(pet.manifest.clips["sit"]?.frames.first?.index)
+    let clip = try #require(pet.manifest.clips[name])
+    #expect(!clip.loop)
+    #expect(clip.frames.first?.index == sit)
+    #expect(clip.frames.contains { $0.index != sit })
+    #expect(clip.frames.last?.index == sit)
+}
 
 @MainActor
 @Test func bundledAnimations() throws {
