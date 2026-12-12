@@ -2,9 +2,10 @@ import SpriteKit
 import Testing
 
 @testable import DesktopPet
+@testable import PetCore
 
 @MainActor
-@Test(arguments: ["blink", "tailTwitch"])
+@Test(arguments: Set(IdleRoutine.steps.map(\.clip)).sorted())
 func idleMotionReturnsToSit(_ name: String) throws {
     let pet = try PetSprite()
     let sit = try #require(pet.manifest.clips["sit"]?.frames.first?.index)

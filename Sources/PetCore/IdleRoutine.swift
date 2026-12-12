@@ -1,6 +1,6 @@
 /// Пауза в секундах от конца предыдущей вставки. Иногда Сенека долго смотрит в одну точку.
 public struct IdleRoutine {
-    private static let steps: [(clip: String, pause: ClosedRange<Double>)] = [
+    static let steps: [(clip: String, pause: ClosedRange<Double>)] = [
         ("blink", 3...4.5),
         ("tailTwitch", 4...6),
         ("blink", 8...11),

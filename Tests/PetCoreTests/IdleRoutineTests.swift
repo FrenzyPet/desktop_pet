@@ -1,5 +1,6 @@
-import PetCore
 import Testing
+
+@testable import PetCore
 
 private struct TestRandom: RandomNumberGenerator {
     var state: UInt64 = 1
@@ -13,13 +14,14 @@ private struct TestRandom: RandomNumberGenerator {
 @Test func idleMotionsHaveUnevenPausesAndRepeat() {
     var idle = IdleRoutine()
     var rng = TestRandom()
-    let steps = (0..<16).map { _ in idle.next(using: &rng) }
+    let cycle = IdleRoutine.steps.count
+    let steps = (0..<(2 * cycle)).map { _ in idle.next(using: &rng) }
     let clips = steps.map(\.clip)
     #expect(clips.first == "blink")
     #expect(Set(clips) == ["blink", "tailTwitch"])
-    #expect(clips.prefix(8) == clips.suffix(8))
+    #expect(clips.prefix(cycle) == clips.suffix(cycle))
     #expect(steps.allSatisfy { (2...16).contains($0.pause) })
     #expect(steps.contains { $0.pause <= 3 })
     #expect(steps.contains { $0.pause >= 12 })
-    #expect(steps[0].pause != steps[8].pause)
+    #expect(steps[0].pause != steps[cycle].pause)
 }
