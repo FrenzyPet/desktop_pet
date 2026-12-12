@@ -1,0 +1,32 @@
+{
+  "baseCoat": "ginger",
+  "baseEyes": "amber",
+  "fixed": {
+    "outline": "261E2D",
+    "nose": "EC8681"
+  },
+  "coats": {
+    "ginger": {
+      "deepShadow": "493142",
+      "stripes": "75483F",
+      "shadow": "AC6748",
+      "fur": "DD8E55",
+      "light": "FFBB72",
+      "ruff": "FFDFA2",
+      "cream": "FFF0C8"
+    },
+    "silver": {
+      "deepShadow": "35364D",
+      "stripes": "505775",
+      "shadow": "78839E",
+      "fur": "A1AEC5",
+      "light": "C4D0DF",
+      "ruff": "DFE8F2",
+      "cream": "F7FBFF"
+    }
+  },
+  "eyes": {
+    "amber": "FFCB52",
+    "green": "57E49D"
+  }
+}

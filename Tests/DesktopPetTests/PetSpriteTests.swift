@@ -63,7 +63,8 @@ private func manifest(
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
     context.fill(CGRect(x: 0, y: 3, width: 1, height: 1))
     context.fill(CGRect(x: 5, y: 0, width: 1, height: 1))
-    let pet = try PetSprite(manifest: manifest(), image: #require(context.makeImage()))
+    let pet = try PetSprite(
+        manifest: manifest(), image: #require(context.makeImage()), colors: [0: 0])
     let scene = OverlayScene(pet: pet)
     func hits(_ x: CGFloat, _ y: CGFloat) -> Bool {
         pet.hits(pet.convert(CGPoint(x: x, y: y), from: scene))

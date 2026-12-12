@@ -33,9 +33,21 @@ make format  # отформатировать код
 а активное приложение сохранит фокус. Клики мимо силуэта, например над хвостом,
 проходят в окно под ним. Перетаскивания пока нет. Выход — через 🐾 в меню-баре.
 
+### Окрас и глаза
+
+По умолчанию Сенека рыжий с янтарными глазами. Окрас (`-OverlayCoat ginger` или `silver`)
+и глаза (`-OverlayEyes amber` или `green`) выбираются независимо на время запуска.
+Флаги можно сочетать с анимациями. Закрывай приложение через 🐾 между запусками.
+
+```bash
+open dist/DesktopPet.app --args -OverlayEyes green
+open dist/DesktopPet.app --args -OverlayCoat silver
+open dist/DesktopPet.app --args -OverlayCoat silver -OverlayEyes green -OverlayClip lieDown
+```
+
 ### Проверка анимаций
 
-Закрывай приложение между запусками. Флаг `-OverlayClip` принимает имя клипа из
+Флаг `-OverlayClip` принимает имя клипа из
 [манифеста](Sources/DesktopPet/Sprites/animations.json), по умолчанию `sit`.
 Переход проигрывается один раз и оставляет кота в конечной позе.
 
@@ -60,6 +72,6 @@ open dist/DesktopPet.app --args -OverlayFPS 60  # тестовое движен�
 Sources/PetCore/      логика питомца: потребности, поведение, время. Без UI, под тестами
 Sources/DesktopPet/   оболочка macOS: окна, рендер, ввод, меню-бар
 Tests/PetCoreTests/   тесты ядра
-Tests/DesktopPetTests/ тесты ввода, манифеста и спрайтов
+Tests/DesktopPetTests/ тесты ввода, манифеста, спрайтов и палитры
 docs/                 видение, архитектура, роадмап, идеи
 ```
