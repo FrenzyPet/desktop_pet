@@ -1,0 +1,142 @@
+import ImageIO
+import SpriteKit
+
+enum SpriteError: Error, Equatable {
+    case invalidSheet(String)
+    case invalidGeometry
+    case invalidClip(String)
+    case invalidPose(String)
+    case invalidTransition(String, String)
+}
+
+struct AnimationManifest: Decodable {
+    struct Pivot: Decodable {
+        let x, y: Int
+    }
+
+    struct Clip: Decodable {
+        struct Frame: Decodable {
+            let index, ms: Int
+        }
+
+        let loop: Bool
+        let frames: [Frame]
+    }
+
+    let sheet: String
+    let width, height: Int
+    let pivot: Pivot
+    let poses: [String]
+    let transitions: [String: [String: String]]
+    let clips: [String: Clip]
+
+    func validate(sheetWidth: Int, sheetHeight: Int) throws {
+        guard width > 0, height > 0, sheetWidth % width == 0, sheetHeight % height == 0,
+            (0...width).contains(pivot.x), (0...height).contains(pivot.y)
+        else { throw SpriteError.invalidGeometry }
+
+        let count = (sheetWidth / width) * (sheetHeight / height)
+        for (name, clip) in clips {
+            guard !clip.frames.isEmpty,
+                clip.frames.allSatisfy({ (0..<count).contains($0.index) && $0.ms > 0 })
+            else { throw SpriteError.invalidClip(name) }
+        }
+        guard poses.contains("sit") else { throw SpriteError.invalidPose("sit") }
+        for pose in poses where clips[pose] == nil { throw SpriteError.invalidPose(pose) }
+        for (from, targets) in transitions {
+            for (to, name) in targets {
+                guard poses.contains(from), poses.contains(to), clips[name]?.loop == false
+                else { throw SpriteError.invalidTransition(from, to) }
+            }
+        }
+    }
+}
+
+final class PetSprite: SKSpriteNode {
+    let manifest: AnimationManifest
+    private let textures: [SKTexture]
+    private let mask: CGContext
+    private var index = 0
+
+    convenience init(bundle: Bundle = .module) throws {
+        guard let directory = bundle.url(forResource: "Sprites", withExtension: nil)
+        else { throw CocoaError(.fileNoSuchFile) }
+        let data = try Data(contentsOf: directory.appending(path: "animations.json"))
+        let manifest = try JSONDecoder().decode(AnimationManifest.self, from: data)
+        let url = directory.appending(path: manifest.sheet)
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+            let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { throw SpriteError.invalidSheet(manifest.sheet) }
+        try self.init(manifest: manifest, image: image)
+    }
+
+    init(manifest: AnimationManifest, image: CGImage) throws {
+        self.manifest = manifest
+        try manifest.validate(sheetWidth: image.width, sheetHeight: image.height)
+
+        guard
+            let mask = CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw SpriteError.invalidSheet(manifest.sheet) }
+        mask.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        self.mask = mask
+
+        let w = manifest.width
+        let h = manifest.height
+        var textures: [SKTexture] = []
+        for y in stride(from: 0, to: image.height, by: h) {
+            for x in stride(from: 0, to: image.width, by: w) {
+                guard let frame = image.cropping(to: CGRect(x: x, y: y, width: w, height: h))
+                else { throw SpriteError.invalidSheet(manifest.sheet) }
+                let texture = SKTexture(cgImage: frame)
+                texture.filteringMode = .nearest
+                textures.append(texture)
+            }
+        }
+        self.textures = textures
+        super.init(texture: textures[0], color: .clear, size: CGSize(width: w, height: h))
+        anchorPoint = CGPoint(
+            x: CGFloat(manifest.pivot.x) / CGFloat(w), y: CGFloat(manifest.pivot.y) / CGFloat(h))
+        setScale(2)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func play(_ name: String) throws {
+        guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
+        removeAction(forKey: "clip")
+        show(clip.frames[0].index)
+        scene?.view?.isPaused = false
+        if clip.loop && clip.frames.count == 1 { return }
+
+        let sequence = SKAction.sequence(
+            clip.frames.flatMap { frame in
+                [
+                    SKAction.run { [weak self] in self?.show(frame.index) },
+                    SKAction.wait(forDuration: Double(frame.ms) / 1000),
+                ]
+            })
+        run(clip.loop ? .repeatForever(sequence) : sequence, withKey: "clip")
+    }
+
+    private func show(_ index: Int) {
+        self.index = index
+        texture = textures[index]
+    }
+
+    func hits(_ point: CGPoint) -> Bool {
+        let w = manifest.width
+        let h = manifest.height
+        let x = point.x + CGFloat(manifest.pivot.x)
+        let y = point.y + CGFloat(manifest.pivot.y)
+        guard x >= 0, x < CGFloat(w), y >= 0, y < CGFloat(h) else { return false }
+        // Строки PNG идут сверху вниз, локальная ось Y спрайта направлена вверх.
+        let columns = mask.width / w
+        let row = index / columns * h + h - 1 - Int(y)
+        let column = index % columns * w + Int(x)
+        let alpha = row * mask.bytesPerRow + column * 4 + 3
+        return (mask.data?.load(fromByteOffset: alpha, as: UInt8.self) ?? 0) > 0
+    }
+}

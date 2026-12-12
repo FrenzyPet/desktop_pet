@@ -3,7 +3,16 @@ import AppKit
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)  // без иконки в Dock
 
-let overlay = Overlay()
+let overlay: Overlay
+do {
+    let pet = try PetSprite()
+    try pet.play(UserDefaults.standard.string(forKey: "OverlayClip") ?? "sit")
+    if UserDefaults.standard.bool(forKey: "OverlayFlip") { pet.xScale *= -1 }
+    overlay = Overlay(pet: pet)
+} catch {
+    NSLog("Не удалось загрузить спрайты Сенеки: %@", String(describing: error))
+    exit(EXIT_FAILURE)
+}
 app.delegate = overlay
 
 let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)

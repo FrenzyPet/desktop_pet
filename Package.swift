@@ -10,7 +10,8 @@ let package = Package(
         // Оболочка macOS: окна, рендер, ввод, меню-бар.
         .executableTarget(
             name: "DesktopPet",
-            dependencies: ["PetCore"]
+            dependencies: ["PetCore"],
+            resources: [.copy("Sprites")]
         ),
         .testTarget(name: "PetCoreTests", dependencies: ["PetCore"]),
         .testTarget(name: "DesktopPetTests", dependencies: ["DesktopPet"]),
