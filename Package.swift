@@ -13,5 +13,6 @@ let package = Package(
             dependencies: ["PetCore"]
         ),
         .testTarget(name: "PetCoreTests", dependencies: ["PetCore"]),
+        .testTarget(name: "DesktopPetTests", dependencies: ["DesktopPet"]),
     ]
 )

@@ -43,15 +43,16 @@ final class Overlay: NSObject, NSApplicationDelegate {
         window.orderFrontRegardless()
 
         // Пока окно пропускает мышь, движения получает другое приложение. Над квадратом — мы.
-        let motion: NSEvent.EventTypeMask = [
-            .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+        let mouseEvents: NSEvent.EventTypeMask = [
+            .mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+            .leftMouseUp, .rightMouseUp, .otherMouseUp,
         ]
         mouseMonitors = [
-            NSEvent.addGlobalMonitorForEvents(matching: motion) { [weak scene] _ in
-                scene?.updateMouseTarget()
+            NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak scene] event in
+                scene?.handleMouseEvent(event)
             },
-            NSEvent.addLocalMonitorForEvents(matching: motion) { [weak scene] event in
-                scene?.updateMouseTarget()
+            NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak scene] event in
+                scene?.handleMouseEvent(event)
                 return event
             },
         ].compactMap { $0 }
@@ -96,17 +97,38 @@ private final class OverlayView: SKView {
     }
 }
 
-private final class OverlayScene: SKScene {
+final class OverlayScene: SKScene {
     let fps = UserDefaults.standard.integer(forKey: "OverlayFPS")
     let placeholder = SKShapeNode(rectOf: CGSize(width: 64, height: 64), cornerRadius: 12)
+    private var heldButtons: Set<Int> = []
 
     func hitsPlaceholder(at point: CGPoint) -> Bool {
         let local = placeholder.convert(point, from: self)
         return placeholder.path?.contains(local) == true
     }
 
-    func updateMouseTarget() {
-        guard let view, let window = view.window else { return }
+    func handleMouseEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+            heldButtons.insert(event.buttonNumber)
+            return
+        case .leftMouseUp, .rightMouseUp, .otherMouseUp:
+            heldButtons.remove(event.buttonNumber)
+        case .mouseMoved:
+            // После системного перетаскивания монитор может пропустить mouseUp.
+            if !heldButtons.isEmpty {
+                heldButtons.removeAll()
+                view?.window?.alphaValue = 1
+            }
+        default:
+            return
+        }
+        updateMouseTarget()
+    }
+
+    private func updateMouseTarget() {
+        // Сохраняем получателя до отпускания последней кнопки, даже если квадрат уехал.
+        guard heldButtons.isEmpty, let view, let window = view.window else { return }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
         let ignore = !hitsPlaceholder(at: convertPoint(fromView: point))
         if window.ignoresMouseEvents != ignore { window.ignoresMouseEvents = ignore }

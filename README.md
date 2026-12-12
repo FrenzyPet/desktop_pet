@@ -22,7 +22,7 @@
 ```bash
 make run     # собрать и запустить
 make app     # собрать dist/DesktopPet.app с локальной подписью ad-hoc
-make test    # тесты ядра
+make test    # тесты ядра и оболочки
 make format  # отформатировать код
 ```
 
@@ -48,5 +48,6 @@ open dist/DesktopPet.app --args -OverlayFPS 60  # тестовое движен�
 Sources/PetCore/      логика питомца: потребности, поведение, время. Без UI, под тестами
 Sources/DesktopPet/   оболочка macOS: окна, рендер, ввод, меню-бар
 Tests/PetCoreTests/   тесты ядра
+Tests/DesktopPetTests/ тесты ввода в оверлее
 docs/                 видение, архитектура, роадмап, идеи
 ```
