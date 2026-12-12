@@ -104,7 +104,7 @@ func walkWaitsForTransitionsAndUsesFacingBounds(left: Bool) {
     #expect(pet.nextTick(using: &rng) != .none)
 }
 
-private let clipsBeforeWalk = 15...30
+private let clipsBeforeWalk = 5...8
 
 /// В сценариях прогулки проигрываем короткую вставку целиком за один шаг.
 private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) -> String? {
