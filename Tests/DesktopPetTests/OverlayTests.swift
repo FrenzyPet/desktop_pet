@@ -67,3 +67,83 @@ func mouseTargetStaysUntilRelease(startInside: Bool) throws {
     try send(.mouseMoved)
     #expect(panel.alphaValue == 1)
 }
+
+@MainActor
+@Test(arguments: [0.0, 380.0, 1000.0])
+func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    scene.size = CGSize(width: 600, height: 300)
+    renderer.scene = scene
+    let controller = PetController(pet: pet)
+    scene.controller = controller
+    var floor = CGRect(x: 50, y: 30, width: 500, height: 240)
+    controller.place(in: floor)
+    let sitting = pet.texture
+    controller.start(walkingTo: target)
+    #expect((pet.xScale < 0) == (target < floor.midX))
+    #expect(pet.hasActions())
+    #expect(!controller.isWalking)
+
+    var resized = false
+    var frames = Set<ObjectIdentifier>()
+    for tick in 0...600 {
+        renderer.update(atTime: 1 + Double(tick) / 60)
+        if controller.isWalking, let texture = pet.texture {
+            frames.insert(ObjectIdentifier(texture))
+        }
+        if controller.isWalking && !resized && pet.position.x != floor.midX {
+            floor = floor.insetBy(dx: 30, dy: 20)
+            let x = pet.position.x
+            controller.place(in: floor)
+            #expect(pet.position.x == x)
+            resized = true
+        }
+        #expect(pet.position.y == floor.minY)
+        #expect(pet.frame.minX >= floor.minX && pet.frame.maxX <= floor.maxX)
+        if !controller.isWalking && !pet.hasActions() { break }
+    }
+    #expect(resized)
+    #expect(frames.count > 1)
+    #expect(!controller.isWalking)
+    #expect(!pet.hasActions())
+    #expect(pet.texture === sitting)
+    if target < floor.minX {
+        #expect(pet.frame.minX == floor.minX)
+    } else if target > floor.maxX {
+        #expect(pet.frame.maxX == floor.maxX)
+    } else {
+        #expect(Double(pet.position.x) == target)
+    }
+}
+
+@MainActor
+@Test func noWalkWhenAlreadyAtTargetOrFloorTooNarrow() throws {
+    let pet = try PetSprite()
+    let controller = PetController(pet: pet)
+    controller.place(in: CGRect(x: 0, y: 0, width: 400, height: 100))
+    controller.start(walkingTo: 200)
+    #expect(!pet.hasActions())
+    controller.place(in: CGRect(x: 0, y: 0, width: 80, height: 100))
+    controller.start(walkingTo: 500)
+    #expect(!pet.hasActions())
+    #expect(pet.position.x == 40)
+}
+
+@MainActor
+@Test func targetUnderPawsPreservesDirectionAndPosition() throws {
+    let pet = try PetSprite()
+    pet.xScale = -abs(pet.xScale)
+    let controller = PetController(pet: pet)
+    // На полу шириной в кадр разворот вокруг смещённой точки опоры сдвинул бы кота.
+    controller.place(in: CGRect(origin: .zero, size: pet.frame.size))
+    let position = pet.position
+
+    controller.start(walkingTo: Double(position.x))
+
+    #expect(pet.xScale < 0)
+    #expect(pet.position == position)
+    #expect(!pet.hasActions())
+}

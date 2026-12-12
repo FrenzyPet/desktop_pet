@@ -45,6 +45,23 @@ open dist/DesktopPet.app --args -OverlayCoat silver
 open dist/DesktopPet.app --args -OverlayCoat silver -OverlayEyes green -OverlayClip lieDown
 ```
 
+### Прогулка к точке
+
+Флаг `-OverlayWalkTo X` задаёт одну прогулку от центра рабочей области. X — координата
+под лапами в точках от левого края основного экрана. Сенека поворачивается к цели,
+встаёт, идёт со скоростью 48 точек в секунду и садится. Дальше он
+снова моргает и шевелит хвостом. Если цель за краем, весь кадр останется в рабочей
+области с учётом Dock.
+
+```bash
+open dist/DesktopPet.app --args -OverlayWalkTo 0      # до левого края
+open dist/DesktopPet.app --args -OverlayWalkTo 900    # до точки
+open dist/DesktopPet.app --args -OverlayWalkTo 10000  # до правого края
+```
+
+Для прогулки направление выбирается по цели. Предпросмотр `-OverlayClip` и замеры
+с положительным `-OverlayFPS` имеют приоритет над прогулкой.
+
 ### Проверка анимаций
 
 При обычном запуске Сенека сидит, иногда медленно моргает и подёргивает кончиком хвоста.
@@ -57,6 +74,7 @@ open dist/DesktopPet.app --args -OverlayCoat silver -OverlayEyes green -OverlayC
 ```bash
 open dist/DesktopPet.app --args -OverlayClip blink       # моргнуть
 open dist/DesktopPet.app --args -OverlayClip tailTwitch  # дёрнуть кончиком хвоста
+open dist/DesktopPet.app --args -OverlayClip walk        # шагать на месте
 open dist/DesktopPet.app --args -OverlayClip lieDown     # лечь буханкой
 open dist/DesktopPet.app --args -OverlayClip sitUp       # подняться
 open dist/DesktopPet.app --args -OverlayClip loaf -OverlayFlip YES  # отразить буханку

@@ -8,13 +8,14 @@ final class Overlay: NSObject, NSApplicationDelegate {
         backing: .buffered, defer: false)
     private let view = OverlayView()
     private let scene: OverlayScene
-    private let controller: PetController?
     private var mouseMonitors: [Any] = []
 
     init(pet: PetSprite, previewClip: String?) throws {
         try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet)
-        controller = previewClip == nil && scene.fps <= 0 ? PetController(pet: pet) : nil
+        if previewClip == nil && scene.fps <= 0 {
+            scene.controller = PetController(pet: pet)
+        }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -44,7 +45,8 @@ final class Overlay: NSObject, NSApplicationDelegate {
         }
         view.presentScene(scene)
         window.orderFrontRegardless()
-        controller?.scheduleIdleMotion()
+        let target = UserDefaults.standard.string(forKey: "OverlayWalkTo").flatMap(Double.init)
+        scene.controller?.start(walkingTo: target)
 
         // Пока окно пропускает мышь, движения получает другое приложение. Над котом — мы.
         let mouseEvents: NSEvent.EventTypeMask = [
@@ -76,12 +78,14 @@ final class Overlay: NSObject, NSApplicationDelegate {
     private func placeOverlay() {
         guard let screen = NSScreen.screens.first else { return }
         window.setFrame(screen.frame, display: true)
-        let visible = screen.visibleFrame
-        scene.pet.position = CGPoint(
-            x: visible.midX - screen.frame.minX,
-            y: visible.minY - screen.frame.minY
-        )
-        assert(abs(window.convertPoint(toScreen: scene.pet.position).y - visible.minY) < 1)
+        let visible = screen.visibleFrame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+        if let controller = scene.controller {
+            controller.place(in: visible)
+        } else {
+            scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
+        }
+        assert(
+            abs(window.convertPoint(toScreen: scene.pet.position).y - screen.visibleFrame.minY) < 1)
         view.isPaused = false
     }
 }
@@ -101,6 +105,7 @@ private final class OverlayView: SKView {
 final class OverlayScene: SKScene {
     let fps = UserDefaults.standard.integer(forKey: "OverlayFPS")
     let pet: PetSprite
+    var controller: PetController?
     private var firstUpdate = true
     private var heldButtons: Set<Int> = []
 
@@ -111,6 +116,10 @@ final class OverlayScene: SKScene {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func update(_ currentTime: TimeInterval) {
+        controller?.update(at: currentTime)
+    }
 
     func handleMouseEvent(_ event: NSEvent) {
         switch event.type {
@@ -147,6 +156,6 @@ final class OverlayScene: SKScene {
             firstUpdate = false
             return
         }
-        if fps <= 0 && !pet.hasActions() { view?.isPaused = true }
+        if fps <= 0 && !pet.hasActions() && controller?.isWalking != true { view?.isPaused = true }
     }
 }
