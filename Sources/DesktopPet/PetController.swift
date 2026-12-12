@@ -35,7 +35,7 @@ final class PetController {
     }
 
     func start(walkingTo target: Double?) {
-        if let target { motion.walk(to: target) }
+        motion.start(walkingTo: target)
         render()
     }
 
@@ -101,12 +101,17 @@ final class PetController {
     }
 
     private func scheduleIdleMotion() {
-        guard let step = motion.nextIdleMotion(using: &rng) else { return }
+        guard let pause = motion.nextIdlePause(using: &rng) else { return }
         // SKAction.wait держал бы рендер включённым на всю паузу.
         let work = DispatchWorkItem { [weak self] in
-            self?.play(step.clip) { [weak self] in self?.scheduleIdleMotion() }
+            guard let self else { return }
+            if let clip = motion.idlePauseFinished(using: &rng) {
+                play(clip) { [weak self] in self?.scheduleIdleMotion() }
+            } else {
+                render()
+            }
         }
         pendingIdle = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + step.pause, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + pause, execute: work)
     }
 }

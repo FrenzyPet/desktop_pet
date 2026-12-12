@@ -23,6 +23,7 @@ public struct PetMotion {
     public private(set) var facesLeft: Bool
     private var state = State.sitting
     private var idle = IdleRoutine()
+    private var wanderer: Wanderer?
     private var left = 0.0...0.0
     private var right = 0.0...0.0
     private var vertical = 0.0...0.0
@@ -76,7 +77,16 @@ public struct PetMotion {
         y = min(max(y, vertical.lowerBound), vertical.upperBound)
     }
 
-    public mutating func walk(to target: Double) {
+    public mutating func start(walkingTo target: Double?) {
+        if let target {
+            wanderer = nil
+            walk(to: target)
+        } else {
+            wanderer = Wanderer()
+        }
+    }
+
+    mutating func walk(to target: Double) {
         guard case .sitting = state, target.isFinite, target != x else { return }
         let path = Walk(from: x, to: target)
         facesLeft = path.facesLeft
@@ -86,6 +96,7 @@ public struct PetMotion {
     }
 
     public mutating func pickUp(atX cursorX: Double, y cursorY: Double) {
+        wanderer?.reset()
         state = .held(offsetX: cursorX - x, offsetY: cursorY - y)
     }
 
@@ -125,10 +136,19 @@ public struct PetMotion {
         }
     }
 
-    public mutating func nextIdleMotion(using rng: inout some RandomNumberGenerator)
-        -> (clip: String, pause: Double)?
-    {
+    public func nextIdlePause(using rng: inout some RandomNumberGenerator) -> Double? {
         guard case .sitting = state else { return nil }
-        return idle.next(using: &rng)
+        return idle.pause(using: &rng)
+    }
+
+    /// Возвращает клип вставки, если поза осталась прежней. Иначе показываем animation.
+    public mutating func idlePauseFinished(using rng: inout some RandomNumberGenerator) -> String? {
+        guard case .sitting = state else { return nil }
+        if let target = wanderer?.target(from: x, facingLeft: left, facingRight: right, using: &rng)
+        {
+            walk(to: target)
+            return nil
+        }
+        return idle.nextClip()
     }
 }

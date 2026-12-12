@@ -2,7 +2,7 @@ import Testing
 
 @testable import PetCore
 
-private struct TestRandom: RandomNumberGenerator {
+struct TestRandom: RandomNumberGenerator {
     var state: UInt64 = 1
 
     mutating func next() -> UInt64 {
@@ -15,7 +15,9 @@ private struct TestRandom: RandomNumberGenerator {
     var idle = IdleRoutine()
     var rng = TestRandom()
     let cycle = IdleRoutine.steps.count
-    let steps = (0..<(2 * cycle)).map { _ in idle.next(using: &rng) }
+    let steps = (0..<(2 * cycle)).map { _ in
+        (pause: idle.pause(using: &rng), clip: idle.nextClip())
+    }
     let clips = steps.map(\.clip)
     #expect(clips.first == "blink")
     #expect(Set(clips) == ["blink", "tailTwitch"])
