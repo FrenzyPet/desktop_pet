@@ -1,0 +1,104 @@
+import AppKit
+import PetCore
+import SpriteKit
+import Testing
+
+@testable import DesktopPet
+
+@MainActor
+@Test(arguments: [false, true])
+func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    try store.save(PetState(sleep: SleepCycle(needs: Needs(satiety: 0.1)), savedAt: Date()))
+    let overlay = try Overlay(store: store, flip: left)
+    let scene = overlay.scene
+    let pet = scene.pet
+    let controller = try #require(scene.controller)
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    scene.size = CGSize(width: 480, height: 140)
+    renderer.scene = scene
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    let menu = overlay.makeMenu()
+    let item = try #require(menu.item(withTitle: "Покормить Сенеку"))
+    menu.update()
+    try #require(item.isEnabled)
+    let sitting = pet.texture
+    let initialX = pet.position.x
+    menu.performActionForItem(at: menu.index(of: item))
+    menu.update()
+    #expect(!item.isEnabled)
+    controller.feed()
+    try #require(scene.children.count == 2)
+    let bowl = try #require(scene.children.last as? SKSpriteNode)
+    let full = try #require(bowl.texture)
+    #expect(bowl.frame.minY == scene.frame.minY)
+    #expect(scene.frame.contains(bowl.frame))
+    let target = bowl.position
+    #expect(left ? target.x < initialX : target.x > initialX)
+    var sawBite = false
+    for tick in 0...480 {
+        renderer.update(atTime: 1 + Double(tick) / 60)
+        if !sawBite && bowl.parent != nil && bowl.texture !== full {
+            #expect(controller.simulation.sleep.mood == .hungry)
+            #expect(!controller.needsUpdate)
+            #expect(abs(pet.position.x - target.x) < bowl.frame.width / 2)
+            sawBite = true
+        }
+    }
+    #expect(sawBite)
+    #expect(bowl.parent == nil)
+    #expect(pet.texture === sitting)
+    #expect(!pet.hasActions() && !controller.needsUpdate)
+    #expect(controller.simulation.sleep.needs.satiety == 1)
+    menu.update()
+    #expect(item.isEnabled)
+    overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    let saved = try #require(try store.load())
+    #expect(saved.sleep.needs.satiety > 0.99)
+}
+
+@MainActor
+@Test func pickingUpDuringBiteRemovesBowlAndCancelsCompletion() throws {
+    _ = NSApplication.shared
+    let overlay = try Overlay()
+    let scene = overlay.scene
+    let controller = try #require(scene.controller)
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    scene.size = CGSize(width: 128, height: 140)
+    renderer.scene = scene
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    controller.feed()
+    let bowl = try #require(scene.children.last as? SKSpriteNode)
+    #expect(bowl !== scene.pet && scene.frame.contains(bowl.frame))
+    #expect(bowl.hasActions())
+    controller.pickUp(at: scene.pet.position)
+    #expect(bowl.parent == nil && !bowl.hasActions())
+    for tick in 0...240 { renderer.update(atTime: 1 + Double(tick) / 60) }
+    #expect(!controller.canFeed)
+    #expect(scene.children.count == 1)
+}
+
+@MainActor
+@Test func feedingUnavailableWhileHiddenAndInPreview() throws {
+    _ = NSApplication.shared
+    let title = "Покормить Сенеку"
+    #expect(try Overlay(previewClip: "sit").makeMenu().item(withTitle: title) == nil)
+    #expect(try Overlay(fps: 60).makeMenu().item(withTitle: title) == nil)
+    let overlay = try Overlay()
+    let menu = overlay.makeMenu()
+    let item = try #require(menu.item(withTitle: title))
+    let controller = try #require(overlay.scene.controller)
+    controller.place(in: CGRect(x: 0, y: 0, width: 400, height: 200))
+    controller.start(walkingTo: nil)
+    controller.suspend()
+    menu.update()
+    #expect(!item.isEnabled)
+    controller.resume()
+    menu.update()
+    #expect(item.isEnabled)
+}

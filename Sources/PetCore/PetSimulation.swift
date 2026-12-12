@@ -4,6 +4,7 @@ public enum WorldEvent: Equatable, Sendable {
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
         vertical: ClosedRange<Double>, center: Double)
     case start(walkingTo: Double?)
+    case feed
     case pickUp(x: Double, y: Double)
     case drag(x: Double, y: Double)
     case release
@@ -23,6 +24,7 @@ public enum PetCommand: Equatable, Sendable {
 
     public enum Animation: Equatable, Sendable {
         case pose(Pose)
+        case eat
         case transition(from: Pose, to: Pose)
         case idleClip(String)
     }
@@ -33,7 +35,13 @@ public enum PetCommand: Equatable, Sendable {
         case none
     }
 
+    public struct Bowl: Equatable, Sendable {
+        public let x, y: Double
+        public let facesLeft: Bool
+    }
+
     case position(x: Double, y: Double, facesLeft: Bool)
+    case bowl(Bowl?)
     case play(Animation)
     case schedule(Tick)
 }
@@ -44,6 +52,7 @@ public struct PetSimulation {
     private var motion: PetMotion
     private var isSuspended = false
     private var hasStarted = false
+    public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
     public private(set) var sleep: SleepCycle
 
     public init(
@@ -73,6 +82,7 @@ public struct PetSimulation {
     ) -> [PetCommand] {
         advanceNeeds(elapsed: elapsed, offline: systemSleep)
         let previousPosition = position
+        let previousBowl = motion.bowl
         let previousAnimation = motion.animation
         let wasStarted = hasStarted
         switch event {
@@ -91,12 +101,16 @@ public struct PetSimulation {
             motion.place(facingLeft: left, facingRight: right, vertical: vertical, center: center)
         case .animationFinished(let animation):
             // Завершение уже проигранного клипа может прийти во время скрытия.
+            if animation == .eat && previousAnimation == .eat { sleep.finishMeal() }
             motion.animationFinished(animation)
         case _ where isSuspended:
             return []
         case .start(let target):
             hasStarted = true
             motion.start(walkingTo: target)
+        case .feed:
+            guard hasStarted else { return [] }
+            motion.feed()
         case .pickUp(let x, let y):
             motion.pickUp(atX: x, y: y)
         case .drag(let x, let y):
@@ -112,6 +126,7 @@ public struct PetSimulation {
 
         var commands: [PetCommand] = []
         if position != previousPosition { commands.append(position) }
+        if motion.bowl != previousBowl { commands.append(.bowl(motion.bowl)) }
         if hasStarted != wasStarted || motion.animation != previousAnimation {
             commands.append(.play(motion.animation))
             if !isSuspended { commands.append(.schedule(motion.nextTick(using: &rng))) }

@@ -15,6 +15,7 @@ final class PetController {
     }
 
     private let pet: PetSprite
+    private let bowl = FoodBowl()
     private(set) var simulation: PetSimulation
     private let store: PetStore?
     private let now: () -> EventTime
@@ -97,6 +98,15 @@ final class PetController {
         send(.start(walkingTo: target))
     }
 
+    var canFeed: Bool {
+        simulation.canFeed && bowl != nil && pet.manifest.clips["eat"]?.loop == false
+    }
+
+    func feed() {
+        guard canFeed else { return }
+        send(.feed)
+    }
+
     func pickUp(at point: CGPoint) {
         send(.pickUp(x: point.x, y: point.y))
     }
@@ -148,6 +158,18 @@ final class PetController {
                 if (pet.xScale < 0) != facesLeft { pet.xScale *= -1 }
                 pet.position = CGPoint(x: x, y: y)
                 pet.scene?.view?.isPaused = false
+            case .bowl(let placement):
+                guard let placement, let bowl else {
+                    bowl?.remove()
+                    continue
+                }
+                let node = bowl.node
+                node.setScale(abs(pet.xScale))
+                // Миска стоит перед лапами, под мордочкой, в пределах кадра кота.
+                let offset = node.frame.width / 4
+                node.position = CGPoint(
+                    x: placement.x + (placement.facesLeft ? -offset : offset), y: placement.y)
+                if node.parent == nil { pet.scene?.addChild(node) }
             case .play(let animation):
                 play(animation)
             case .schedule(let tick):
@@ -162,6 +184,12 @@ final class PetController {
             play(pose.rawValue)
         case .idleClip(let name):
             play(name, finishing: animation)
+        case .eat:
+            if let clip = pet.manifest.clips["eat"] {
+                let ms = clip.frames.reduce(0) { $0 + $1.ms }
+                bowl?.empty(over: Double(ms) / 1000)
+            }
+            play("eat", finishing: animation)
         case .transition(let from, let to):
             guard let clip = pet.manifest.transitions[from.rawValue]?[to.rawValue] else {
                 NSLog("Нет перехода Сенеки из %@ в %@", from.rawValue, to.rawValue)

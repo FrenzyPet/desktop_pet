@@ -2,7 +2,7 @@ import AppKit
 import SpriteKit
 
 @MainActor
-final class Overlay: NSObject, NSApplicationDelegate {
+final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let window = NSPanel(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
@@ -41,6 +41,11 @@ final class Overlay: NSObject, NSApplicationDelegate {
         menu.addItem(
             withTitle: "Спрятать Сенеку", action: #selector(toggleVisibility(_:)), keyEquivalent: ""
         ).target = self
+        if scene.controller != nil {
+            menu.addItem(
+                withTitle: "Покормить Сенеку", action: #selector(feed), keyEquivalent: ""
+            ).target = self
+        }
         menu.addItem(.separator())
         if let loadFailure {
             let message: String
@@ -66,6 +71,15 @@ final class Overlay: NSObject, NSApplicationDelegate {
             withTitle: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
         ).target = NSApplication.shared
         return menu
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(feed) { return scene.controller?.canFeed == true }
+        return true
+    }
+
+    @objc private func feed() {
+        scene.controller?.feed()
     }
 
     @objc private func revealSave() {
