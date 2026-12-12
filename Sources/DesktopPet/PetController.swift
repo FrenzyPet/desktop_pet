@@ -7,13 +7,21 @@ final class PetController {
     private var motion: PetMotion
     private var displayed: PetMotion.Animation?
     private var lastUpdate: TimeInterval?
-    private var pendingIdle: DispatchWorkItem?
+    private let schedule: (TimeInterval, DispatchWorkItem) -> Void
+    private var pendingTick: DispatchWorkItem?
+    private var isSuspended = false
     private var rng = SystemRandomNumberGenerator()
 
-    var needsUpdate: Bool { motion.needsUpdate }
+    private(set) var needsUpdate = false
 
-    init(pet: PetSprite) {
+    init(
+        pet: PetSprite,
+        schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+        }
+    ) {
         self.pet = pet
+        self.schedule = schedule
         motion = PetMotion(facesLeft: pet.xScale < 0)
     }
 
@@ -55,20 +63,26 @@ final class PetController {
     }
 
     func suspend() {
-        pendingIdle?.cancel()
+        isSuspended = true
+        stopTicks()
     }
 
     func resume() {
-        // Первый кадр задаёт начало отсчёта, чтобы кот не перескочил к цели.
-        lastUpdate = nil
-        // Прерванную паузу отсчитываем заново. Начатый клип сам запросит следующую.
-        if pendingIdle?.isCancelled == true { scheduleIdleMotion() }
+        guard isSuspended else { return }
+        isSuspended = false
+        scheduleTicks()
     }
 
     func update(at time: TimeInterval) {
-        guard motion.needsUpdate else { return }
-        motion.advance(by: time - (lastUpdate ?? time))
-        lastUpdate = time
+        guard needsUpdate, time.isFinite else { return }
+        // Первый кадр после паузы задаёт начало отсчёта.
+        guard let lastUpdate else {
+            self.lastUpdate = time
+            return
+        }
+        guard time > lastUpdate else { return }
+        motion.advance(by: time - lastUpdate)
+        self.lastUpdate = time
         render()
     }
 
@@ -85,46 +99,61 @@ final class PetController {
         let animation = motion.animation
         guard displayed != animation else { return }
         displayed = animation
-        lastUpdate = nil
-        pendingIdle?.cancel()
-        pendingIdle = nil
+        stopTicks()
         switch animation {
         case .pose(let pose):
             play(pose.rawValue)
-            scheduleIdleMotion()
+        case .idleClip(let name):
+            play(name, finishing: animation)
         case .transition(let from, let to):
             guard let clip = pet.manifest.transitions[from.rawValue]?[to.rawValue] else {
                 NSLog("Нет перехода Сенеки из %@ в %@", from.rawValue, to.rawValue)
                 return
             }
-            play(clip) { [weak self] in
-                self?.motion.transitionFinished(animation)
-                self?.render()
-            }
+            play(clip, finishing: animation)
         }
+        scheduleTicks()
     }
 
-    private func play(_ clip: String, completion: (@MainActor @Sendable () -> Void)? = nil) {
+    private func play(_ clip: String, finishing animation: PetMotion.Animation? = nil) {
         do {
-            try pet.play(clip, completion: completion)
+            if let animation {
+                try pet.play(clip) { [weak self] in
+                    self?.motion.animationFinished(animation)
+                    self?.render()
+                }
+            } else {
+                try pet.play(clip)
+            }
         } catch {
             NSLog("Не удалось проиграть анимацию Сенеки: %@", String(describing: error))
         }
     }
 
-    private func scheduleIdleMotion() {
-        guard let pause = motion.nextIdlePause(using: &rng) else { return }
-        // SKAction.wait держал бы рендер включённым на всю паузу.
-        let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            pendingIdle = nil
-            if let clip = motion.idlePauseFinished(using: &rng) {
-                play(clip) { [weak self] in self?.scheduleIdleMotion() }
-            } else {
+    private func stopTicks() {
+        needsUpdate = false
+        lastUpdate = nil
+        pendingTick?.cancel()
+        pendingTick = nil
+    }
+
+    private func scheduleTicks() {
+        guard !isSuspended else { return }
+        switch motion.nextTick(using: &rng) {
+        case .frame:
+            needsUpdate = true
+        case .after(let delay):
+            // SKAction.wait держал бы рендер включённым на всю паузу.
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                pendingTick = nil
+                motion.idlePauseFinished(using: &rng)
                 render()
             }
+            pendingTick = work
+            schedule(delay, work)
+        case .none:
+            break
         }
-        pendingIdle = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + pause, execute: work)
     }
 }

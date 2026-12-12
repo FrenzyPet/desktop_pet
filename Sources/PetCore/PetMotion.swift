@@ -7,10 +7,18 @@ public struct PetMotion {
     public enum Animation: Equatable {
         case pose(Pose)
         case transition(from: Pose, to: Pose)
+        case idleClip(String)
+    }
+
+    public enum Tick: Equatable {
+        case frame
+        case after(Double)
+        case none
     }
 
     private enum State {
         case sitting
+        case idleClip(String)
         case standingUp(Walk)
         case walking(Walk)
         case held(offsetX: Double, offsetY: Double)
@@ -36,6 +44,7 @@ public struct PetMotion {
     public var animation: Animation {
         switch state {
         case .sitting: .pose(.sit)
+        case .idleClip(let name): .idleClip(name)
         case .standingUp: .transition(from: .sit, to: .walk)
         case .walking: .pose(.walk)
         case .held: .pose(.held)
@@ -44,10 +53,12 @@ public struct PetMotion {
         }
     }
 
-    public var needsUpdate: Bool {
+    /// Запрашивается при смене анимации и после показа. Разовые клипы сообщат о завершении сами.
+    public func nextTick(using rng: inout some RandomNumberGenerator) -> Tick {
         switch state {
-        case .walking, .falling: true
-        default: false
+        case .walking, .falling: .frame
+        case .sitting: .after(idle.pause(using: &rng))
+        case .idleClip, .standingUp, .sittingDown, .held: .none
         }
     }
 
@@ -127,28 +138,22 @@ public struct PetMotion {
         }
     }
 
-    public mutating func transitionFinished(_ completed: Animation) {
+    public mutating func animationFinished(_ completed: Animation) {
         guard completed == animation else { return }
         switch state {
         case .standingUp(let walk): state = .walking(walk)
-        case .sittingDown: state = .sitting
+        case .sittingDown, .idleClip: state = .sitting
         default: break
         }
     }
 
-    public func nextIdlePause(using rng: inout some RandomNumberGenerator) -> Double? {
-        guard case .sitting = state else { return nil }
-        return idle.pause(using: &rng)
-    }
-
-    /// Возвращает клип вставки, если поза осталась прежней. Иначе показываем animation.
-    public mutating func idlePauseFinished(using rng: inout some RandomNumberGenerator) -> String? {
-        guard case .sitting = state else { return nil }
+    public mutating func idlePauseFinished(using rng: inout some RandomNumberGenerator) {
+        guard case .sitting = state else { return }
         if let target = wanderer?.target(from: x, facingLeft: left, facingRight: right, using: &rng)
         {
             walk(to: target)
-            return nil
+        } else {
+            state = .idleClip(idle.nextClip())
         }
-        return idle.nextClip()
     }
 }
