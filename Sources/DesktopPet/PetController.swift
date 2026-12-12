@@ -4,72 +4,91 @@ import PetCore
 @MainActor
 final class PetController {
     private let pet: PetSprite
-    private var idle = IdleRoutine()
-    private var rng = SystemRandomNumberGenerator()
-    private var floor = CGRect.zero
-    private var bounds = 0.0...0.0
-    private var walk: Walk?
+    private var motion: PetMotion
+    private var displayed: PetMotion.Animation?
     private var lastUpdate: TimeInterval?
+    private var pendingIdle: DispatchWorkItem?
+    private var rng = SystemRandomNumberGenerator()
 
-    var isWalking: Bool { walk != nil }
+    var needsUpdate: Bool { motion.needsUpdate }
 
     init(pet: PetSprite) {
         self.pet = pet
+        motion = PetMotion(facesLeft: pet.xScale < 0)
     }
 
     func place(in visible: CGRect) {
-        let x = floor.isEmpty ? visible.midX : pet.position.x
-        floor = visible
-        // У отражённого спрайта длинный хвост оказывается справа от точки опоры.
-        let left = pet.position.x - pet.frame.minX
-        let right = pet.frame.maxX - pet.position.x
-        if visible.width >= pet.frame.width {
-            bounds = Double(visible.minX + left)...Double(visible.maxX - right)
-        } else {
-            bounds = Double(visible.midX)...Double(visible.midX)
+        // При отражении спрайта отступы от точки опоры меняются местами.
+        let width = pet.frame.width
+        let tail = width * pet.anchorPoint.x
+        let nose = width - tail
+        func range(_ left: CGFloat, _ right: CGFloat) -> ClosedRange<Double> {
+            guard visible.width >= width else { return Double(visible.midX)...Double(visible.midX) }
+            return Double(visible.minX + left)...Double(visible.maxX - right)
         }
-        pet.position = CGPoint(
-            x: min(max(Double(x), bounds.lowerBound), bounds.upperBound), y: visible.minY)
+        let floor = Double(visible.minY)
+        let ceiling = max(floor, Double(visible.maxY - pet.frame.height))
+        motion.place(
+            facingLeft: range(nose, tail), facingRight: range(tail, nose),
+            vertical: floor...ceiling, center: visible.midX)
+        syncPosition()
     }
 
     func start(walkingTo target: Double?) {
-        guard let target, target.isFinite, target != Double(pet.position.x) else {
-            return scheduleIdleMotion()
-        }
-        let path = Walk(from: pet.position.x, to: target)
-        pet.xScale = path.facesLeft ? -abs(pet.xScale) : abs(pet.xScale)
-        place(in: floor)
-        guard !path.advance(from: pet.position.x, by: 0, within: bounds).arrived else {
-            return scheduleIdleMotion()
-        }
-        transition(from: "sit", to: "walk") { [weak self] in
-            self?.walk = path
-            self?.lastUpdate = nil
-        }
+        if let target { motion.walk(to: target) }
+        render()
+    }
+
+    func pickUp(at point: CGPoint) {
+        motion.pickUp(atX: point.x, y: point.y)
+        render()
+    }
+
+    func drag(to point: CGPoint) {
+        motion.drag(toX: point.x, y: point.y)
+        syncPosition()
+    }
+
+    func release() {
+        motion.release()
+        render()
     }
 
     func update(at time: TimeInterval) {
-        guard let walk else { return }
-        let step = walk.advance(
-            from: pet.position.x, by: time - (lastUpdate ?? time), within: bounds)
+        guard motion.needsUpdate else { return }
+        motion.advance(by: time - (lastUpdate ?? time))
         lastUpdate = time
-        pet.position.x = step.x
-        if step.arrived {
-            self.walk = nil
-            transition(from: "walk", to: "sit") { [weak self] in self?.scheduleIdleMotion() }
-        }
+        render()
     }
 
-    private func transition(
-        from: String, to: String, completion: @escaping @MainActor @Sendable () -> Void
-    ) {
-        guard let clip = pet.manifest.transitions[from]?[to] else {
-            NSLog("Нет перехода Сенеки из %@ в %@", from, to)
-            return
-        }
-        play(clip) { [weak self] in
-            self?.play(to)
-            completion()
+    private func syncPosition() {
+        let point = CGPoint(x: motion.x, y: motion.y)
+        guard pet.position != point else { return }
+        pet.position = point
+        pet.scene?.view?.isPaused = false
+    }
+
+    private func render() {
+        syncPosition()
+        if (pet.xScale < 0) != motion.facesLeft { pet.xScale *= -1 }
+        let animation = motion.animation
+        guard displayed != animation else { return }
+        displayed = animation
+        lastUpdate = nil
+        pendingIdle?.cancel()
+        switch animation {
+        case .pose(let pose):
+            play(pose.rawValue)
+            scheduleIdleMotion()
+        case .transition(let from, let to):
+            guard let clip = pet.manifest.transitions[from.rawValue]?[to.rawValue] else {
+                NSLog("Нет перехода Сенеки из %@ в %@", from.rawValue, to.rawValue)
+                return
+            }
+            play(clip) { [weak self] in
+                self?.motion.transitionFinished(animation)
+                self?.render()
+            }
         }
     }
 
@@ -82,10 +101,12 @@ final class PetController {
     }
 
     private func scheduleIdleMotion() {
-        let step = idle.next(using: &rng)
+        guard let step = motion.nextIdleMotion(using: &rng) else { return }
         // SKAction.wait держал бы рендер включённым на всю паузу.
-        DispatchQueue.main.asyncAfter(deadline: .now() + step.pause) { [weak self] in
+        let work = DispatchWorkItem { [weak self] in
             self?.play(step.clip) { [weak self] in self?.scheduleIdleMotion() }
         }
+        pendingIdle = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + step.pause, execute: work)
     }
 }

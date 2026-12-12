@@ -4,7 +4,7 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
-@Test(arguments: ["sit", "loaf", "walk"])
+@Test(arguments: ["sit", "loaf", "walk", "held", "fall", "land"])
 func coatAndEyesAreIndependent(clip: String) throws {
     func pixels(coat: String? = nil, eyes: String? = nil) throws -> [UInt32] {
         let pet = try PetSprite(coat: coat, eyes: eyes)

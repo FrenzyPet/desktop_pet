@@ -3,15 +3,37 @@
   "width": 64,
   "height": 48,
   "pivot": { "x": 40, "y": 0 },
-  "poses": ["sit", "loaf", "walk"],
+  "poses": ["sit", "loaf", "walk", "held", "fall"],
   "transitions": {
     "sit": { "loaf": "lieDown", "walk": "standUp" },
     "walk": { "sit": "sitDown" },
+    "fall": { "sit": "land" },
     "loaf": { "sit": "sitUp" }
   },
   "clips": {
     "sit": { "loop": true, "frames": [{ "index": 0, "ms": 1000 }] },
     "loaf": { "loop": true, "frames": [{ "index": 3, "ms": 1000 }] },
+    "held": {
+      "loop": false,
+      "frames": [
+        { "index": 22, "ms": 70 },
+        { "index": 23, "ms": 100 },
+        { "index": 24, "ms": 100 }
+      ]
+    },
+    "fall": { "loop": true, "frames": [{ "index": 25, "ms": 1000 }] },
+    "land": {
+      "loop": false,
+      "frames": [
+        { "index": 26, "ms": 50 },
+        { "index": 27, "ms": 90 },
+        { "index": 26, "ms": 70 },
+        { "index": 12, "ms": 80 },
+        { "index": 11, "ms": 90 },
+        { "index": 10, "ms": 110 },
+        { "index": 0, "ms": 90 }
+      ]
+    },
     "standUp": {
       "loop": false,
       "frames": [

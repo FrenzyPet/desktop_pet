@@ -29,9 +29,17 @@ make format  # отформатировать код
 После `make app` приложение можно открыть из Finder или командой `open dist/DesktopPet.app`.
 В Dock иконки нет. По центру у нижнего края рабочей области сидит пиксельный кот.
 Пока это пробный спрайт 64×48 с увеличением вдвое. Он остаётся поверх обычных окон и
-в полноэкранных Spaces. Зажми левую кнопку на коте — он станет полупрозрачным,
-а активное приложение сохранит фокус. Клики мимо силуэта, например над хвостом,
-проходят в окно под ним. Перетаскивания пока нет. Выход — через 🐾 в меню-баре.
+в полноэкранных Spaces. Клики мимо силуэта, например над хвостом, проходят в окно под ним.
+Выход — через 🐾 в меню-баре.
+
+### Взять на руки
+
+Зажми левую кнопку на Сенеке и перенеси его мышью. Он свесит лапы, а активное приложение
+сохранит фокус. Отпусти кнопку — Сенека упадёт, приземлится на лапы и сядет на новом месте.
+Можно поймать его в полёте или прервать прогулку. За края рабочей области он не выходит.
+
+Перетаскивание работает при обычном запуске и с `-OverlayWalkTo`. В режиме предпросмотра
+`-OverlayClip` и при замерах с положительным `-OverlayFPS` оно отключено.
 
 ### Окрас и глаза
 
@@ -75,6 +83,9 @@ open dist/DesktopPet.app --args -OverlayWalkTo 10000  # до правого кр
 open dist/DesktopPet.app --args -OverlayClip blink       # моргнуть
 open dist/DesktopPet.app --args -OverlayClip tailTwitch  # дёрнуть кончиком хвоста
 open dist/DesktopPet.app --args -OverlayClip walk        # шагать на месте
+open dist/DesktopPet.app --args -OverlayClip held        # свесить лапы
+open dist/DesktopPet.app --args -OverlayClip fall        # поза в полёте
+open dist/DesktopPet.app --args -OverlayClip land        # приземлиться
 open dist/DesktopPet.app --args -OverlayClip lieDown     # лечь буханкой
 open dist/DesktopPet.app --args -OverlayClip sitUp       # подняться
 open dist/DesktopPet.app --args -OverlayClip loaf -OverlayFlip YES  # отразить буханку

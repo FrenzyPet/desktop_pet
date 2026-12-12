@@ -57,7 +57,8 @@ final class Overlay: NSObject, NSApplicationDelegate {
             NSEvent.addGlobalMonitorForEvents(matching: mouseEvents) { [weak scene] event in
                 scene?.handleMouseEvent(event)
             },
-            NSEvent.addLocalMonitorForEvents(matching: mouseEvents) { [weak scene] event in
+            NSEvent.addLocalMonitorForEvents(matching: mouseEvents.union(.leftMouseDragged)) {
+                [weak scene] event in
                 scene?.handleMouseEvent(event)
                 return event
             },
@@ -84,22 +85,12 @@ final class Overlay: NSObject, NSApplicationDelegate {
         } else {
             scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
         }
-        assert(
-            abs(window.convertPoint(toScreen: scene.pet.position).y - screen.visibleFrame.minY) < 1)
         view.isPaused = false
     }
 }
 
 private final class OverlayView: SKView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.alphaValue = 0.6
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        window?.alphaValue = 1
-    }
 }
 
 final class OverlayScene: SKScene {
@@ -121,18 +112,35 @@ final class OverlayScene: SKScene {
         controller?.update(at: currentTime)
     }
 
+    private func localPoint(_ event: NSEvent) -> CGPoint? {
+        guard let view, let window = view.window, event.window === window else { return nil }
+        return convertPoint(fromView: view.convert(event.locationInWindow, from: nil))
+    }
+
     func handleMouseEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             heldButtons.insert(event.buttonNumber)
+            if event.type == .leftMouseDown, let point = localPoint(event),
+                pet.hits(pet.convert(point, from: self))
+            {
+                controller?.pickUp(at: point)
+            }
+            return
+        case .leftMouseDragged:
+            if let point = localPoint(event) { controller?.drag(to: point) }
             return
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
             heldButtons.remove(event.buttonNumber)
+            if event.type == .leftMouseUp {
+                if let point = localPoint(event) { controller?.drag(to: point) }
+                controller?.release()
+            }
         case .mouseMoved:
             // После системного перетаскивания монитор может пропустить mouseUp.
             if !heldButtons.isEmpty {
                 heldButtons.removeAll()
-                view?.window?.alphaValue = 1
+                controller?.release()
             }
         default:
             return
@@ -156,6 +164,8 @@ final class OverlayScene: SKScene {
             firstUpdate = false
             return
         }
-        if fps <= 0 && !pet.hasActions() && controller?.isWalking != true { view?.isPaused = true }
+        if fps <= 0 && !pet.hasActions() && controller?.needsUpdate != true {
+            view?.isPaused = true
+        }
     }
 }
