@@ -10,11 +10,11 @@ final class Overlay: NSObject, NSApplicationDelegate {
     private let scene: OverlayScene
     private var mouseMonitors: [Any] = []
 
-    init(pet: PetSprite, previewClip: String?) throws {
+    init(pet: PetSprite, previewClip: String?, store: PetStore? = nil) throws {
         try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet)
         if previewClip == nil && scene.fps <= 0 {
-            scene.controller = PetController(pet: pet)
+            scene.controller = PetController(pet: pet, store: store)
         }
     }
 
@@ -112,6 +112,7 @@ final class Overlay: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         stopMonitoringMouse()
+        scene.controller?.terminate()
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Короткие дремоты чередуются с периодами бодрствования независимо от времени суток.
-public struct SleepCycle: Sendable {
+public struct SleepCycle: Codable, Sendable {
     private static let awakeDuration: TimeInterval = 20 * 60
     private static let napDuration: TimeInterval = 40 * 60
 
@@ -15,6 +15,18 @@ public struct SleepCycle: Sendable {
         mood = Mood(needs: needs)
         // Голод может скрывать сонливость в Mood, но уставшему коту всё равно нужен сон.
         isSleeping = needs.energy <= Mood.sleepyThreshold
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        isSleeping = try values.decode(Bool.self, forKey: .isSleeping)
+        mood = try values.decode(Mood.self, forKey: .mood)
+        phaseStart = try values.decode(Needs.self, forKey: .phaseStart)
+        elapsed = try values.decode(TimeInterval.self, forKey: .elapsed)
+        guard (0..<phaseDuration).contains(elapsed) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .elapsed, in: values, debugDescription: "Время вне текущей фазы сна")
+        }
     }
 
     private var phaseDuration: TimeInterval {

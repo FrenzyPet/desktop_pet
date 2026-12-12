@@ -3,10 +3,22 @@ import PetCore
 
 @MainActor
 final class PetController {
+    struct EventTime {
+        let total: TimeInterval
+        let awake: TimeInterval
+
+        static func current() -> Self {
+            Self(
+                total: Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000,
+                awake: Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1_000_000_000)
+        }
+    }
+
     private let pet: PetSprite
     private(set) var simulation: PetSimulation
-    private let now: () -> TimeInterval
-    private var lastEvent: TimeInterval?
+    private let store: PetStore?
+    private let now: () -> EventTime
+    private var lastEvent: EventTime
     private var lastUpdate: TimeInterval?
     private let schedule: (TimeInterval, DispatchWorkItem) -> Void
     private var pendingTick: DispatchWorkItem?
@@ -16,17 +28,40 @@ final class PetController {
 
     init(
         pet: PetSprite,
+        store: PetStore? = nil,
+        launchedAt: Date = Date(),
         schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         },
-        now: @escaping () -> TimeInterval = {
-            Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000
-        }
+        now: @escaping () -> EventTime = EventTime.current
     ) {
         self.pet = pet
         self.schedule = schedule
         self.now = now
-        simulation = PetSimulation(facesLeft: pet.xScale < 0)
+        lastEvent = now()
+        let saved: PetState?
+        do {
+            saved = try store?.load()
+            self.store = store
+        } catch {
+            // Не перезаписываем файл, который эта версия приложения не смогла прочитать.
+            NSLog("Не удалось загрузить состояние Сенеки: %@", String(describing: error))
+            saved = nil
+            self.store = nil
+        }
+        simulation = PetSimulation(
+            facesLeft: pet.xScale < 0, sleep: saved?.sleep ?? SleepCycle(),
+            offlineFor: saved.map { launchedAt.timeIntervalSince($0.savedAt) } ?? 0)
+    }
+
+    func terminate(at date: Date = Date()) {
+        // Учитываем время с последнего события, даже если панель давно скрыта.
+        suspend()
+        do {
+            try store?.save(PetState(sleep: simulation.sleep, savedAt: date))
+        } catch {
+            NSLog("Не удалось сохранить состояние Сенеки: %@", String(describing: error))
+        }
     }
 
     func place(in visible: CGRect) {
@@ -82,11 +117,20 @@ final class PetController {
         send(.frame(delta: time - lastUpdate))
     }
 
-    private func send(_ event: WorldEvent) {
+    private func timeSinceLastEvent() -> (elapsed: TimeInterval, systemSleep: TimeInterval) {
         let time = now()
-        let elapsed = time - (lastEvent ?? time)
-        if time.isFinite && elapsed >= 0 { lastEvent = time }
-        for command in simulation.handle(event, elapsed: elapsed, using: &rng) {
+        let elapsed = time.total - lastEvent.total
+        let awake = time.awake - lastEvent.awake
+        guard elapsed.isFinite, awake.isFinite, elapsed >= 0, awake >= 0 else { return (0, 0) }
+        lastEvent = time
+        return (elapsed, max(0, elapsed - awake))
+    }
+
+    private func send(_ event: WorldEvent) {
+        let interval = timeSinceLastEvent()
+        let commands = simulation.handle(
+            event, elapsed: interval.elapsed, systemSleep: interval.systemSleep, using: &rng)
+        for command in commands {
             switch command {
             case .position(let x, let y, let facesLeft):
                 if (pet.xScale < 0) != facesLeft { pet.xScale *= -1 }

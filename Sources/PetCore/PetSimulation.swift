@@ -39,25 +39,38 @@ public enum PetCommand: Equatable, Sendable {
 
 /// Объединяет движение и потребности. Системные часы и генератор остаются в оболочке.
 public struct PetSimulation {
+    private static let offlineLimit = 6.0 * 3600
     private var motion: PetMotion
     private var isSuspended = false
     private var hasStarted = false
-    public private(set) var sleep = SleepCycle()
+    public private(set) var sleep: SleepCycle
 
-    public init(facesLeft: Bool = false) {
+    public init(
+        facesLeft: Bool = false, sleep: SleepCycle = SleepCycle(), offlineFor seconds: Double = 0
+    ) {
         motion = PetMotion(facesLeft: facesLeft)
+        self.sleep = sleep
+        advanceNeeds(elapsed: seconds, offline: seconds)
+    }
+
+    /// Офлайн — часть общего интервала. Время работы Mac учитываем полностью.
+    private mutating func advanceNeeds(elapsed: Double, offline: Double) {
+        guard elapsed.isFinite, elapsed > 0 else { return }
+        let absence = offline.isFinite ? min(elapsed, max(0, offline)) : 0
+        sleep.advance(by: (elapsed - absence) + min(absence, Self.offlineLimit))
     }
 
     private var position: PetCommand {
         .position(x: motion.x, y: motion.y, facesLeft: motion.facesLeft)
     }
 
-    /// elapsed — время с предыдущего события, включая покой и скрытие.
+    /// elapsed — время с предыдущего события, в том числе systemSleep секунд сна Mac.
     /// Только кадры двигают кота, по отдельной дельте SpriteKit.
     public mutating func handle(
-        _ event: WorldEvent, elapsed: Double, using rng: inout some RandomNumberGenerator
+        _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0,
+        using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
-        sleep.advance(by: elapsed)
+        advanceNeeds(elapsed: elapsed, offline: systemSleep)
         let previousPosition = position
         let previousAnimation = motion.animation
         let wasStarted = hasStarted

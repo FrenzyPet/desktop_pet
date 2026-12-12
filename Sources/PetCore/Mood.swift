@@ -1,5 +1,5 @@
 /// Общее состояние Сенеки. Числовое настроение Needs.mood — одна из трёх его составляющих.
-public enum Mood: Equatable, Sendable {
+public enum Mood: String, Codable, Sendable {
     case serene, content, bored, hungry, sleepy, aloof
 
     static let sleepyThreshold = 0.30
