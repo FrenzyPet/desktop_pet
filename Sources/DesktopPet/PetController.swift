@@ -54,6 +54,17 @@ final class PetController {
         render()
     }
 
+    func suspend() {
+        pendingIdle?.cancel()
+    }
+
+    func resume() {
+        // Первый кадр задаёт начало отсчёта, чтобы кот не перескочил к цели.
+        lastUpdate = nil
+        // Прерванную паузу отсчитываем заново. Начатый клип сам запросит следующую.
+        if pendingIdle?.isCancelled == true { scheduleIdleMotion() }
+    }
+
     func update(at time: TimeInterval) {
         guard motion.needsUpdate else { return }
         motion.advance(by: time - (lastUpdate ?? time))
@@ -76,6 +87,7 @@ final class PetController {
         displayed = animation
         lastUpdate = nil
         pendingIdle?.cancel()
+        pendingIdle = nil
         switch animation {
         case .pose(let pose):
             play(pose.rawValue)
@@ -105,6 +117,7 @@ final class PetController {
         // SKAction.wait держал бы рендер включённым на всю паузу.
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
+            pendingIdle = nil
             if let clip = motion.idlePauseFinished(using: &rng) {
                 play(clip) { [weak self] in self?.scheduleIdleMotion() }
             } else {

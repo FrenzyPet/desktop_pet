@@ -18,6 +18,35 @@ final class Overlay: NSObject, NSApplicationDelegate {
         }
     }
 
+    func makeMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(
+            withTitle: "Спрятать Сенеку", action: #selector(toggleVisibility(_:)), keyEquivalent: ""
+        ).target = self
+        menu.addItem(.separator())
+        menu.addItem(
+            withTitle: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
+        ).target = NSApplication.shared
+        return menu
+    }
+
+    @objc private func toggleVisibility(_ sender: NSMenuItem) {
+        if view.scene != nil {
+            stopMonitoringMouse()
+            scene.cancelMouseInteraction()
+            scene.controller?.suspend()
+            window.ignoresMouseEvents = true
+            window.orderOut(nil)
+            // orderOut скрывает панель, но SpriteKit продолжает рисовать кадры.
+            view.presentScene(nil)
+            view.isPaused = true
+            sender.title = "Показать Сенеку"
+        } else {
+            showOverlay()
+            sender.title = "Спрятать Сенеку"
+        }
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         window.isOpaque = false
         window.backgroundColor = .clear
@@ -43,10 +72,21 @@ final class Overlay: NSObject, NSApplicationDelegate {
             let move = SKAction.moveBy(x: 128, y: 0, duration: 2)
             scene.pet.run(.repeatForever(.sequence([move, move.reversed()])))
         }
-        view.presentScene(scene)
-        window.orderFrontRegardless()
+        showOverlay()
         let target = UserDefaults.standard.string(forKey: "OverlayWalkTo").flatMap(Double.init)
         scene.controller?.start(walkingTo: target)
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(applicationDidChangeScreenParameters(_:)),
+            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+    }
+
+    private func showOverlay() {
+        scene.controller?.resume()
+        view.presentScene(scene)
+        window.orderFrontRegardless()
+        scene.updateMouseTarget()
+        view.isPaused = false
 
         // Пока окно пропускает мышь, движения получает другое приложение. Над котом — мы.
         let mouseEvents: NSEvent.EventTypeMask = [
@@ -63,13 +103,15 @@ final class Overlay: NSObject, NSApplicationDelegate {
                 return event
             },
         ].compactMap { $0 }
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(applicationDidChangeScreenParameters(_:)),
-            name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+    }
+
+    private func stopMonitoringMouse() {
+        for monitor in mouseMonitors { NSEvent.removeMonitor(monitor) }
+        mouseMonitors.removeAll()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        for monitor in mouseMonitors { NSEvent.removeMonitor(monitor) }
+        stopMonitoringMouse()
     }
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
@@ -85,7 +127,7 @@ final class Overlay: NSObject, NSApplicationDelegate {
         } else {
             scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
         }
-        view.isPaused = false
+        if view.scene != nil { view.isPaused = false }
     }
 }
 
@@ -138,17 +180,20 @@ final class OverlayScene: SKScene {
             }
         case .mouseMoved:
             // После системного перетаскивания монитор может пропустить mouseUp.
-            if !heldButtons.isEmpty {
-                heldButtons.removeAll()
-                controller?.release()
-            }
+            cancelMouseInteraction()
         default:
             return
         }
         updateMouseTarget()
     }
 
-    private func updateMouseTarget() {
+    func cancelMouseInteraction() {
+        guard !heldButtons.isEmpty else { return }
+        heldButtons.removeAll()
+        controller?.release()
+    }
+
+    func updateMouseTarget() {
         // Сохраняем получателя до отпускания последней кнопки, даже если кот ушёл.
         guard heldButtons.isEmpty, let view, let window = view.window else { return }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
