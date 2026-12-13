@@ -51,6 +51,10 @@ make format  # отформатировать код
 открытым, чтобы увидеть, как меняются шкалы после поглаживания или еды.
 Чтобы закрыть окно, нажми крестик, кликни за пределами окна или снова открой меню 🐾.
 
+Иногда настроение можно прочитать по мордочке. Голодный Сенека поднимает глаза
+и долго молча смотрит на тебя. Если в статусе «Отстранён», он щурится, отводит
+ухо назад и отворачивается. В обоих случаях его можно погладить или покормить.
+
 Кнопка «Покормить» работает так же, как команда из меню. Одно нажатие
 «Погладить» засчитывается как одно поглаживание мышью. Можешь чередовать
 кнопку и жест, Сенека считает их вместе. Пока он скрыт, статус можно
@@ -185,6 +189,8 @@ open dist/DesktopPet.app --args -OverlayWalkTo 10000  # до правого кр
 open dist/DesktopPet.app --args -OverlayClip blink       # моргнуть
 open dist/DesktopPet.app --args -OverlayClip tailTwitch  # дёрнуть кончиком хвоста
 open dist/DesktopPet.app --args -OverlayClip earTwitch   # дёрнуть одним ухом
+open dist/DesktopPet.app --args -OverlayClip hungry_stare  # молча попросить еды
+open dist/DesktopPet.app --args -OverlayClip aloof       # обиженно отвернуться
 open dist/DesktopPet.app --args -OverlayClip walk        # шагать на месте
 open dist/DesktopPet.app --args -OverlayClip eat         # пробный клип еды без миски
 open dist/DesktopPet.app --args -OverlayClip purr        # зажмуриться и замурчать

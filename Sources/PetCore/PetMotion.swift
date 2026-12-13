@@ -237,13 +237,13 @@ struct PetMotion {
         }
     }
 
-    mutating func idlePauseFinished(using rng: inout some RandomNumberGenerator) {
+    mutating func idlePauseFinished(mood: Mood, using rng: inout some RandomNumberGenerator) {
         guard case .sitting = state else { return }
         if let target = wanderer?.target(from: x, facingLeft: left, facingRight: right, using: &rng)
         {
             walk(to: target)
         } else {
-            state = .idleClip(idle.nextClip())
+            state = .idleClip(idle.nextClip(for: mood))
         }
     }
 }

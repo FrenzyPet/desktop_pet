@@ -151,7 +151,7 @@ public struct PetSimulation {
             motion.advance(by: delta)
         case .idlePauseFinished:
             if !sleep.isSleeping && !crossedPhase {
-                motion.idlePauseFinished(using: &rng)
+                motion.idlePauseFinished(mood: sleep.mood, using: &rng)
             }
         }
 

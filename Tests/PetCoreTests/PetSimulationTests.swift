@@ -102,3 +102,41 @@ func refreshAfterMacSleepUpdatesNeedsWithoutInterruptingFall(event: WorldEvent) 
     #expect(send(completion) == [.play(.pose(.walk))])
     #expect(send(.resume) == [.schedule(.frame)])
 }
+
+@Test func hungerDuringPauseChangesGazeAndFeedingInterruptsIt() {
+    var pet = PetSimulation(sleep: SleepCycle(needs: Needs(satiety: 0.3001)))
+    var rng = TestRandom()
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(event, elapsed: seconds, using: &rng)
+    }
+
+    _ = send(floorEvent)
+    _ = send(.start(walkingTo: nil))
+    #expect(pet.sleep.mood != .hungry)
+    let stare = PetCommand.Animation.idleClip("hungry_stare")
+    #expect(send(.idlePauseFinished, after: 4) == [.play(stare), .schedule(.none)])
+    #expect(pet.canFeed && pet.canPet)
+    let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
+    #expect(send(.feed).contains(.play(stand)))
+    #expect(send(.animationFinished(stare)).isEmpty)
+    _ = send(.animationFinished(stand))
+    _ = send(.frame(delta: 3))
+    #expect(send(.animationFinished(.eat)).contains(.play(.pose(.sit))))
+    #expect(pet.sleep.mood != .hungry)
+}
+
+@Test func aloofGazeTakesPriorityAndFinishesBeforeNap() {
+    var pet = PetSimulation(sleep: SleepCycle(needs: Needs(satiety: 0.1, mood: 0.1)))
+    var rng = TestRandom()
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(event, elapsed: seconds, using: &rng)
+    }
+
+    _ = send(floorEvent)
+    _ = send(.start(walkingTo: nil), after: 1195)
+    let gaze = PetCommand.Animation.idleClip("aloof")
+    #expect(send(.idlePauseFinished, after: 4) == [.play(gaze), .schedule(.none)])
+    #expect(send(.status, after: 1).isEmpty)
+    #expect(!pet.isNapping)
+    #expect(send(.animationFinished(gaze)).first == .play(.transition(from: .sit, to: .sleep)))
+}
