@@ -1,0 +1,75 @@
+import AppKit
+import SpriteKit
+import Testing
+
+@testable import DesktopPet
+
+@MainActor
+@Test func napTracksSpriteStatusAndMacSleepWithoutFrameTicks() throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite(coat: "silver")
+    let scene = OverlayScene(pet: pet)
+    renderer.scene = scene
+    var ticks: [(Double, DispatchWorkItem)] = []
+    var time = PetController.EventTime(total: 0, awake: 0)
+    let controller = PetController(
+        pet: pet, schedule: { ticks.append(($0, $1)) }, now: { time })
+    scene.controller = controller
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
+    controller.start(walkingTo: nil)
+    let sitting = pet.texture
+    time = .init(total: 1200, awake: 1200)
+    try #require(ticks.last).1.perform()
+    #expect(pet.hasActions())
+    for i in 0...120 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(controller.currentStatus().description == "Спит")
+    #expect(!pet.hasActions() && !controller.needsUpdate)
+    #expect(controller.canPet && controller.canFeed)
+    let curled = pet.texture
+    #expect(curled !== sitting)
+    #expect(!pet.hits(CGPoint(x: 0, y: 37)))
+    #expect(pet.hits(CGPoint(x: 0, y: 10)))
+    let initial = try #require(ticks.last)
+    #expect(initial.0 == 2400)
+
+    time = .init(total: 1800, awake: 1200)
+    controller.systemDidWake()
+    #expect(initial.1.isCancelled && pet.texture === curled)
+    let remaining = try #require(ticks.last)
+    #expect(remaining.0 == 1800)
+    time = .init(total: 3600, awake: 3000)
+    remaining.1.perform()
+    for i in 121...240 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(pet.texture === sitting && !pet.hasActions())
+    #expect(controller.currentStatus().description != "Спит")
+    #expect(try #require(ticks.last).0 <= 4.5)
+}
+
+@MainActor
+@Test func breathingRefreshesAPausedViewAndStopsWhenDetached() throws {
+    _ = NSApplication.shared
+    let view = SKView(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    try pet.play("sleep")
+    let first = pet.texture
+    view.presentScene(scene)
+    defer { view.presentScene(nil) }
+    scene.didFinishUpdate()
+    scene.didFinishUpdate()
+    #expect(view.isPaused && !pet.hasActions())
+    // Дыхание меняет текстуру даже при остановленной сцене.
+    let inhale = try #require(pet.pendingFrame)
+    inhale.perform()
+    inhale.cancel()
+    #expect(pet.texture !== first && !view.isPaused)
+    let exhale = try #require(pet.pendingFrame)
+    view.presentScene(nil)
+    #expect(exhale.isCancelled && pet.pendingFrame == nil)
+    view.presentScene(scene)
+    #expect(pet.texture === first)
+    let resumed = try #require(pet.pendingFrame)
+    try pet.play("wakeUp")
+    #expect(resumed.isCancelled && pet.pendingFrame == nil)
+}
