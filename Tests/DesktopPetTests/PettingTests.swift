@@ -114,7 +114,15 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
         }
     }
     stroke()
-    for i in 0...28 { renderer.update(atTime: 1 + Double(i) / 60) }
+    var poses = Set<ObjectIdentifier>()
+    for i in 0...28 {
+        renderer.update(atTime: 1 + Double(i) / 60)
+        if !pet.children.isEmpty, let texture = pet.texture {
+            poses.insert(ObjectIdentifier(texture))
+        }
+    }
+    // Вместе со штрихами мурчания движется и сам кот.
+    #expect(poses.count > 1)
     #expect(pet.texture !== sitting)
     #expect(pet.children.count == 1)
     #expect(!pet.hits(CGPoint(x: 19, y: 28)))
