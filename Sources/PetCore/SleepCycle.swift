@@ -65,8 +65,9 @@ public struct SleepCycle: Codable, Sendable {
         mood.update(for: needs)
     }
 
-    mutating func pet() {
-        moodChange = .init(at: elapsed, level: min(1, needs.mood + 0.1))
+    mutating func pet(tooMuch: Bool = false) {
+        let level = tooMuch ? max(0, needs.mood - 0.05) : min(1, needs.mood + 0.1)
+        moodChange = .init(at: elapsed, level: level)
         mood.update(for: needs)
     }
 

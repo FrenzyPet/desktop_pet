@@ -31,6 +31,98 @@ func strokeNeedsAnOutwardAndReturnPass(dx: Double, dy: Double) {
 private let place = WorldEvent.place(
     facingLeft: 48...520, facingRight: 80...552, vertical: 0...400, center: 300)
 private let purr = PetCommand.Animation.idleClip("purr")
+private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
+private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
+
+private func afterThreeStrokes(
+    on area: WorldEvent = place, left: Bool = false, using rng: inout TestRandom
+) -> PetSimulation {
+    var pet = PetSimulation(facesLeft: left, sleep: SleepCycle(needs: Needs(mood: 0.5)))
+    _ = pet.handle(area, elapsed: 0, using: &rng)
+    _ = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
+    for _ in 0..<3 {
+        let commands = pet.handle(.pet, elapsed: 1, using: &rng)
+        #expect(commands == [.play(purr), .schedule(.none)])
+        #expect(pet.handle(.pet, elapsed: 1, using: &rng).isEmpty)
+        _ = pet.handle(.animationFinished(purr), elapsed: 1, using: &rng)
+    }
+    return pet
+}
+
+@Test(arguments: [false, true])
+func fourthStrokeInterruptsIdleAndSenecaWalksAwayOnce(left: Bool) throws {
+    var rng = TestRandom()
+    var pet = afterThreeStrokes(left: left, using: &rng)
+    func send(_ event: WorldEvent) -> [PetCommand] {
+        pet.handle(event, elapsed: 0, using: &rng)
+    }
+    _ = send(.idlePauseFinished)
+    let before = pet.sleep.needs
+    #expect(abs(before.mood - (0.8 - 0.05 * 9 / 3600)) < 1e-12)
+    #expect(send(.pet) == [.play(stand), .schedule(.none)])
+    #expect(!pet.canPet && pet.canFeed)
+    #expect(send(.animationFinished(.idleClip("blink"))).isEmpty)
+    #expect(send(.pet).isEmpty)
+    #expect(send(.animationFinished(stand)) == [.play(.pose(.walk)), .schedule(.frame)])
+    #expect(send(.pet).isEmpty)
+    #expect(
+        send(.frame(delta: 3)) == [
+            .position(x: left ? 156 : 444, y: 0, facesLeft: left), .play(sit), .schedule(.none),
+        ])
+    #expect(send(.animationFinished(sit)).first == .play(.pose(.sit)))
+    #expect(pet.canPet)
+    #expect(
+        pet.sleep.needs
+            == Needs(satiety: before.satiety, energy: before.energy, mood: before.mood - 0.05))
+    let saved = try JSONEncoder().encode(pet.sleep)
+    let restored = try JSONDecoder().decode(SleepCycle.self, from: saved)
+    #expect(restored.needs == pet.sleep.needs)
+    // Если сразу догнать и снова погладить, Сенека уйдёт обратно к середине экрана.
+    #expect(
+        send(.pet) == [
+            .position(x: left ? 156 : 444, y: 0, facesLeft: !left),
+            .play(stand), .schedule(.none),
+        ])
+}
+
+@Test(arguments: [14.99, 15.0])
+func patienceReturnsAfterAQuietBreak(seconds: Double) {
+    var rng = TestRandom()
+    var pet = afterThreeStrokes(using: &rng)
+    // Две секунды уже прошли с последнего принятого жеста, включая повтор во время мурчания.
+    _ = pet.handle(.autosave, elapsed: 4, using: &rng)
+    _ = pet.handle(.suspend, elapsed: 1, using: &rng)
+    _ = pet.handle(.resume, elapsed: 5, systemSleep: 5, using: &rng)
+    let commands = pet.handle(.pet, elapsed: seconds - 12, using: &rng)
+    #expect(commands.first == .play(seconds < 15 ? stand : purr))
+}
+
+@Test func pettingLimitTurnsAtEdgeAndAllowsPickup() {
+    let edge = WorldEvent.place(
+        facingLeft: 48...520, facingRight: 80...552, vertical: 0...400, center: 552)
+    var rng = TestRandom()
+    var pet = afterThreeStrokes(on: edge, using: &rng)
+    let commands = pet.handle(.pet, elapsed: 0, using: &rng)
+    #expect(commands.first == .position(x: 520, y: 0, facesLeft: true))
+    _ = pet.handle(.animationFinished(stand), elapsed: 0, using: &rng)
+    let pickup = pet.handle(.pickUp(x: 520, y: 40), elapsed: 0, using: &rng)
+    #expect(pickup.contains(.play(.pose(.held))))
+    #expect(pet.handle(.frame(delta: 3), elapsed: 3, using: &rng).isEmpty)
+}
+
+@Test func pettingLimitWithoutRoomToMoveStillLowersMoodAndRecovers() {
+    let narrow = WorldEvent.place(
+        facingLeft: 64...64, facingRight: 64...64, vertical: 0...400, center: 64)
+    var rng = TestRandom()
+    var pet = afterThreeStrokes(on: narrow, using: &rng)
+    for _ in 0..<20 {
+        #expect(pet.handle(.pet, elapsed: 0, using: &rng).isEmpty)
+    }
+    #expect(pet.sleep.needs.mood == 0)
+    #expect(pet.sleep.mood == .aloof)
+    #expect(pet.handle(.pet, elapsed: 15, using: &rng).first == .play(purr))
+    #expect(pet.sleep.needs.mood == 0.1)
+}
 
 @Test func pettingReplacesBlinkOnceAndResumesIdleAfterPurring() {
     var pet = PetSimulation(sleep: SleepCycle(needs: Needs(mood: 0.4)))
@@ -72,7 +164,6 @@ private let purr = PetCommand.Animation.idleClip("purr")
     _ = send(.resume)
     _ = send(.pet)
     #expect(pet.sleep.mood == .hungry)
-    let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
     #expect(send(.feed).contains(.play(stand)))
     #expect(send(.animationFinished(purr)).isEmpty)
     #expect(send(.pet).isEmpty)

@@ -66,6 +66,13 @@ struct PetMotion {
         state = .purring
     }
 
+    mutating func walkAway() {
+        wanderer?.reset()
+        let target = turnAndTarget(distance: 144)
+        // Поглаживание может прервать микродвижение. Если места нет, остаёмся сидеть.
+        state = target == x ? .sitting : .standingUp(Walk(from: x, to: target))
+    }
+
     var canFeed: Bool {
         guard placed, mealTarget == nil else { return false }
         switch state {
@@ -81,19 +88,21 @@ struct PetMotion {
         return .init(x: target, y: vertical.lowerBound, facesLeft: facesLeft)
     }
 
-    mutating func feed() {
-        guard canFeed else { return }
-        wanderer?.reset()
+    private mutating func turnAndTarget(distance: Double) -> Double {
         // Если впереди тесно, выбираем сторону, где больше места после поворота.
-        let distance = 120.0
         let leftRoom = min(x, left.upperBound) - left.lowerBound
         let rightRoom = right.upperBound - max(x, right.lowerBound)
         if (facesLeft ? leftRoom : rightRoom) < distance && leftRoom != rightRoom {
             facesLeft = leftRoom > rightRoom
         }
         clampPosition()
-        let target =
-            facesLeft ? max(left.lowerBound, x - distance) : min(right.upperBound, x + distance)
+        return facesLeft ? max(left.lowerBound, x - distance) : min(right.upperBound, x + distance)
+    }
+
+    mutating func feed() {
+        guard canFeed else { return }
+        wanderer?.reset()
+        let target = turnAndTarget(distance: 120)
         mealTarget = target
         guard target != x else {
             state = .eating
