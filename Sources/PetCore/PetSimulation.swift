@@ -50,6 +50,10 @@ public enum PetCommand: Equatable, Sendable {
 /// Объединяет движение и потребности. Системные часы и генератор остаются в оболочке.
 public struct PetSimulation {
     private static let offlineLimit = 6.0 * 3600
+    private static let pettingLimit = 3
+    private static let pettingBreak = 15.0
+    private var consecutivePets = 0
+    private var timeSincePet = 0.0
     private var motion: PetMotion
     private var isSuspended = false
     private var hasStarted = false
@@ -83,6 +87,10 @@ public struct PetSimulation {
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
         advanceNeeds(elapsed: elapsed, offline: systemSleep)
+        if consecutivePets > 0, elapsed.isFinite, elapsed > 0 {
+            timeSincePet += elapsed
+            if timeSincePet >= Self.pettingBreak { consecutivePets = 0 }
+        }
         let previousPosition = position
         let previousBowl = motion.bowl
         let previousAnimation = motion.animation
@@ -115,8 +123,15 @@ public struct PetSimulation {
             motion.feed()
         case .pet:
             guard canPet else { return [] }
-            motion.purr()
-            sleep.pet()
+            timeSincePet = 0
+            let tooMuch = consecutivePets >= Self.pettingLimit
+            if tooMuch {
+                motion.walkAway()
+            } else {
+                consecutivePets += 1
+                motion.purr()
+            }
+            sleep.pet(tooMuch: tooMuch)
         case .pickUp(let x, let y):
             motion.pickUp(atX: x, y: y)
         case .drag(let x, let y):
