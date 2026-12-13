@@ -50,7 +50,7 @@ public enum PetCommand: Equatable, Sendable {
 /// Объединяет движение и потребности. Системные часы и генератор остаются в оболочке.
 public struct PetSimulation {
     private static let offlineLimit = 6.0 * 3600
-    private static let pettingLimit = 3
+    private static let pettingLimit = 4
     private static let pettingBreak = 15.0
     private var consecutivePets = 0
     private var timeSincePet = 0.0

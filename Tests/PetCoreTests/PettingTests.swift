@@ -3,13 +3,20 @@ import Testing
 
 @testable import PetCore
 
-@Test(arguments: [(12.0, 0.0), (-13.0, 0.0), (0.0, 12.0), (9.0, -9.0)])
+@Test(arguments: [(14.0, 0.0), (-14.0, 0.0), (0.0, 14.0), (10.0, -10.0)])
 func strokeNeedsAnOutwardAndReturnPass(dx: Double, dy: Double) {
     var gesture = PettingGesture(x: 0, y: 0, time: 0)
     #expect(gesture.move(x: dx / 2, y: dy / 2, time: 0.05) == false)
     #expect(gesture.move(x: dx, y: dy, time: 0.1) == false)
     #expect(gesture.move(x: dx / 2, y: dy / 2, time: 0.15) == false)
     #expect(gesture.move(x: 0, y: 0, time: 0.2) == true)
+}
+
+@Test(arguments: [(13.0, 14.0), (14.0, 13.0)])
+func shortPassInEitherDirectionDoesNotCount(outward: Double, back: Double) {
+    var gesture = PettingGesture(x: 0, y: 0, time: 0)
+    #expect(gesture.move(x: outward, y: 0, time: 0.1) == false)
+    #expect(gesture.move(x: outward - back, y: 0, time: 0.2) == false)
 }
 
 @Test func jitterCrossingAndLongGapsDoNotCountAsPetting() {
@@ -34,13 +41,13 @@ private let purr = PetCommand.Animation.idleClip("purr")
 private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
 private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
 
-private func afterThreeStrokes(
+private func afterFourStrokes(
     on area: WorldEvent = place, left: Bool = false, using rng: inout TestRandom
 ) -> PetSimulation {
     var pet = PetSimulation(facesLeft: left, sleep: SleepCycle(needs: Needs(mood: 0.5)))
     _ = pet.handle(area, elapsed: 0, using: &rng)
     _ = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
-    for _ in 0..<3 {
+    for _ in 0..<4 {
         let commands = pet.handle(.pet, elapsed: 1, using: &rng)
         #expect(commands == [.play(purr), .schedule(.none)])
         #expect(pet.handle(.pet, elapsed: 1, using: &rng).isEmpty)
@@ -50,15 +57,15 @@ private func afterThreeStrokes(
 }
 
 @Test(arguments: [false, true])
-func fourthStrokeInterruptsIdleAndSenecaWalksAwayOnce(left: Bool) throws {
+func fifthStrokeInterruptsIdleAndSenecaWalksAwayOnce(left: Bool) throws {
     var rng = TestRandom()
-    var pet = afterThreeStrokes(left: left, using: &rng)
+    var pet = afterFourStrokes(left: left, using: &rng)
     func send(_ event: WorldEvent) -> [PetCommand] {
         pet.handle(event, elapsed: 0, using: &rng)
     }
     _ = send(.idlePauseFinished)
     let before = pet.sleep.needs
-    #expect(abs(before.mood - (0.8 - 0.05 * 9 / 3600)) < 1e-12)
+    #expect(abs(before.mood - (0.9 - 0.05 * 12 / 3600)) < 1e-12)
     #expect(send(.pet) == [.play(stand), .schedule(.none)])
     #expect(!pet.canPet && pet.canFeed)
     #expect(send(.animationFinished(.idleClip("blink"))).isEmpty)
@@ -88,7 +95,7 @@ func fourthStrokeInterruptsIdleAndSenecaWalksAwayOnce(left: Bool) throws {
 @Test(arguments: [14.99, 15.0])
 func patienceReturnsAfterAQuietBreak(seconds: Double) {
     var rng = TestRandom()
-    var pet = afterThreeStrokes(using: &rng)
+    var pet = afterFourStrokes(using: &rng)
     // Две секунды уже прошли с последнего принятого жеста, включая повтор во время мурчания.
     _ = pet.handle(.autosave, elapsed: 4, using: &rng)
     _ = pet.handle(.suspend, elapsed: 1, using: &rng)
@@ -101,7 +108,7 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
     let edge = WorldEvent.place(
         facingLeft: 48...520, facingRight: 80...552, vertical: 0...400, center: 552)
     var rng = TestRandom()
-    var pet = afterThreeStrokes(on: edge, using: &rng)
+    var pet = afterFourStrokes(on: edge, using: &rng)
     let commands = pet.handle(.pet, elapsed: 0, using: &rng)
     #expect(commands.first == .position(x: 520, y: 0, facesLeft: true))
     _ = pet.handle(.animationFinished(stand), elapsed: 0, using: &rng)
@@ -114,7 +121,7 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
     let narrow = WorldEvent.place(
         facingLeft: 64...64, facingRight: 64...64, vertical: 0...400, center: 64)
     var rng = TestRandom()
-    var pet = afterThreeStrokes(on: narrow, using: &rng)
+    var pet = afterFourStrokes(on: narrow, using: &rng)
     for _ in 0..<20 {
         #expect(pet.handle(.pet, elapsed: 0, using: &rng).isEmpty)
     }

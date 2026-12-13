@@ -1,5 +1,6 @@
 /// Движение по силуэту туда и обратно. Координаты в точках сцены, время в секундах.
 public struct PettingGesture {
+    private static let minimumDistance = 14.0
     private let startX, startY, startedAt: Double
     private var lastTime: Double
     private var dx = 0.0
@@ -24,7 +25,9 @@ public struct PettingGesture {
         // Проекция обратного движения на путь до самой дальней точки.
         // Поперечное движение и мелкая дрожь мыши не накапливают расстояние.
         let distance = (dx * dx + dy * dy).squareRoot()
-        if distance >= 12, (dx - px) * dx + (dy - py) * dy >= 12 * distance {
+        if distance >= Self.minimumDistance,
+            (dx - px) * dx + (dy - py) * dy >= Self.minimumDistance * distance
+        {
             self = Self(x: x, y: y, time: time)
             return duration >= 0.12
         }

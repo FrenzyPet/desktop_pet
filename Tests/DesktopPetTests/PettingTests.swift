@@ -5,7 +5,7 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
-@Test func fourthGestureMakesSenecaLeaveThePointerAndSitAgain() throws {
+@Test func fifthGestureMakesSenecaLeaveThePointerAndSitAgain() throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let pet = try PetSprite()
@@ -19,19 +19,19 @@ import Testing
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
     let sitting = pet.texture
-    for pass in 0..<4 {
-        for x in [296, 316, 296] {
+    for pass in 1...5 {
+        for x in [296, 310, 296] {
             time += 0.1
             controller.movePointer(over: CGPoint(x: x, y: 60), at: time)
         }
         #expect(!controller.simulation.canPet)
-        for _ in 0..<(pass == 3 ? 300 : 150) {
+        for _ in 0..<(pass == 5 ? 300 : 150) {
             time += 1.0 / 60
             renderer.update(atTime: time)
         }
         #expect(controller.simulation.canPet && !controller.needsUpdate)
         #expect(pet.texture === sitting && pet.children.isEmpty)
-        #expect(pet.position.x == (pass == 3 ? 444 : 300))
+        #expect(pet.position.x == (pass == 5 ? 444 : 300))
     }
     #expect(controller.simulation.sleep.needs.mood < 0.95)
 }
