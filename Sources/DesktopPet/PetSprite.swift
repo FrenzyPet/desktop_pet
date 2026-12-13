@@ -151,6 +151,11 @@ final class PetSprite: SKSpriteNode {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    var portrait: CGImage? {
+        guard let frame = manifest.clips["sit"]?.frames.first else { return nil }
+        return textures[frame.index].cgImage()
+    }
+
     func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
         guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
         removeAction(forKey: "clip")

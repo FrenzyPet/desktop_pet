@@ -1,12 +1,15 @@
 import AppKit
 import SpriteKit
+import SwiftUI
 
 @MainActor
-final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPopoverDelegate {
     private let window = NSPanel(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
     private let view = OverlayView()
+    private weak var statusButton: NSView?
+    let statusPopover = NSPopover()
     let scene: OverlayScene
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
@@ -36,16 +39,21 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    func makeMenu() -> NSMenu {
+    func makeMenu(relativeTo button: NSView? = nil) -> NSMenu {
+        statusButton = button
         let menu = NSMenu()
-        menu.addItem(
-            withTitle: "Спрятать Сенеку", action: #selector(toggleVisibility(_:)), keyEquivalent: ""
-        ).target = self
         if scene.controller != nil {
+            menu.addItem(
+                withTitle: "Статус Сенеки", action: #selector(showStatus), keyEquivalent: ""
+            ).target = self
             menu.addItem(
                 withTitle: "Покормить Сенеку", action: #selector(feed), keyEquivalent: ""
             ).target = self
+            menu.addItem(.separator())
         }
+        menu.addItem(
+            withTitle: "Спрятать Сенеку", action: #selector(toggleVisibility(_:)), keyEquivalent: ""
+        ).target = self
         menu.addItem(.separator())
         if let loadFailure {
             let message: String
@@ -80,6 +88,34 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func feed() {
         scene.controller?.feed()
+    }
+
+    @objc private func showStatus() {
+        guard let statusButton, let controller = scene.controller, !statusPopover.isShown else {
+            return
+        }
+        let view = StatusView(
+            status: controller.currentStatus(), portrait: scene.pet.portrait, controller: controller
+        )
+        let host = NSHostingController(rootView: view)
+        statusPopover.contentViewController = host
+        statusPopover.behavior = .transient
+        statusPopover.delegate = self
+        statusPopover.contentSize = host.view.fittingSize
+        statusPopover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
+        guard statusPopover.isShown else {
+            statusPopover.contentViewController = nil
+            return
+        }
+        controller.onStatusChange = { [weak host] status in
+            guard let host, host.rootView.status != status else { return }
+            host.rootView.status = status
+        }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        scene.controller?.onStatusChange = nil
+        statusPopover.contentViewController = nil
     }
 
     @objc private func revealSave() {

@@ -64,6 +64,8 @@ import Testing
     let scene = try #require(pet.scene as? OverlayScene)
     let panel = try #require(scene.view?.window)
     let start = pet.position
+    let toggle = menu.indexOfItem(withTitle: "Спрятать Сенеку")
+    try #require(toggle >= 0)
     func send(_ type: NSEvent.EventType, height: CGFloat) throws {
         let event = try #require(
             NSEvent.mouseEvent(
@@ -76,18 +78,18 @@ import Testing
     try send(.leftMouseDragged, height: 160)
     let raised = pet.position
     #expect(abs(raised.y - start.y - 160) < 0.01)
-    menu.performActionForItem(at: 0)
+    menu.performActionForItem(at: toggle)
     #expect(scene.controller?.needsUpdate == false)
-    menu.performActionForItem(at: 0)
+    menu.performActionForItem(at: toggle)
     #expect(scene.controller?.needsUpdate == true)
     scene.update(1)
     scene.update(1.1)
     let falling = pet.position
     #expect(falling.y < raised.y && falling.y > start.y)
-    menu.performActionForItem(at: 0)
+    menu.performActionForItem(at: toggle)
     scene.update(50)
     #expect(pet.position == falling)
-    menu.performActionForItem(at: 0)
+    menu.performActionForItem(at: toggle)
     scene.update(100)
     #expect(pet.position == falling)
     scene.update(101)

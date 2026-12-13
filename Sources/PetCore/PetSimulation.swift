@@ -13,6 +13,7 @@ public enum WorldEvent: Equatable, Sendable {
     case animationFinished(PetCommand.Animation)
     case idlePauseFinished
     case autosave
+    case status
     case suspend
     case resume
 }
@@ -55,7 +56,7 @@ public struct PetSimulation {
     private var consecutivePets = 0
     private var timeSincePet = 0.0
     private var motion: PetMotion
-    private var isSuspended = false
+    public private(set) var isSuspended = false
     private var hasStarted = false
     public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
@@ -96,7 +97,7 @@ public struct PetSimulation {
         let previousAnimation = motion.animation
         let wasStarted = hasStarted
         switch event {
-        case .autosave:
+        case .autosave, .status:
             // Потребности уже обновлены. Движение и расписание тиков не меняем.
             return []
         case .suspend:
