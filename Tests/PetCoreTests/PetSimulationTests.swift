@@ -28,7 +28,8 @@ private let floorEvent = WorldEvent.place(
         ])
 }
 
-@Test func autosaveAfterMacSleepUpdatesNeedsWithoutInterruptingFall() {
+@Test(arguments: [WorldEvent.autosave, .status])
+func refreshAfterMacSleepUpdatesNeedsWithoutInterruptingFall(event: WorldEvent) {
     var pet = PetSimulation()
     var rng = TestRandom()
     _ = pet.handle(floorEvent, elapsed: 0, using: &rng)
@@ -37,7 +38,7 @@ private let floorEvent = WorldEvent.place(
     _ = pet.handle(.release, elapsed: 0, using: &rng)
 
     let night = 8.0 * 3600
-    let commands = pet.handle(.autosave, elapsed: night, systemSleep: night, using: &rng)
+    let commands = pet.handle(event, elapsed: night, systemSleep: night, using: &rng)
     #expect(commands.isEmpty)
     #expect(abs(pet.sleep.needs.satiety - 0.25) < 1e-12)
     let frame = pet.handle(.frame(delta: 0.1), elapsed: 0, using: &rng)

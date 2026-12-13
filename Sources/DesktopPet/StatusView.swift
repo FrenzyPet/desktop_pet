@@ -1,0 +1,103 @@
+import PetCore
+import SwiftUI
+
+/// В поповере меняются только целые проценты, состояние и доступность действий.
+struct PetStatus: Equatable {
+    let satiety, energy, mood: Int
+    let state: Mood
+    let isHidden, canFeed, canPet: Bool
+
+    @MainActor
+    init(_ controller: PetController) {
+        let sleep = controller.simulation.sleep
+        let needs = sleep.needs
+        satiety = Int((needs.satiety * 100).rounded())
+        energy = Int((needs.energy * 100).rounded())
+        mood = Int((needs.mood * 100).rounded())
+        state = sleep.mood
+        isHidden = controller.simulation.isSuspended
+        canFeed = controller.canFeed
+        canPet = controller.canPet
+    }
+
+    var description: String {
+        switch state {
+        case .serene: "Безмятежен"
+        case .content: "Доволен"
+        case .bored: "Скучает"
+        case .hungry: "Голоден"
+        case .sleepy: "Хочет спать"
+        case .aloof: "Отстранён"
+        }
+    }
+}
+
+struct StatusView: View {
+    var status: PetStatus
+    let portrait: CGImage?
+    let controller: PetController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                if let portrait {
+                    Image(decorative: portrait, scale: 1)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 64, height: 48)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Сенека").font(.title2.bold())
+                    Text(status.description).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if status.isHidden {
+                    Label("Скрыт", systemImage: "eye.slash").foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            gauge("Сытость", symbol: "fish.fill", color: .orange, percent: status.satiety)
+            gauge("Энергия", symbol: "bolt.fill", color: .teal, percent: status.energy)
+            gauge("Настроение", symbol: "heart.fill", color: .pink, percent: status.mood)
+            Divider()
+            HStack(spacing: 10) {
+                Button(action: controller.feed) {
+                    Label("Покормить", systemImage: "fork.knife")
+                        .frame(maxWidth: .infinity)
+                }
+                .disabled(!status.canFeed)
+                Button(action: controller.strokePet) {
+                    Label("Погладить", systemImage: "hand.raised")
+                        .frame(maxWidth: .infinity)
+                }
+                .disabled(!status.canPet)
+            }
+            .controlSize(.large)
+        }
+        .padding(20)
+        .frame(width: 328)
+    }
+
+    private func gauge(_ title: String, symbol: String, color: Color, percent: Int) -> some View {
+        VStack(spacing: 5) {
+            HStack {
+                Image(systemName: symbol).frame(width: 16).foregroundStyle(color)
+                Text(title)
+                Spacer()
+                Text("\(percent)%").monospacedDigit()
+            }
+            GeometryReader { geometry in
+                Capsule().fill(.quaternary)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(color)
+                            .frame(width: geometry.size.width * CGFloat(percent) / 100)
+                    }
+            }
+            .frame(height: 7)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(percent)%")
+    }
+}

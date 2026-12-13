@@ -28,6 +28,12 @@ final class PetController {
     private var rng = SystemRandomNumberGenerator()
 
     private(set) var needsUpdate = false
+    var onStatusChange: ((PetStatus) -> Void)?
+
+    func currentStatus() -> PetStatus {
+        send(.status)
+        return PetStatus(self)
+    }
 
     init(
         pet: PetSprite,
@@ -109,12 +115,22 @@ final class PetController {
         send(.feed)
     }
 
+    var canPet: Bool {
+        simulation.canPet && pet.manifest.clips["purr"]?.loop == false
+    }
+
+    func strokePet() {
+        guard canPet else { return }
+        stroke = nil
+        send(.pet)
+    }
+
     func movePointer(over point: CGPoint, at time: TimeInterval) {
-        guard simulation.canPet, pet.manifest.clips["purr"]?.loop == false else { return }
+        guard canPet else { return }
         if stroke == nil {
             stroke = PettingGesture(x: point.x, y: point.y, time: time)
         } else if stroke?.move(x: point.x, y: point.y, time: time) == true {
-            send(.pet)
+            strokePet()
         }
     }
 
@@ -192,6 +208,7 @@ final class PetController {
                 scheduleTicks(tick)
             }
         }
+        onStatusChange?(PetStatus(self))
     }
 
     private func play(_ animation: PetCommand.Animation) {

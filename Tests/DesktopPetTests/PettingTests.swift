@@ -5,7 +5,8 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
-@Test func fifthGestureMakesSenecaLeaveThePointerAndSitAgain() throws {
+@Test(arguments: [false, true])
+func fifthStrokeMakesSenecaLeaveAndSitAgain(mixWithButton: Bool) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let pet = try PetSprite()
@@ -20,9 +21,13 @@ import Testing
     controller.start(walkingTo: nil)
     let sitting = pet.texture
     for pass in 1...5 {
-        for x in [296, 310, 296] {
-            time += 0.1
-            controller.movePointer(over: CGPoint(x: x, y: 60), at: time)
+        if mixWithButton && pass % 2 == 1 {
+            controller.strokePet()
+        } else {
+            for x in [296, 310, 296] {
+                time += 0.1
+                controller.movePointer(over: CGPoint(x: x, y: 60), at: time)
+            }
         }
         #expect(!controller.simulation.canPet)
         for _ in 0..<(pass == 5 ? 300 : 150) {

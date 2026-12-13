@@ -20,6 +20,6 @@ app.delegate = overlay
 
 let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 statusItem.button?.title = "🐾"
-statusItem.menu = overlay.makeMenu()
+statusItem.menu = overlay.makeMenu(relativeTo: statusItem.button)
 
 app.run()
