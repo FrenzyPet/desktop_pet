@@ -285,18 +285,21 @@ final class OverlayScene: SKScene {
 
     // Иногда SKView снимает флаг паузы, но кадры так и не приходят.
     // Проверяем прогресс только до следующей штатной паузы или скрытия.
-    private func scheduleFrameCheck() {
+    private func scheduleFrameCheck(after delay: TimeInterval = 0.25) {
         receivedFrame = false
         let check = DispatchWorkItem { [weak self] in
             guard let self, let view else { return }
-            if !receivedFrame {
+            if receivedFrame {
+                scheduleFrameCheck()
+            } else {
                 view.isPaused = true
                 view.isPaused = false
+                // Если отрисовка долго недоступна, повторяем попытки реже.
+                scheduleFrameCheck(after: min(2, delay * 2))
             }
-            scheduleFrameCheck()
         }
         frameCheck = check
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: check)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
     }
 
     private func stopFrameCheck() {
