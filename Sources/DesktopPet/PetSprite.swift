@@ -160,7 +160,7 @@ final class PetSprite: SKSpriteNode {
         guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
         removeAction(forKey: "clip")
         show(clip.frames[0])
-        scene?.view?.isPaused = false
+        (scene as? OverlayScene)?.requestFrame()
         if clip.loop && clip.frames.count == 1 { return }
 
         let sequence = SKAction.sequence(

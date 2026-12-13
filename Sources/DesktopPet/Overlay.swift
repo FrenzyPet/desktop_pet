@@ -3,13 +3,16 @@ import SpriteKit
 import SwiftUI
 
 @MainActor
-final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPopoverDelegate {
+final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate,
+    NSPopoverDelegate
+{
     private let window = NSPanel(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
     private let view = OverlayView()
     private weak var statusButton: NSView?
     let statusPopover = NSPopover()
+    private(set) var statusClickMonitor: Any?
     let scene: OverlayScene
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
@@ -42,6 +45,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
     func makeMenu(relativeTo button: NSView? = nil) -> NSMenu {
         statusButton = button
         let menu = NSMenu()
+        menu.delegate = self
         if scene.controller != nil {
             menu.addItem(
                 withTitle: "Статус Сенеки", action: #selector(showStatus), keyEquivalent: ""
@@ -81,6 +85,10 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
         return menu
     }
 
+    func menuWillOpen(_ menu: NSMenu) {
+        statusPopover.close()
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(feed) { return scene.controller?.canFeed == true }
         return true
@@ -94,12 +102,15 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
         guard let statusButton, let controller = scene.controller, !statusPopover.isShown else {
             return
         }
+        let close: () -> Void = { [weak statusPopover] in statusPopover?.close() }
         let view = StatusView(
-            status: controller.currentStatus(), portrait: scene.pet.portrait, controller: controller
-        )
+            status: controller.currentStatus(), portrait: scene.pet.portrait,
+            controller: controller,
+            close: close)
         let host = NSHostingController(rootView: view)
         statusPopover.contentViewController = host
         statusPopover.behavior = .transient
+        statusPopover.animates = false
         statusPopover.delegate = self
         statusPopover.contentSize = host.view.fittingSize
         statusPopover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
@@ -107,6 +118,11 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
             statusPopover.contentViewController = nil
             return
         }
+        // Пока приложение в фоне, .transient не всегда замечает клик в другом приложении.
+        // Мониторы сцены отключены, когда Сенека скрыт, а статус доступен и тогда.
+        statusClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { _ in close() }
         controller.onStatusChange = { [weak host] status in
             guard let host, host.rootView.status != status else { return }
             host.rootView.status = status
@@ -114,6 +130,10 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
     }
 
     func popoverDidClose(_ notification: Notification) {
+        if let statusClickMonitor {
+            NSEvent.removeMonitor(statusClickMonitor)
+            self.statusClickMonitor = nil
+        }
         scene.controller?.onStatusChange = nil
         statusPopover.contentViewController = nil
     }
@@ -179,7 +199,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
         view.presentScene(scene)
         window.orderFrontRegardless()
         scene.updateMouseTarget()
-        view.isPaused = false
+        scene.requestFrame()
 
         // Пока панель неактивна, движения даже над котом могут приходить глобально.
         let mouseEvents: NSEvent.EventTypeMask = [
@@ -204,6 +224,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        statusPopover.close()
         stopMonitoringMouse()
         scene.controller?.terminate()
     }
@@ -221,7 +242,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
         } else {
             scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
         }
-        if view.scene != nil { view.isPaused = false }
+        scene.requestFrame()
     }
 }
 
@@ -234,6 +255,8 @@ final class OverlayScene: SKScene {
     let pet: PetSprite
     var controller: PetController?
     private var firstUpdate = true
+    private var receivedFrame = false
+    private(set) var frameCheck: DispatchWorkItem?
     private var heldButtons: Set<Int> = []
 
     init(pet: PetSprite, fps: Int = 0) {
@@ -247,6 +270,41 @@ final class OverlayScene: SKScene {
 
     override func didMove(to view: SKView) {
         firstUpdate = true
+    }
+
+    override func willMove(from view: SKView) {
+        stopFrameCheck()
+    }
+
+    func requestFrame() {
+        guard let view else { return }
+        view.isPaused = false
+        guard fps <= 0, frameCheck == nil else { return }
+        scheduleFrameCheck()
+    }
+
+    // Иногда SKView снимает флаг паузы, но кадры так и не приходят.
+    // Проверяем прогресс только до следующей штатной паузы или скрытия.
+    private func scheduleFrameCheck(after delay: TimeInterval = 0.25) {
+        receivedFrame = false
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, let view else { return }
+            if receivedFrame {
+                scheduleFrameCheck()
+            } else {
+                view.isPaused = true
+                view.isPaused = false
+                // Если отрисовка долго недоступна, повторяем попытки реже.
+                scheduleFrameCheck(after: min(2, delay * 2))
+            }
+        }
+        frameCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: check)
+    }
+
+    private func stopFrameCheck() {
+        frameCheck?.cancel()
+        frameCheck = nil
     }
 
     override func update(_ currentTime: TimeInterval) {
@@ -315,6 +373,7 @@ final class OverlayScene: SKScene {
     }
 
     override func didFinishUpdate() {
+        receivedFrame = true
         // Силуэт под неподвижным курсором может измениться.
         updateMouseTarget()
         // Если остановить SKView на первом обновлении, он иногда не возобновляет отрисовку.
@@ -323,6 +382,7 @@ final class OverlayScene: SKScene {
             return
         }
         if fps <= 0 && !pet.hasActions() && controller?.needsUpdate != true {
+            stopFrameCheck()
             view?.isPaused = true
         }
     }

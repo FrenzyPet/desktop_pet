@@ -36,6 +36,7 @@ struct StatusView: View {
     var status: PetStatus
     let portrait: CGImage?
     let controller: PetController
+    let close: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -55,6 +56,16 @@ struct StatusView: View {
                 if status.isHidden {
                     Label("Скрыт", systemImage: "eye.slash").foregroundStyle(.secondary)
                 }
+                Button(action: close) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Закрыть статус")
+                .help("Закрыть статус")
             }
             Divider()
             gauge("Сытость", symbol: "fish.fill", color: .orange, percent: status.satiety)

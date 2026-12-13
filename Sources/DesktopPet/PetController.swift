@@ -189,7 +189,7 @@ final class PetController {
             case .position(let x, let y, let facesLeft):
                 if (pet.xScale < 0) != facesLeft { pet.xScale *= -1 }
                 pet.position = CGPoint(x: x, y: y)
-                pet.scene?.view?.isPaused = false
+                (pet.scene as? OverlayScene)?.requestFrame()
             case .bowl(let placement):
                 guard let placement, let bowl else {
                     bowl?.remove()
