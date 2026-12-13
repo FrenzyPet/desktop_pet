@@ -9,6 +9,61 @@ private final class TestPanel: NSPanel {
     override var mouseLocationOutsideOfEventStream: NSPoint { cursor }
 }
 
+private final class FrameTestView: SKView {
+    var pauses = 0
+    override var isPaused: Bool {
+        didSet { if isPaused { pauses += 1 } }
+    }
+}
+
+@MainActor
+@Test func missingFramesRestartRenderingWithoutSkippingTheFall() throws {
+    _ = NSApplication.shared
+    let view = FrameTestView(frame: CGRect(x: 0, y: 0, width: 480, height: 240))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    let controller = PetController(pet: pet, schedule: { _, _ in })
+    scene.controller = controller
+    view.presentScene(scene)
+    defer { view.presentScene(nil) }
+    controller.place(in: view.bounds)
+    controller.start(walkingTo: nil)
+    scene.didFinishUpdate()
+    scene.didFinishUpdate()
+    #expect(view.isPaused && scene.frameCheck == nil)
+
+    controller.pickUp(at: pet.position)
+    controller.drag(to: CGPoint(x: 200, y: 20))
+    controller.release()
+    let pauses = view.pauses
+    try #require(!view.isPaused && controller.needsUpdate)
+    #expect(!controller.canPet && !controller.canFeed)
+
+    // SKView считает себя активным, но после отпускания мыши не дал ни одного кадра.
+    let stalled = try #require(scene.frameCheck)
+    stalled.perform()
+    stalled.cancel()
+    #expect(view.pauses == pauses + 1 && !view.isPaused)
+    #expect(pet.position.y == 20 && controller.needsUpdate)
+    scene.update(1)
+    scene.didFinishUpdate()
+    let running = try #require(scene.frameCheck)
+    running.perform()
+    running.cancel()
+    #expect(view.pauses == pauses + 1)
+
+    scene.update(1.2)
+    #expect(pet.position.y == 0 && pet.hasActions())
+    let landing = try #require(scene.frameCheck)
+    view.presentScene(nil)
+    #expect(landing.isCancelled && scene.frameCheck == nil)
+
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    renderer.scene = scene
+    for frame in 0...60 { renderer.update(atTime: 2 + Double(frame) / 60) }
+    #expect(controller.canPet && controller.canFeed)
+}
+
 @MainActor
 @Test(arguments: [false, true])
 func globalMouseMovesCanPetWithoutCapturingClicks(switchToLocal: Bool) throws {

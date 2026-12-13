@@ -199,7 +199,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         view.presentScene(scene)
         window.orderFrontRegardless()
         scene.updateMouseTarget()
-        view.isPaused = false
+        scene.requestFrame()
 
         // Пока панель неактивна, движения даже над котом могут приходить глобально.
         let mouseEvents: NSEvent.EventTypeMask = [
@@ -242,7 +242,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         } else {
             scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
         }
-        if view.scene != nil { view.isPaused = false }
+        scene.requestFrame()
     }
 }
 
@@ -255,6 +255,8 @@ final class OverlayScene: SKScene {
     let pet: PetSprite
     var controller: PetController?
     private var firstUpdate = true
+    private var receivedFrame = false
+    private(set) var frameCheck: DispatchWorkItem?
     private var heldButtons: Set<Int> = []
 
     init(pet: PetSprite, fps: Int = 0) {
@@ -268,6 +270,38 @@ final class OverlayScene: SKScene {
 
     override func didMove(to view: SKView) {
         firstUpdate = true
+    }
+
+    override func willMove(from view: SKView) {
+        stopFrameCheck()
+    }
+
+    func requestFrame() {
+        guard let view else { return }
+        view.isPaused = false
+        guard fps <= 0, frameCheck == nil else { return }
+        scheduleFrameCheck()
+    }
+
+    // Иногда SKView снимает флаг паузы, но кадры так и не приходят.
+    // Проверяем прогресс только до следующей штатной паузы или скрытия.
+    private func scheduleFrameCheck() {
+        receivedFrame = false
+        let check = DispatchWorkItem { [weak self] in
+            guard let self, let view else { return }
+            if !receivedFrame {
+                view.isPaused = true
+                view.isPaused = false
+            }
+            scheduleFrameCheck()
+        }
+        frameCheck = check
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: check)
+    }
+
+    private func stopFrameCheck() {
+        frameCheck?.cancel()
+        frameCheck = nil
     }
 
     override func update(_ currentTime: TimeInterval) {
@@ -336,6 +370,7 @@ final class OverlayScene: SKScene {
     }
 
     override func didFinishUpdate() {
+        receivedFrame = true
         // Силуэт под неподвижным курсором может измениться.
         updateMouseTarget()
         // Если остановить SKView на первом обновлении, он иногда не возобновляет отрисовку.
@@ -344,6 +379,7 @@ final class OverlayScene: SKScene {
             return
         }
         if fps <= 0 && !pet.hasActions() && controller?.needsUpdate != true {
+            stopFrameCheck()
             view?.isPaused = true
         }
     }
