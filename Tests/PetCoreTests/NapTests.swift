@@ -47,6 +47,39 @@ private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
     #expect(send(.resume, after: 1300) == [.play(.pose(.sleep)), .schedule(.after(2300))])
 }
 
+@Test func hiddenNapStatusFollowsThePhaseAtRestAndPreservesPausedMeals() {
+    var pet = PetSimulation()
+    var rng = TestRandom()
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(event, elapsed: seconds, using: &rng)
+    }
+
+    _ = send(floor)
+    _ = send(.start(walkingTo: nil))
+    _ = send(.suspend)
+    #expect(send(.status, after: 1200).isEmpty)
+    #expect(pet.isNapping)
+    #expect(send(.resume).first == .play(.pose(.sleep)))
+
+    _ = send(.feed)
+    #expect(send(.animationFinished(wake)).first == .play(stand))
+    _ = send(.animationFinished(stand))
+    #expect(send(.frame(delta: 3)).contains(.play(.eat)))
+    _ = send(.suspend)
+    #expect(send(.status).isEmpty)
+    #expect(pet.sleep.isSleeping && !pet.isNapping)
+    #expect(send(.resume) == [.schedule(.none)])
+    #expect(!pet.isNapping)
+    #expect(send(.animationFinished(.eat)).contains(.play(curl)))
+    _ = send(.animationFinished(curl))
+    #expect(pet.isNapping)
+
+    _ = send(.suspend)
+    #expect(send(.status, after: 2400).isEmpty)
+    #expect(!pet.isNapping)
+    #expect(send(.resume).first == .play(.pose(.sit)))
+}
+
 @Test func napWaitsForMealAndPettingPreservesRemainingTime() {
     var pet = PetSimulation(offlineFor: 1199)
     var rng = TestRandom()

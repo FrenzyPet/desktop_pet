@@ -63,7 +63,11 @@ public struct PetSimulation {
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
     public private(set) var sleep: SleepCycle
     public var isNapping: Bool {
-        sleep.isSleeping && (isSuspended || motion.animation == .pose(.sleep))
+        guard sleep.isSleeping else { return false }
+        // Сверяем позу как при показе, сохраняя приостановленное занятие.
+        var visibleMotion = motion
+        if isSuspended { visibleMotion.syncSleep(true, immediately: true) }
+        return visibleMotion.animation == .pose(.sleep)
     }
 
     public init(
