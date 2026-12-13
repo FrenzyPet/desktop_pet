@@ -31,16 +31,16 @@ import Testing
         backing: .buffered, defer: false)
     panel.orderFrontRegardless()
     defer { panel.orderOut(nil) }
-    let menu = overlay.makeMenu(relativeTo: try #require(panel.contentView))
+    let menu = overlay.makeMenu(relativeTo: panel.contentView)
     let index = menu.indexOfItem(withTitle: title)
     try #require(index >= 0)
     let popover = overlay.statusPopover
-    popover.animates = false
     defer { popover.close() }
 
     time = 6 * 3600
     menu.performActionForItem(at: index)
     try #require(popover.isShown)
+    #expect(overlay.statusClickMonitor != nil)
     let host = try #require(popover.contentViewController as? NSHostingController<StatusView>)
     var status: PetStatus { host.rootView.status }
     #expect(status.satiety == 25 && status.energy == 100 && status.mood == 70)
@@ -55,7 +55,9 @@ import Testing
     for tick in 0...480 { renderer.update(atTime: 1 + Double(tick) / 60) }
     #expect(status.satiety == 100 && status.canFeed && status.canPet)
     #expect(status.state == controller.simulation.sleep.mood)
-    popover.close()
+    host.rootView.close()
+    #expect(!popover.isShown && popover.contentViewController == nil)
+    #expect(overlay.statusClickMonitor == nil)
     #expect(controller.onStatusChange == nil)
 
     controller.suspend()
@@ -64,6 +66,20 @@ import Testing
     let reopened = try #require(popover.contentViewController as? NSHostingController<StatusView>)
     let hidden = reopened.rootView.status
     #expect(hidden.isHidden && !hidden.canFeed && !hidden.canPet)
+    #expect(overlay.statusClickMonitor != nil)
     #expect(hidden.satiety == 88 && hidden.mood == 75)
     #expect(!controller.needsUpdate)
+
+    menu.delegate?.menuWillOpen?(menu)
+    #expect(!popover.isShown && popover.contentViewController == nil)
+    #expect(overlay.statusClickMonitor == nil)
+    #expect(controller.onStatusChange == nil)
+    #expect(controller.simulation.isSuspended)
+
+    // Сразу после клика по лапке пользователь может снова выбрать статус.
+    menu.performActionForItem(at: index)
+    #expect(popover.isShown && controller.onStatusChange != nil)
+    popover.close()
+    #expect(overlay.statusClickMonitor == nil)
+    #expect(controller.onStatusChange == nil)
 }

@@ -3,13 +3,16 @@ import SpriteKit
 import SwiftUI
 
 @MainActor
-final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPopoverDelegate {
+final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate,
+    NSPopoverDelegate
+{
     private let window = NSPanel(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
     private let view = OverlayView()
     private weak var statusButton: NSView?
     let statusPopover = NSPopover()
+    private(set) var statusClickMonitor: Any?
     let scene: OverlayScene
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
@@ -42,6 +45,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
     func makeMenu(relativeTo button: NSView? = nil) -> NSMenu {
         statusButton = button
         let menu = NSMenu()
+        menu.delegate = self
         if scene.controller != nil {
             menu.addItem(
                 withTitle: "Статус Сенеки", action: #selector(showStatus), keyEquivalent: ""
@@ -81,6 +85,10 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
         return menu
     }
 
+    func menuWillOpen(_ menu: NSMenu) {
+        statusPopover.close()
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(feed) { return scene.controller?.canFeed == true }
         return true
@@ -94,12 +102,15 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
         guard let statusButton, let controller = scene.controller, !statusPopover.isShown else {
             return
         }
+        let close: () -> Void = { [weak statusPopover] in statusPopover?.close() }
         let view = StatusView(
-            status: controller.currentStatus(), portrait: scene.pet.portrait, controller: controller
-        )
+            status: controller.currentStatus(), portrait: scene.pet.portrait,
+            controller: controller,
+            close: close)
         let host = NSHostingController(rootView: view)
         statusPopover.contentViewController = host
         statusPopover.behavior = .transient
+        statusPopover.animates = false
         statusPopover.delegate = self
         statusPopover.contentSize = host.view.fittingSize
         statusPopover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
@@ -107,6 +118,11 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
             statusPopover.contentViewController = nil
             return
         }
+        // Пока приложение в фоне, .transient не всегда замечает клик в другом приложении.
+        // Мониторы сцены отключены, когда Сенека скрыт, а статус доступен и тогда.
+        statusClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { _ in close() }
         controller.onStatusChange = { [weak host] status in
             guard let host, host.rootView.status != status else { return }
             host.rootView.status = status
@@ -114,6 +130,10 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
     }
 
     func popoverDidClose(_ notification: Notification) {
+        if let statusClickMonitor {
+            NSEvent.removeMonitor(statusClickMonitor)
+            self.statusClickMonitor = nil
+        }
         scene.controller?.onStatusChange = nil
         statusPopover.contentViewController = nil
     }
@@ -204,6 +224,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSPo
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        statusPopover.close()
         stopMonitoringMouse()
         scene.controller?.terminate()
     }
