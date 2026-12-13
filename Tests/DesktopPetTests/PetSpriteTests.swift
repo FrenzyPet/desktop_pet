@@ -4,8 +4,13 @@ import Testing
 @testable import DesktopPet
 @testable import PetCore
 
+private let idleClips = Set(
+    IdleRoutine.steps.flatMap { step in
+        [Mood.content, .hungry, .aloof].map { step.gesture.clip(for: $0) }
+    })
+
 @MainActor
-@Test(arguments: Set(IdleRoutine.steps.map(\.clip)).sorted())
+@Test(arguments: idleClips.sorted())
 func idleMotionReturnsToSit(_ name: String) throws {
     let pet = try PetSprite()
     let sit = try #require(pet.manifest.clips["sit"]?.frames.first?.index)
@@ -111,4 +116,45 @@ private func manifest(
     pet.xScale *= -1
     #expect(!hits(3, -1))
     #expect(hits(-3, -1))
+}
+
+@MainActor
+@Test(arguments: ["hungry_stare", "aloof"])
+func gazePausesRenderingResumesAndFinishesOnce(_ name: String) throws {
+    _ = NSApplication.shared
+    let view = SKView(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
+    let pet = try PetSprite(coat: "silver", eyes: "green")
+    let scene = OverlayScene(pet: pet)
+    view.presentScene(scene)
+    defer { view.presentScene(nil) }
+    let frames = try #require(pet.manifest.clips[name]?.frames)
+    var completions = 0
+    try pet.play(name) { completions += 1 }
+    let sitting = pet.texture
+    for frame in frames {
+        #expect(completions == 0)
+        if frame.ms >= 1000 {
+            let gaze = pet.texture
+            #expect(gaze !== sitting)
+            scene.didFinishUpdate()
+            scene.didFinishUpdate()
+            #expect(view.isPaused && !pet.hasActions())
+            let pending = try #require(pet.pendingFrame)
+            view.presentScene(nil)
+            #expect(pending.isCancelled && pet.pendingFrame == nil)
+            view.presentScene(scene)
+            #expect(pet.texture === gaze)
+        }
+        let tick = try #require(pet.pendingFrame)
+        tick.perform()
+        tick.cancel()
+    }
+    #expect(completions == 1 && pet.pendingFrame == nil)
+    #expect(pet.texture === sitting)
+    try pet.play(name) { completions += 1 }
+    let interrupted = try #require(pet.pendingFrame)
+    try pet.play("purr")
+    #expect(interrupted.isCancelled && pet.pendingFrame == nil)
+    interrupted.perform()
+    #expect(completions == 1 && pet.hasActions())
 }

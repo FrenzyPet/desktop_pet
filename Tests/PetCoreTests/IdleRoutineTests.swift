@@ -16,7 +16,7 @@ struct TestRandom: RandomNumberGenerator {
     var rng = TestRandom()
     let cycle = IdleRoutine.steps.count
     let steps = (0..<(2 * cycle)).map { _ in
-        (pause: idle.pause(using: &rng), clip: idle.nextClip())
+        (pause: idle.pause(using: &rng), clip: idle.nextClip(for: .content))
     }
     let clips = steps.map(\.clip)
     #expect(clips.first == "blink")
@@ -27,4 +27,15 @@ struct TestRandom: RandomNumberGenerator {
     #expect(steps.contains { $0.pause <= 3 })
     #expect(steps.contains { $0.pause >= 12 })
     #expect(steps[0].pause != steps[cycle].pause)
+}
+
+@Test(arguments: [Mood.serene, .content, .bored, .sleepy, .hungry, .aloof])
+func moodChangesOnlyTwoBlinksPerCycle(mood: Mood) {
+    var idle = IdleRoutine()
+    let clips = IdleRoutine.steps.map { _ in idle.nextClip(for: mood) }
+    let gaze = mood == .hungry ? "hungry_stare" : mood == .aloof ? "aloof" : "blink"
+    #expect(
+        clips == [
+            gaze, "tailTwitch", "blink", "earTwitch", "tailTwitch", gaze, "blink", "tailTwitch",
+        ])
 }

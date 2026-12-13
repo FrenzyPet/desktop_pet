@@ -108,7 +108,7 @@ private let clipsBeforeWalk = 5...8
 
 /// В сценариях прогулки проигрываем короткую вставку целиком за один шаг.
 private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) -> String? {
-    pet.idlePauseFinished(using: &rng)
+    pet.idlePauseFinished(mood: .content, using: &rng)
     guard case .idleClip(let name) = pet.animation else { return nil }
     pet.animationFinished(pet.animation)
     return name
@@ -117,11 +117,11 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
 @Test func idleClipWaitsForCompletionAndCanBeInterrupted() {
     var pet = placedPet()
     var rng = TestRandom()
-    pet.idlePauseFinished(using: &rng)
+    pet.idlePauseFinished(mood: .content, using: &rng)
     let blink = pet.animation
     #expect(blink == .idleClip("blink"))
     #expect(pet.nextTick(using: &rng) == .none)
-    pet.idlePauseFinished(using: &rng)
+    pet.idlePauseFinished(mood: .content, using: &rng)
     #expect(pet.animation == blink)
     pet.animationFinished(blink)
     guard case .after(let delay) = pet.nextTick(using: &rng) else {
@@ -129,7 +129,7 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
         return
     }
     #expect((4...6).contains(delay))
-    pet.idlePauseFinished(using: &rng)
+    pet.idlePauseFinished(mood: .content, using: &rng)
     let twitch = pet.animation
     #expect(twitch == .idleClip("tailTwitch"))
     pet.pickUp(atX: pet.x, y: pet.y)
@@ -154,7 +154,7 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
             }
             #expect((2...16).contains(pause))
             guard let clip = finishPause(&pet, using: &rng) else { break }
-            #expect(IdleRoutine.steps.contains { $0.clip == clip })
+            #expect(IdleRoutine.steps.contains { $0.gesture.clip(for: .content) == clip })
             clips += 1
         }
         #expect(clipsBeforeWalk.contains(clips))

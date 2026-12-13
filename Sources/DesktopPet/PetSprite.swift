@@ -58,13 +58,19 @@ struct AnimationManifest: Decodable {
 }
 
 final class PetSprite: SKSpriteNode {
+    private struct TimedClip {
+        let clip: AnimationManifest.Clip
+        let completion: (@MainActor @Sendable () -> Void)?
+        var index = 0
+    }
+
     let manifest: AnimationManifest
     private(set) var coat: String?
     private(set) var eyes: String?
     private let textures: [SKTexture]
     private var overlays: [String: SKSpriteNode] = [:]
     private var activeOverlay: SKSpriteNode?
-    private var slowLoop: AnimationManifest.Clip?
+    private var timedClip: TimedClip?
     private(set) var pendingFrame: DispatchWorkItem?
     private let mask: CGContext
     private var index = 0
@@ -161,14 +167,15 @@ final class PetSprite: SKSpriteNode {
     func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
         guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
         removeAction(forKey: "clip")
-        stopSlowLoop()
-        slowLoop = nil
+        pauseTimedClip()
+        timedClip = nil
         show(clip.frames[0])
         (scene as? OverlayScene)?.requestFrame()
         if clip.loop && clip.frames.count == 1 { return }
-        if clip.loop && clip.frames.allSatisfy({ $0.ms >= 500 }) {
-            slowLoop = clip
-            if scene?.view != nil { startSlowLoop() }
+        // SKAction.wait держал бы рендер включённым, пока Сенека смотрит или спит.
+        if clip.frames.contains(where: { $0.ms >= 500 }) {
+            timedClip = TimedClip(clip: clip, completion: completion)
+            if scene?.view != nil { resumeTimedClip() }
             return
         }
 
@@ -188,30 +195,32 @@ final class PetSprite: SKSpriteNode {
         }
     }
 
-    // SKAction.wait держал бы полноэкранный рендер включённым всю дремоту.
-    func startSlowLoop() {
-        guard let slowLoop, pendingFrame == nil else { return }
-        show(slowLoop.frames[0])
-        scheduleFrame(after: 0)
-    }
-
-    private func scheduleFrame(after current: Int) {
-        guard let frames = slowLoop?.frames else { return }
-        let next = (current + 1) % frames.count
+    func resumeTimedClip() {
+        guard let playback = timedClip, pendingFrame == nil else { return }
+        let frame = playback.clip.frames[playback.index]
+        show(frame)
         let work = DispatchWorkItem { [weak self] in
-            guard let self else { return }
-            show(frames[next])
+            guard let self, let playback = timedClip else { return }
+            pendingFrame = nil
+            let next = playback.index + 1
+            let count = playback.clip.frames.count
+            if next == count && !playback.clip.loop {
+                timedClip = nil
+                playback.completion?()
+                return
+            }
+            timedClip?.index = next % count
+            resumeTimedClip()
             (scene as? OverlayScene)?.requestFrame()
-            scheduleFrame(after: next)
         }
         pendingFrame = work
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + .milliseconds(frames[current].ms), execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(frame.ms), execute: work)
     }
 
-    func stopSlowLoop() {
+    func pauseTimedClip() {
         pendingFrame?.cancel()
         pendingFrame = nil
+        if timedClip?.clip.loop == true { timedClip?.index = 0 }
     }
 
     private func show(_ frame: AnimationManifest.Clip.Frame) {

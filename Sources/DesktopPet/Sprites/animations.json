@@ -134,6 +134,35 @@
         { "index": 0, "ms": 50 }
       ]
     },
+    "hungry_stare": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 100 },
+        { "index": 36, "ms": 130 },
+        { "index": 37, "ms": 240 },
+        { "index": 38, "ms": 3200 },
+        { "index": 37, "ms": 200 },
+        { "index": 36, "ms": 120 },
+        { "index": 4, "ms": 90 },
+        { "index": 5, "ms": 240 },
+        { "index": 4, "ms": 140 },
+        { "index": 0, "ms": 60 }
+      ]
+    },
+    "aloof": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 100 },
+        { "index": 4, "ms": 130 },
+        { "index": 39, "ms": 340 },
+        { "index": 40, "ms": 130 },
+        { "index": 41, "ms": 2400 },
+        { "index": 40, "ms": 180 },
+        { "index": 39, "ms": 150 },
+        { "index": 4, "ms": 340 },
+        { "index": 0, "ms": 80 }
+      ]
+    },
     "purr": {
       "loop": false,
       "frames": [

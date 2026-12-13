@@ -277,11 +277,11 @@ final class OverlayScene: SKScene {
 
     override func didMove(to view: SKView) {
         firstUpdate = true
-        pet.startSlowLoop()
+        pet.resumeTimedClip()
     }
 
     override func willMove(from view: SKView) {
-        pet.stopSlowLoop()
+        pet.pauseTimedClip()
         stopFrameCheck()
     }
 
