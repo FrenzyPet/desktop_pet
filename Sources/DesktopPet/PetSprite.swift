@@ -64,6 +64,8 @@ final class PetSprite: SKSpriteNode {
     private let textures: [SKTexture]
     private var overlays: [String: SKSpriteNode] = [:]
     private var activeOverlay: SKSpriteNode?
+    private var slowLoop: AnimationManifest.Clip?
+    private(set) var pendingFrame: DispatchWorkItem?
     private let mask: CGContext
     private var index = 0
 
@@ -159,9 +161,16 @@ final class PetSprite: SKSpriteNode {
     func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
         guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
         removeAction(forKey: "clip")
+        stopSlowLoop()
+        slowLoop = nil
         show(clip.frames[0])
         (scene as? OverlayScene)?.requestFrame()
         if clip.loop && clip.frames.count == 1 { return }
+        if clip.loop && clip.frames.allSatisfy({ $0.ms >= 500 }) {
+            slowLoop = clip
+            if scene?.view != nil { startSlowLoop() }
+            return
+        }
 
         let sequence = SKAction.sequence(
             clip.frames.flatMap { frame in
@@ -177,6 +186,32 @@ final class PetSprite: SKSpriteNode {
         } else {
             run(sequence, withKey: "clip")
         }
+    }
+
+    // SKAction.wait держал бы полноэкранный рендер включённым всю дремоту.
+    func startSlowLoop() {
+        guard let slowLoop, pendingFrame == nil else { return }
+        show(slowLoop.frames[0])
+        scheduleFrame(after: 0)
+    }
+
+    private func scheduleFrame(after current: Int) {
+        guard let frames = slowLoop?.frames else { return }
+        let next = (current + 1) % frames.count
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            show(frames[next])
+            (scene as? OverlayScene)?.requestFrame()
+            scheduleFrame(after: next)
+        }
+        pendingFrame = work
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(frames[current].ms), execute: work)
+    }
+
+    func stopSlowLoop() {
+        pendingFrame?.cancel()
+        pendingFrame = nil
     }
 
     private func show(_ frame: AnimationManifest.Clip.Frame) {

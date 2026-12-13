@@ -192,6 +192,13 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(applicationDidChangeScreenParameters(_:)),
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(systemDidWake(_:)),
+            name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    @objc private func systemDidWake(_ notification: Notification) {
+        scene.controller?.systemDidWake()
     }
 
     private func showOverlay() {
@@ -270,9 +277,11 @@ final class OverlayScene: SKScene {
 
     override func didMove(to view: SKView) {
         firstUpdate = true
+        pet.startSlowLoop()
     }
 
     override func willMove(from view: SKView) {
+        pet.stopSlowLoop()
         stopFrameCheck()
     }
 

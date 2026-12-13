@@ -158,6 +158,10 @@ final class PetController {
         send(.resume)
     }
 
+    func systemDidWake() {
+        send(.systemWake)
+    }
+
     func update(at time: TimeInterval) {
         guard needsUpdate, time.isFinite else { return }
         // Первый кадр после паузы задаёт начало отсчёта.
