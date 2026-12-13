@@ -154,7 +154,7 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
             }
             #expect((2...16).contains(pause))
             guard let clip = finishPause(&pet, using: &rng) else { break }
-            #expect(clip == "blink" || clip == "tailTwitch")
+            #expect(IdleRoutine.steps.contains { $0.clip == clip })
             clips += 1
         }
         #expect(clipsBeforeWalk.contains(clips))

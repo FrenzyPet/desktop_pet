@@ -4,7 +4,7 @@ struct IdleRoutine {
         ("blink", 3...4.5),
         ("tailTwitch", 4...6),
         ("blink", 8...11),
-        ("blink", 2...3),
+        ("earTwitch", 2...3),
         ("tailTwitch", 12...16),
         ("blink", 4...7),
         ("blink", 9...13),

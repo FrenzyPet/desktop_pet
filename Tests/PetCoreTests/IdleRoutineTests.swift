@@ -20,7 +20,8 @@ struct TestRandom: RandomNumberGenerator {
     }
     let clips = steps.map(\.clip)
     #expect(clips.first == "blink")
-    #expect(Set(clips) == ["blink", "tailTwitch"])
+    #expect(Set(clips) == ["blink", "tailTwitch", "earTwitch"])
+    #expect(clips.prefix(cycle).count { $0 == "earTwitch" } == 1)
     #expect(clips.prefix(cycle) == clips.suffix(cycle))
     #expect(steps.allSatisfy { (2...16).contains($0.pause) })
     #expect(steps.contains { $0.pause <= 3 })

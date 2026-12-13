@@ -115,6 +115,16 @@
         { "index": 0, "ms": 80 }
       ]
     },
+    "earTwitch": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 50 },
+        { "index": 28, "ms": 50 },
+        { "index": 29, "ms": 80 },
+        { "index": 28, "ms": 70 },
+        { "index": 0, "ms": 60 }
+      ]
+    },
     "tailTwitch": {
       "loop": false,
       "frames": [
