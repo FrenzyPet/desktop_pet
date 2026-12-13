@@ -27,6 +27,8 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     menu.update()
     try #require(item.isEnabled)
     let sitting = pet.texture
+    let ear = CGPoint(x: -6, y: 37)
+    #expect(pet.hits(ear))
     let initialX = pet.position.x
     menu.performActionForItem(at: menu.index(of: item))
     menu.update()
@@ -39,17 +41,21 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     #expect(scene.frame.contains(bowl.frame))
     let target = bowl.position
     #expect(left ? target.x < initialX : target.x > initialX)
-    var sawBite = false
+    var lastBowl = full
+    var bites = 0
     for tick in 0...480 {
         renderer.update(atTime: 1 + Double(tick) / 60)
-        if !sawBite && bowl.parent != nil && bowl.texture !== full {
+        if bowl.parent != nil, let texture = bowl.texture, texture !== lastBowl {
             #expect(controller.simulation.sleep.mood == .hungry)
             #expect(!controller.needsUpdate)
             #expect(abs(pet.position.x - target.x) < bowl.frame.width / 2)
-            sawBite = true
+            // Когда корма становится меньше, голова уже опущена к миске.
+            #expect(!pet.hits(ear))
+            lastBowl = texture
+            bites += 1
         }
     }
-    #expect(sawBite)
+    #expect(bites == 2)
     #expect(bowl.parent == nil)
     #expect(pet.texture === sitting)
     #expect(!pet.hasActions() && !controller.needsUpdate)

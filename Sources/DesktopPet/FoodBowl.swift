@@ -25,7 +25,12 @@ final class FoodBowl {
     }
 
     func empty(over duration: TimeInterval) {
-        node.run(.animate(with: frames, timePerFrame: duration / Double(frames.count)))
+        // Полная миска уже на сцене. Две смены текстуры дешевле непрерывной SKAction.animate.
+        let step = duration / Double(frames.count)
+        let changes = frames.dropFirst().flatMap { texture -> [SKAction] in
+            [.wait(forDuration: step), .setTexture(texture)]
+        }
+        node.run(.sequence(changes))
     }
 
     func remove() {
