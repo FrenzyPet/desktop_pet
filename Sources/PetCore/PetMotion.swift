@@ -8,8 +8,7 @@ struct PetMotion {
         case acting(Activity)
         case held(offsetX: Double, offsetY: Double)
         case falling(Fall)
-
-        static var landing: State { .acting(Activity(.transition(from: .fall, to: .sit))) }
+        case landing
     }
 
     private(set) var x = 0.0
@@ -37,6 +36,7 @@ struct PetMotion {
         case .acting(let activity): activity.step.animation
         case .held: .pose(.held)
         case .falling: .pose(.fall)
+        case .landing: .transition(from: .fall, to: .sit)
         }
     }
 
@@ -89,7 +89,7 @@ struct PetMotion {
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
             default: .none
             }
-        case .held, .curlingUp, .wakingUp: .none
+        case .held, .landing, .curlingUp, .wakingUp: .none
         }
     }
 
@@ -100,44 +100,41 @@ struct PetMotion {
         return .sit
     }
 
-    var canPet: Bool {
-        guard placed else { return false }
+    /// Общая проверка до смены цели, появления миски или начисления награды.
+    private func canStart(_ request: Activity.Priority) -> Bool {
         switch state {
-        case .sitting, .sleeping: return true
-        default: break
-        }
-        switch step {
-        case .idleClip, .loaf: return true
-        default: return false
+        case .sitting: true
+        case .acting(let activity): activity.canBeInterrupted(by: request)
+        case .sleeping: request == .meal || request == .petting || request == .pickup
+        case .curlingUp, .wakingUp, .falling, .landing: request == .pickup
+        case .held: false
         }
     }
 
-    mutating func purr() {
+    var canPet: Bool { placed && canStart(.petting) }
+    var canFeed: Bool { placed && canStart(.meal) }
+
+    mutating func pet(tooMuch: Bool) -> Bool {
+        guard canPet else { return false }
         brain?.reset()
-        state = .acting(.care(from: carePose, ending: .purr))
+        if tooMuch {
+            walkAway()
+        } else {
+            state = .acting(.care(.purr, from: carePose))
+        }
+        return true
     }
 
-    mutating func walkAway() {
-        brain?.reset()
+    private mutating func walkAway() {
         let target = turnAndTarget(distance: 144)
         guard target != x else {
             let pose = carePose
-            state = pose == .sit ? .sitting : .acting(Activity(.transition(from: pose, to: .sit)))
+            state =
+                pose == .sit
+                ? .sitting : .acting(Activity(.petting, .transition(from: pose, to: .sit)))
             return
         }
-        state = .acting(
-            .care(
-                from: carePose, path: Walk(from: x, to: target),
-                ending: .transition(from: .walk, to: .sit)))
-    }
-
-    var canFeed: Bool {
-        guard placed, mealTarget == nil else { return false }
-        if canPet { return true }
-        switch step {
-        case .purr, .walk, .transition(from: .sit, to: .walk): return true
-        default: return false
-        }
+        state = .acting(.care(.walkAway(Walk(from: x, to: target)), from: carePose))
     }
 
     var bowl: PetCommand.Bowl? {
@@ -164,7 +161,7 @@ struct PetMotion {
         let target = turnAndTarget(distance: 120)
         mealTarget = target
         let path = target == x ? nil : Walk(from: x, to: target)
-        state = .acting(.care(from: carePose, path: path, ending: .eat))
+        state = .acting(.care(.meal(path), from: carePose))
     }
 
     /// Оболочка рассчитывает допустимые координаты лап для обоих направлений.
@@ -201,7 +198,7 @@ struct PetMotion {
     }
 
     mutating func walk(to target: Double, loafFor seconds: Double? = nil) {
-        guard case .sitting = state, target.isFinite, target != x else { return }
+        guard canStart(.quiet), target.isFinite, target != x else { return }
         let path = Walk(from: x, to: target)
         facesLeft = path.facesLeft
         clampPosition()
@@ -210,6 +207,7 @@ struct PetMotion {
     }
 
     mutating func pickUp(atX cursorX: Double, y cursorY: Double) {
+        guard canStart(.pickup) else { return }
         mealTarget = nil
         brain?.reset()
         state = .held(offsetX: cursorX - x, offsetY: cursorY - y)
@@ -247,7 +245,7 @@ struct PetMotion {
         guard completed == animation else { return }
         switch state {
         case .curlingUp: state = .sleeping
-        case .wakingUp: state = .sitting
+        case .wakingUp, .landing: state = .sitting
         case .acting(let activity):
             switch activity.step {
             case .walk, .loaf: break
@@ -267,14 +265,14 @@ struct PetMotion {
             finishStep()
             return
         }
-        guard case .sitting = state else { return }
+        guard canStart(.quiet) else { return }
         if let plan = brain?.choose(
             from: x, facingLeft: left, facingRight: right, needs: sleep.needs, mood: sleep.mood,
             localHour: localHour, using: &rng)
         {
             walk(to: plan.target, loafFor: plan.loafFor)
         } else {
-            state = .acting(Activity(.idleClip(idle.nextClip(for: sleep.mood))))
+            state = .acting(Activity(.quiet, .idleClip(idle.nextClip(for: sleep.mood))))
         }
     }
 }
