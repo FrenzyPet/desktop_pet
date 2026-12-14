@@ -26,9 +26,13 @@ private let timer = WorldEvent.idlePauseFinished(localHour: 12)
     #expect(score(12, mood: .bored) < day)
     brain.reset(after: .meal)
     #expect(score(12) > day)
+    brain.reset()
+    #expect(score(12) > day)
     brain.reset(after: .settled)
     #expect(score(12) < day)
     brain.reset()
+    #expect(score(12) < day)
+    brain.reset(after: nil)
     #expect(score(12) == day)
 }
 
@@ -83,13 +87,18 @@ private struct AfterMeal {
         pet.handle(event, elapsed: seconds, using: &rng)
     }
 
-    mutating func startStroll() throws {
+    mutating func startStroll(petAfterMeal: Bool = false) throws {
         send(floor)
         send(.start(walkingTo: nil))
         send(.feed)
         send(.animationFinished(stand))
         send(.frame(delta: 3))
         try #require(send(.animationFinished(.eat)).contains(.play(.pose(.sit))))
+        if petAfterMeal {
+            let purr = PetCommand.Animation.idleClip("purr")
+            try #require(send(.pet).contains(.play(purr)))
+            try #require(send(.animationFinished(purr)).contains(.play(.pose(.sit))))
+        }
         for _ in 0...8 {
             let commands = send(timer)
             if commands.contains(.play(stand)) {
@@ -107,6 +116,14 @@ private struct AfterMeal {
         try #require(send(.frame(delta: 7)).contains(.play(sit)))
         try #require(send(.animationFinished(sit)) == [.play(lieDown), .schedule(.none)])
     }
+}
+
+@Test(arguments: UInt64(1)...8)
+func pettingAfterMealPreservesLoafOnNextStroll(seed: UInt64) throws {
+    var scene = AfterMeal(rng: TestRandom(state: seed))
+    try scene.startStroll(petAfterMeal: true)
+    try #require(scene.send(.frame(delta: 7)).contains(.play(sit)))
+    #expect(scene.send(.animationFinished(sit)).contains(.play(lieDown)))
 }
 
 @Test func loafWaitsForTimerThenReturnsToIdle() throws {

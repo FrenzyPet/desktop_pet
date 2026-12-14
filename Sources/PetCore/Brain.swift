@@ -20,8 +20,13 @@ struct Brain {
         self.temperament = temperament
     }
 
-    mutating func reset(after event: Recent? = nil) {
+    /// Начинаем паузу заново, сохраняя память о еде или отдыхе.
+    mutating func reset() {
         remainingClips = nil
+    }
+
+    mutating func reset(after event: Recent?) {
+        reset()
         recent = event
     }
 
@@ -48,15 +53,15 @@ struct Brain {
             return nil
         }
         // Если тесно, отсчитываем паузу заново, но помним событие до следующей прогулки.
-        remainingClips = nil
+        reset()
         guard let target = destination(from: x, left: left, right: right, using: &rng) else {
             return nil
         }
         let scores = scores(needs: needs, mood: mood, localHour: localHour)
+        recent = nil
         let variation = Double.random(
             in: -temperament.variation...temperament.variation, using: &rng)
         let settle = scores.settle + variation > scores.walk
-        recent = settle ? .settled : nil
         return (target, settle ? Double.random(in: temperament.loafDuration, using: &rng) : nil)
     }
 

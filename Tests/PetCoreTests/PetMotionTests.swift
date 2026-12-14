@@ -114,6 +114,32 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
     return name
 }
 
+@Test(arguments: [false, true])
+func pickupPreservesOnlyActualLoaf(reachedLoaf: Bool) throws {
+    var pet = placedPet()
+    pet.start(walkingTo: nil)
+    pet.walk(to: 240, loafFor: 15)
+    pet.animationFinished(pet.animation)
+    pet.advance(by: 1)
+    pet.animationFinished(pet.animation)
+    try #require(pet.animation == .transition(from: .sit, to: .loaf))
+    if reachedLoaf { pet.animationFinished(pet.animation) }
+
+    pet.pickUp(atX: pet.x, y: pet.y)
+    pet.release()
+    pet.animationFinished(pet.animation)
+    // При одинаковом разбросе выбор меняется только из-за недавнего отдыха.
+    var rng = TestRandom(state: 2)
+    for _ in 0...clipsBeforeWalk.upperBound where pet.animation == .pose(.sit) {
+        _ = finishPause(&pet, using: &rng)
+    }
+    try #require(pet.animation == .transition(from: .sit, to: .walk))
+    pet.animationFinished(pet.animation)
+    pet.advance(by: 6)
+    pet.animationFinished(pet.animation)
+    #expect(pet.animation == (reachedLoaf ? .pose(.sit) : .transition(from: .sit, to: .loaf)))
+}
+
 @Test func idleClipWaitsForCompletionAndCanBeInterrupted() {
     var pet = placedPet()
     var rng = TestRandom()

@@ -52,6 +52,8 @@ struct PetMotion {
             brain?.reset(after: .meal)
         }
         state = activity.next.map(State.acting) ?? .sitting
+        // Прогулку могут прервать до того, как Сенека действительно уляжется.
+        if case .loaf = step { brain?.reset(after: .settled) }
     }
 
     /// При запуске и после паузы сразу показываем актуальную позу.
@@ -59,7 +61,7 @@ struct PetMotion {
     mutating func syncSleep(_ sleeping: Bool, immediately: Bool) {
         switch state {
         case .sitting where sleeping:
-            brain?.reset()
+            brain?.reset(after: nil)
             state = immediately ? .sleeping : .curlingUp
         case .sleeping where !sleeping:
             state = immediately ? .sitting : .wakingUp
@@ -68,7 +70,7 @@ struct PetMotion {
         case .acting where sleeping:
             guard case .loaf = step else { return }
             // Из буханки сначала садимся. После показа сразу спим.
-            brain?.reset()
+            brain?.reset(after: nil)
             if immediately { state = .sleeping } else { finishStep() }
         default: break
         }
