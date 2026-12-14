@@ -11,7 +11,7 @@ public enum WorldEvent: Equatable, Sendable {
     case release
     case frame(delta: Double)
     case animationFinished(PetCommand.Animation)
-    case idlePauseFinished
+    case idlePauseFinished(localHour: Int)
     case systemWake
     case autosave
     case status
@@ -22,7 +22,7 @@ public enum WorldEvent: Equatable, Sendable {
 /// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
 public enum PetCommand: Equatable, Sendable {
     public enum Pose: String, Sendable {
-        case sit, sleep, walk, held, fall
+        case sit, loaf, sleep, walk, held, fall
     }
 
     public enum Animation: Equatable, Sendable {
@@ -105,6 +105,7 @@ public struct PetSimulation {
         let previousBowl = motion.bowl
         let previousAnimation = motion.animation
         let wasStarted = hasStarted
+        var timerFired = false
         switch event {
         case .autosave, .status, .systemWake:
             break
@@ -120,7 +121,7 @@ public struct PetSimulation {
         case .animationFinished(let animation):
             // Завершение уже проигранного клипа может прийти во время скрытия.
             if animation == .eat && previousAnimation == .eat { sleep.finishMeal() }
-            motion.animationFinished(animation)
+            motion.animationFinished(animation, sleeping: sleep.isSleeping)
         case _ where isSuspended:
             return []
         case .start(let target):
@@ -149,9 +150,10 @@ public struct PetSimulation {
         case .frame(let delta):
             guard delta.isFinite, delta > 0 else { return [] }
             motion.advance(by: delta)
-        case .idlePauseFinished:
+        case .idlePauseFinished(let hour):
+            timerFired = true
             if !sleep.isSleeping && !crossedPhase {
-                motion.idlePauseFinished(mood: sleep.mood, using: &rng)
+                motion.idlePauseFinished(sleep: sleep, localHour: hour, using: &rng)
             }
         }
 
@@ -167,10 +169,13 @@ public struct PetSimulation {
         if changed { commands.append(.play(motion.animation)) }
         // За паузу могли смениться несколько фаз и поза осталась прежней.
         // Таймер Dispatch не отсчитывает сон Mac, поэтому после пробуждения сверяем срок.
-        let resting = motion.animation == .pose(.sit) || motion.animation == .pose(.sleep)
+        let resting: Bool
+        switch motion.animation {
+        case .pose(.sit), .pose(.sleep), .pose(.loaf): resting = true
+        default: resting = false
+        }
         let refresh =
-            resting && hasStarted
-            && (crossedPhase || event == .systemWake || event == .idlePauseFinished)
+            resting && hasStarted && (crossedPhase || event == .systemWake || timerFired)
         if !isSuspended && (changed || event == .resume || refresh) {
             let tick = motion.nextTick(untilPhaseChange: sleep.timeUntilTransition, using: &rng)
             commands.append(.schedule(tick))

@@ -63,7 +63,7 @@ func fifthStrokeInterruptsIdleAndSenecaWalksAwayOnce(left: Bool) throws {
     func send(_ event: WorldEvent) -> [PetCommand] {
         pet.handle(event, elapsed: 0, using: &rng)
     }
-    _ = send(.idlePauseFinished)
+    _ = send(.idlePauseFinished(localHour: 12))
     let before = pet.sleep.needs
     #expect(abs(before.mood - (0.9 - 0.05 * 12 / 3600)) < 1e-12)
     #expect(send(.pet) == [.play(stand), .schedule(.none)])
@@ -141,12 +141,12 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
     _ = send(place)
     #expect(send(.pet).isEmpty)
     _ = send(.start(walkingTo: nil))
-    _ = send(.idlePauseFinished)
+    _ = send(.idlePauseFinished(localHour: 12))
     #expect(pet.sleep.mood == .bored)
     #expect(send(.pet) == [.play(purr), .schedule(.none)])
     #expect(send(.animationFinished(.idleClip("blink"))).isEmpty)
     #expect(send(.pet).isEmpty)
-    #expect(send(.idlePauseFinished).isEmpty)
+    #expect(send(.idlePauseFinished(localHour: 12)).isEmpty)
     #expect(pet.sleep.needs.mood == 0.5)
     #expect(pet.sleep.mood == .content)
     let commands = send(.animationFinished(purr))

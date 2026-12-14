@@ -90,27 +90,44 @@ import Testing
 }
 
 @MainActor
-@Test func delayedTicksLeadToFrameTicksAndBackToRest() throws {
+@Test(arguments: [false, true])
+func delayedTicksLeadToFrameTicksAndBackToRest(afterMeal: Bool) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let pet = try PetSprite()
     let scene = OverlayScene(pet: pet)
     scene.size = CGSize(width: 1000, height: 400)
     renderer.scene = scene
+    try pet.play("loaf")
+    let loaf = pet.texture
+    try pet.play("sit")
     var pending: [DispatchWorkItem] = []
     let controller = PetController(pet: pet) { _, work in pending.append(work) }
     scene.controller = controller
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
+    var frame = 0
+    if afterMeal {
+        controller.feed()
+        try #require(pending.count == 1)
+        let cancelled = pending.removeFirst()
+        #expect(cancelled.isCancelled)
+        for _ in 0..<480 {
+            frame += 1
+            renderer.update(atTime: Double(frame) / 60)
+            if !pending.isEmpty { break }
+        }
+        try #require(controller.canFeed)
+    }
+    let sitting = pet.texture
     let start = pet.position
     var walked = false
-    var frame = 0
     // Ускоряем только ожидание. Кадры и завершения клипов обрабатывает SpriteKit.
     for _ in 0...30 {
         try #require(pending.count == 1)
         let tick = pending.removeFirst()
         tick.perform()
-        for _ in 0..<480 {
+        for _ in 0..<600 {
             frame += 1
             renderer.update(atTime: Double(frame) / 60)
             if controller.needsUpdate { walked = true }
@@ -123,6 +140,17 @@ import Testing
     #expect(walked)
     #expect(abs(pet.position.x - start.x) >= 96)
     #expect(pet.position.y == start.y)
+    if afterMeal {
+        try #require(pet.texture === loaf)
+        #expect(pet.pendingFrame == nil && controller.canPet && controller.canFeed)
+        pending.removeFirst().perform()
+        for _ in 0..<90 {
+            frame += 1
+            renderer.update(atTime: Double(frame) / 60)
+        }
+        #expect(pet.texture === sitting)
+        #expect(pending.count == 1 && !controller.needsUpdate && !pet.hasActions())
+    }
 }
 
 @MainActor
