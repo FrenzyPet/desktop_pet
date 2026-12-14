@@ -12,7 +12,7 @@ private let moods: [Mood] = [.serene, .content, .bored, .hungry, .sleepy, .aloof
     // Берём кадры из клипов, чтобы заметить пропуск любого индекса в tails.
     let names = [
         "sit", "walk", "standUp", "sitDown", "blink", "tailTwitch", "earTwitch",
-        "hungry_stare", "aloof", "purr", "eat",
+        "hungry_stare", "aloof", "purr", "eat", "lieDown",
     ]
     func silhouette(_ columns: Range<Int>) -> [Bool] {
         columns.flatMap { x in
@@ -38,7 +38,55 @@ private let moods: [Mood] = [.serene, .content, .bored, .hungry, .sleepy, .aloof
                 #expect(pet.texture?.filteringMode == .nearest)
                 tails.insert(tail)
             }
-            #expect(tails.count == moods.count, "Клип \(name), кадр \(frame.index)")
+            // По пути к общей позе loaf различия между настроениями постепенно исчезают.
+            if name != "lieDown" {
+                #expect(tails.count == moods.count, "Клип \(name), кадр \(frame.index)")
+            }
+        }
+    }
+}
+
+@MainActor
+@Test func tailSettlesGraduallyBetweenSitAndLoaf() throws {
+    let pet = try PetSprite()
+    let clips = pet.manifest.clips
+    let frames = try #require(clips["lieDown"]?.frames)
+    try #require(frames.count == 4)
+    #expect(frames.first?.index == clips["sit"]?.frames.first?.index)
+    #expect(frames.last?.index == clips["loaf"]?.frames.first?.index)
+    let down = frames.map(\.index)
+    let up = Array(down.reversed())
+    #expect(clips["curlUp"]?.frames.prefix(down.count).map(\.index) == down)
+    #expect(clips["sitUp"]?.frames.map(\.index) == up)
+    #expect(clips["wakeUp"]?.frames.suffix(up.count).map(\.index) == up)
+
+    // В каждом следующем кадре хвост смещается на пиксель вправо.
+    // Сравниваем высоту одних и тех же столбцов от кончика до изгиба.
+    var sitting: [Mood: [Int]] = [:]
+    for (step, frame) in frames.enumerated() {
+        pet.show(frame)
+        func contour(_ tail: Mood.Tail?) throws -> [Int] {
+            pet.tail = tail
+            return try (2...12).map { x in
+                let localX = x + step - pet.manifest.pivot.x
+                return try #require(
+                    (0..<pet.manifest.height).first {
+                        pet.hits(CGPoint(x: localX, y: $0))
+                    })
+            }
+        }
+        let base = try contour(nil)
+        for mood in moods {
+            let offsets = zip(try contour(mood.tail), base).map(-)
+            if step == 0 {
+                sitting[mood] = offsets
+                continue
+            }
+            let remaining = 1 - Double(step) / Double(frames.count - 1)
+            let expected = try #require(sitting[mood]).map {
+                Int((Double($0) * remaining).rounded())
+            }
+            #expect(offsets == expected, "Кадр \(frame.index), \(mood)")
         }
     }
 }
