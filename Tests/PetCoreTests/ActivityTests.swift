@@ -32,6 +32,31 @@ private let timer = WorldEvent.idlePauseFinished(localHour: 12)
     #expect(score(12) == day)
 }
 
+@Test(arguments: [Brain.Recent.meal, .settled])
+func blockedWalkPreservesRecentEventUntilNextDestination(event: Brain.Recent) throws {
+    // Без поправки на событие выбор должен быть противоположным.
+    let temperament = Temperament(
+        clipsBeforeWalk: 1...1, walkWeight: event == .meal ? 1.4 : 1.0, variation: 0)
+    var brain = Brain(temperament: temperament)
+    brain.reset(after: event)
+    var rng = TestRandom()
+    func choose(width: Double) -> (target: Double, loafFor: Double?)? {
+        brain.choose(
+            from: 40, facingLeft: 0...width, facingRight: 0...width, needs: Needs(),
+            mood: .serene, localHour: 12, using: &rng)
+    }
+
+    #expect(choose(width: 80) == nil)
+    #expect(choose(width: 80) == nil)
+    // После неудачной попытки снова ждём одно микродвижение.
+    #expect(choose(width: 300) == nil)
+    let first = try #require(choose(width: 300))
+    #expect((first.loafFor != nil) == (event == .meal))
+    #expect(choose(width: 300) == nil)
+    let second = try #require(choose(width: 300))
+    #expect((second.loafFor != nil) == (event == .settled))
+}
+
 @Test func temperamentChangesThePlanWithTheSameRandomSequence() throws {
     func choose(walkWeight: Double) throws -> Double? {
         var brain = Brain(

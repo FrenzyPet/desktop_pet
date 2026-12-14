@@ -47,16 +47,17 @@ struct Brain {
             remainingClips = remaining - 1
             return nil
         }
-        let scores = scores(needs: needs, mood: mood, localHour: localHour)
-        reset()
+        // Если тесно, отсчитываем паузу заново, но помним событие до следующей прогулки.
+        remainingClips = nil
         guard let target = destination(from: x, left: left, right: right, using: &rng) else {
             return nil
         }
+        let scores = scores(needs: needs, mood: mood, localHour: localHour)
         let variation = Double.random(
             in: -temperament.variation...temperament.variation, using: &rng)
-        guard scores.settle + variation > scores.walk else { return (target, nil) }
-        recent = .settled
-        return (target, Double.random(in: temperament.loafDuration, using: &rng))
+        let settle = scores.settle + variation > scores.walk
+        recent = settle ? .settled : nil
+        return (target, settle ? Double.random(in: temperament.loafDuration, using: &rng) : nil)
     }
 
     private func destination(
