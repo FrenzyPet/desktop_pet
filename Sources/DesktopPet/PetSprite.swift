@@ -251,7 +251,7 @@ final class PetSprite: SKSpriteNode {
         texture = textures[index]
     }
 
-    private func show(_ frame: AnimationManifest.Clip.Frame) {
+    func show(_ frame: AnimationManifest.Clip.Frame) {
         baseIndex = frame.index
         updateTexture()
         // Декор следует за спрайтом, но не попадает в маску кликов.

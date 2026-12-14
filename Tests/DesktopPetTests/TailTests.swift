@@ -7,10 +7,13 @@ import Testing
 private let moods: [Mood] = [.serene, .content, .bored, .hungry, .sleepy, .aloof]
 
 @MainActor
-@Test(arguments: ["sit", "walk"])
-func moodChangesTailSilhouetteOnly(clip: String) throws {
+@Test func moodChangesOnlyTheTailInEveryFrame() throws {
     let pet = try PetSprite(coat: "silver", eyes: "green")
-    try pet.play(clip)
+    // Берём кадры из клипов, чтобы заметить пропуск любого индекса в tails.
+    let names = [
+        "sit", "walk", "standUp", "sitDown", "blink", "tailTwitch", "earTwitch",
+        "hungry_stare", "aloof", "purr", "eat",
+    ]
     func silhouette(_ columns: Range<Int>) -> [Bool] {
         columns.flatMap { x in
             (0..<pet.manifest.height).map { y in
@@ -18,20 +21,38 @@ func moodChangesTailSilhouetteOnly(clip: String) throws {
             }
         }
     }
-    let body = silhouette(18..<pet.manifest.width)
-    let count = silhouette(0..<18).count { $0 }
-    var tails = Set<[Bool]>()
+    var checked = Set<Int>()
+    for name in names {
+        let clip = try #require(pet.manifest.clips[name])
+        for frame in clip.frames where checked.insert(frame.index).inserted {
+            pet.tail = nil
+            pet.show(frame)
+            let body = silhouette(18..<pet.manifest.width)
+            let count = silhouette(0..<18).count { $0 }
+            var tails = Set<[Bool]>()
+            for mood in moods {
+                pet.tail = mood.tail
+                let tail = silhouette(0..<18)
+                #expect(tail.count { $0 } == count, "Кадр \(frame.index), \(mood)")
+                #expect(silhouette(18..<pet.manifest.width) == body, "Кадр \(frame.index), \(mood)")
+                #expect(pet.texture?.filteringMode == .nearest)
+                tails.insert(tail)
+            }
+            #expect(tails.count == moods.count, "Клип \(name), кадр \(frame.index)")
+        }
+    }
+}
+
+@MainActor
+@Test(arguments: ["sit", "walk"])
+func moodChangePreservesPlayback(clip: String) throws {
+    let pet = try PetSprite()
+    try pet.play(clip)
     let action = pet.action(forKey: "clip")
     for mood in moods {
         pet.tail = mood.tail
-        let tail = silhouette(0..<18)
-        #expect(tail.count { $0 } == count)
-        #expect(silhouette(18..<pet.manifest.width) == body)
         #expect(pet.action(forKey: "clip") === action)
-        #expect(pet.texture?.filteringMode == .nearest)
-        tails.insert(tail)
     }
-    #expect(tails.count == moods.count)
     #expect(pet.hasActions() == (clip == "walk"))
 }
 
