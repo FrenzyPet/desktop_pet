@@ -108,20 +108,46 @@ private let clipsBeforeWalk = 5...8
 
 /// В сценариях прогулки проигрываем короткую вставку целиком за один шаг.
 private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) -> String? {
-    pet.idlePauseFinished(mood: .content, using: &rng)
+    pet.idlePauseFinished(sleep: SleepCycle(), localHour: 12, using: &rng)
     guard case .idleClip(let name) = pet.animation else { return nil }
     pet.animationFinished(pet.animation)
     return name
 }
 
+@Test(arguments: [false, true])
+func pickupPreservesOnlyActualLoaf(reachedLoaf: Bool) throws {
+    var pet = placedPet()
+    pet.start(walkingTo: nil)
+    pet.walk(to: 240, loafFor: 15)
+    pet.animationFinished(pet.animation)
+    pet.advance(by: 1)
+    pet.animationFinished(pet.animation)
+    try #require(pet.animation == .transition(from: .sit, to: .loaf))
+    if reachedLoaf { pet.animationFinished(pet.animation) }
+
+    pet.pickUp(atX: pet.x, y: pet.y)
+    pet.release()
+    pet.animationFinished(pet.animation)
+    // При одинаковом разбросе выбор меняется только из-за недавнего отдыха.
+    var rng = TestRandom(state: 2)
+    for _ in 0...clipsBeforeWalk.upperBound where pet.animation == .pose(.sit) {
+        _ = finishPause(&pet, using: &rng)
+    }
+    try #require(pet.animation == .transition(from: .sit, to: .walk))
+    pet.animationFinished(pet.animation)
+    pet.advance(by: 6)
+    pet.animationFinished(pet.animation)
+    #expect(pet.animation == (reachedLoaf ? .pose(.sit) : .transition(from: .sit, to: .loaf)))
+}
+
 @Test func idleClipWaitsForCompletionAndCanBeInterrupted() {
     var pet = placedPet()
     var rng = TestRandom()
-    pet.idlePauseFinished(mood: .content, using: &rng)
+    pet.idlePauseFinished(sleep: SleepCycle(), localHour: 12, using: &rng)
     let blink = pet.animation
     #expect(blink == .idleClip("blink"))
     #expect(pet.nextTick(using: &rng) == .none)
-    pet.idlePauseFinished(mood: .content, using: &rng)
+    pet.idlePauseFinished(sleep: SleepCycle(), localHour: 12, using: &rng)
     #expect(pet.animation == blink)
     pet.animationFinished(blink)
     guard case .after(let delay) = pet.nextTick(using: &rng) else {
@@ -129,7 +155,7 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
         return
     }
     #expect((4...6).contains(delay))
-    pet.idlePauseFinished(mood: .content, using: &rng)
+    pet.idlePauseFinished(sleep: SleepCycle(), localHour: 12, using: &rng)
     let twitch = pet.animation
     #expect(twitch == .idleClip("tailTwitch"))
     pet.pickUp(atX: pet.x, y: pet.y)
@@ -145,6 +171,7 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
     var rng = TestRandom()
     var counts = Set<Int>()
     var distances = Set<Double>()
+    var loafCount = 0
     for _ in 0..<20 {
         var clips = 0
         for _ in 0...clipsBeforeWalk.upperBound {
@@ -170,7 +197,22 @@ private func finishPause(_ pet: inout PetMotion, using rng: inout TestRandom) ->
         distances.insert(distance)
         #expect(pet.animation == .transition(from: .walk, to: .sit))
         pet.animationFinished(pet.animation)
+        if pet.animation == .transition(from: .sit, to: .loaf) {
+            loafCount += 1
+            pet.animationFinished(pet.animation)
+            try #require(pet.animation == .pose(.loaf))
+            guard case .after(let seconds) = pet.nextTick(using: &rng) else {
+                Issue.record("Буханка должна ждать таймера")
+                return
+            }
+            #expect((12...30).contains(seconds))
+            pet.idlePauseFinished(sleep: SleepCycle(), localHour: 12, using: &rng)
+            #expect(pet.animation == .transition(from: .loaf, to: .sit))
+            pet.animationFinished(pet.animation)
+        }
+        #expect(pet.animation == .pose(.sit))
     }
+    #expect((1..<20).contains(loafCount))
     #expect(counts.count > 1)
     #expect(distances.count > 1)
 }

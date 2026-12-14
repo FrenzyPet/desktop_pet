@@ -16,17 +16,17 @@ private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
 
     _ = send(floor)
     #expect(send(.start(walkingTo: nil)) == [.play(.pose(.sit)), .schedule(.after(0.5))])
-    #expect(send(.idlePauseFinished, after: 0.5) == [.play(curl), .schedule(.none)])
+    #expect(send(.idlePauseFinished(localHour: 12), after: 0.5) == [.play(curl), .schedule(.none)])
     #expect(
         send(.animationFinished(curl), after: 1) == [.play(.pose(.sleep)), .schedule(.after(2399))])
     #expect(pet.isNapping && pet.canPet && pet.canFeed)
     #expect(send(.autosave, after: 60).isEmpty)
-    #expect(send(.idlePauseFinished, after: 2338) == [.schedule(.after(1))])
-    #expect(send(.idlePauseFinished, after: 1) == [.play(wake), .schedule(.none)])
+    #expect(send(.idlePauseFinished(localHour: 12), after: 2338) == [.schedule(.after(1))])
+    #expect(send(.idlePauseFinished(localHour: 12), after: 1) == [.play(wake), .schedule(.none)])
     #expect(!pet.isNapping)
     let awake = send(.animationFinished(wake))
     #expect(awake.first == .play(.pose(.sit)))
-    #expect(send(.idlePauseFinished, after: 4).first == .play(.idleClip("blink")))
+    #expect(send(.idlePauseFinished(localHour: 12), after: 4).first == .play(.idleClip("blink")))
 }
 
 @Test func samePoseAfterMissedPhasesStillGetsANewDeadline() {
@@ -37,7 +37,7 @@ private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
     }
 
     #expect(send(.start(walkingTo: nil)) == [.play(.pose(.sleep)), .schedule(.after(2100))])
-    #expect(send(.idlePauseFinished, after: 3601) == [.schedule(.after(2099))])
+    #expect(send(.idlePauseFinished(localHour: 12), after: 3601) == [.schedule(.after(2099))])
     #expect(send(.suspend) == [.schedule(.none)])
     #expect(send(.autosave, after: 400).isEmpty)
     #expect(send(.resume, after: 99) == [.schedule(.after(1600))])

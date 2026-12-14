@@ -75,7 +75,7 @@ func pickingUpCancelsMealOnTheWayOrWhileEating(arrived: Bool) {
     }
     _ = send(.place(facingLeft: 48...520, facingRight: 80...552, vertical: 20...400, center: 552))
     _ = send(.start(walkingTo: nil))
-    _ = send(.idlePauseFinished)
+    _ = send(.idlePauseFinished(localHour: 12))
     #expect(
         send(.feed) == [
             .position(x: 520, y: 20, facesLeft: true), .bowl(.init(x: 400, y: 20, facesLeft: true)),

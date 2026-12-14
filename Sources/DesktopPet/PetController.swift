@@ -264,7 +264,8 @@ final class PetController {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 pendingTick = nil
-                send(.idlePauseFinished)
+                let hour = Calendar.autoupdatingCurrent.component(.hour, from: Date())
+                send(.idlePauseFinished(localHour: hour))
             }
             pendingTick = work
             schedule(delay, work)
