@@ -187,6 +187,7 @@ final class PetController {
         let interval = timeSinceLastEvent()
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep, using: &rng)
+        pet.tail = simulation.sleep.mood.tail
         if !simulation.canPet { stroke = nil }
         for command in commands {
             switch command {

@@ -1,4 +1,5 @@
 import AppKit
+import PetCore
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)  // без иконки в Dock
@@ -11,7 +12,8 @@ do {
     overlay = try Overlay(
         store: store, previewClip: defaults.string(forKey: "OverlayClip"),
         fps: defaults.integer(forKey: "OverlayFPS"), coat: defaults.string(forKey: "OverlayCoat"),
-        eyes: defaults.string(forKey: "OverlayEyes"), flip: defaults.bool(forKey: "OverlayFlip"))
+        eyes: defaults.string(forKey: "OverlayEyes"), flip: defaults.bool(forKey: "OverlayFlip"),
+        previewMood: defaults.string(forKey: "OverlayMood").flatMap(Mood.init(rawValue:)))
 } catch {
     NSLog("Не удалось загрузить спрайты Сенеки: %@", String(describing: error))
     exit(EXIT_FAILURE)

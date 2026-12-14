@@ -1,4 +1,5 @@
 import ImageIO
+import PetCore
 import SpriteKit
 
 enum SpriteError: Error, Equatable {
@@ -8,6 +9,7 @@ enum SpriteError: Error, Equatable {
     case unknownEyes(String)
     case invalidPixel(String)
     case invalidGeometry
+    case invalidTail
     case invalidClip(String)
     case invalidPose(String)
     case invalidTransition(String, String)
@@ -34,6 +36,7 @@ struct AnimationManifest: Decodable {
     let poses: [String]
     let transitions: [String: [String: String]]
     let clips: [String: Clip]
+    var tails: [TailFrames]?
 
     func validate(sheetWidth: Int, sheetHeight: Int) throws {
         guard width > 0, height > 0, sheetWidth % width == 0, sheetHeight % height == 0,
@@ -68,6 +71,16 @@ final class PetSprite: SKSpriteNode {
     private(set) var coat: String?
     private(set) var eyes: String?
     private let textures: [SKTexture]
+    private let variants: [Mood.Tail: [Int: Int]]
+    private var baseIndex = 0
+    var tail: Mood.Tail? {
+        didSet {
+            guard tail != oldValue else { return }
+            let previous = index
+            updateTexture()
+            if previous != index { (scene as? OverlayScene)?.requestFrame() }
+        }
+    }
     private var overlays: [String: SKSpriteNode] = [:]
     private var activeOverlay: SKSpriteNode?
     private var timedClip: TimedClip?
@@ -122,26 +135,34 @@ final class PetSprite: SKSpriteNode {
     init(manifest: AnimationManifest, image: CGImage, colors: [UInt32: UInt32]) throws {
         self.manifest = manifest
         try manifest.validate(sheetWidth: image.width, sheetHeight: image.height)
+        let columns = image.width / manifest.width
+        let tails = manifest.tails ?? []
+        let extraFrames = tails.reduce(0) { $0 + $1.indices.count * $1.offsets.count }
+        let extraRows = (extraFrames + columns - 1) / columns
+        let extraHeight = extraRows * manifest.height
 
         guard
             let space = CGColorSpace(name: CGColorSpace.sRGB),
             let mask = CGContext(
-                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                data: nil, width: image.width, height: image.height + extraHeight,
+                bitsPerComponent: 8,
                 bytesPerRow: 0, space: space,
                 bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue
                     | CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw SpriteError.invalidSheet(manifest.sheet) }
         // RGB — ключ палитры. Назначаем sRGB без пересчёта байтов по профилю PNG.
         let image = image.copy(colorSpace: space) ?? image
-        mask.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        try SpritePalette.apply(colors, to: mask)
+        mask.draw(image, in: CGRect(x: 0, y: extraHeight, width: image.width, height: image.height))
+        try SpritePalette.apply(colors, to: mask, rows: image.height)
+        mask.clear(CGRect(x: 0, y: 0, width: image.width, height: extraHeight))
+        variants = try manifest.appendTails(to: mask, originalHeight: image.height)
         guard let sheet = mask.makeImage() else { throw SpriteError.invalidSheet(manifest.sheet) }
         self.mask = mask
 
         let w = manifest.width
         let h = manifest.height
         var textures: [SKTexture] = []
-        for y in stride(from: 0, to: image.height, by: h) {
+        for y in stride(from: 0, to: sheet.height, by: h) {
             for x in stride(from: 0, to: image.width, by: w) {
                 guard let frame = sheet.cropping(to: CGRect(x: x, y: y, width: w, height: h))
                 else { throw SpriteError.invalidSheet(manifest.sheet) }
@@ -223,9 +244,16 @@ final class PetSprite: SKSpriteNode {
         if timedClip?.clip.loop == true { timedClip?.index = 0 }
     }
 
-    private func show(_ frame: AnimationManifest.Clip.Frame) {
-        index = frame.index
+    private func updateTexture() {
+        let next = tail.flatMap { variants[$0]?[baseIndex] } ?? baseIndex
+        guard next != index else { return }
+        index = next
         texture = textures[index]
+    }
+
+    func show(_ frame: AnimationManifest.Clip.Frame) {
+        baseIndex = frame.index
+        updateTexture()
         // Декор следует за спрайтом, но не попадает в маску кликов.
         let overlay = frame.overlay.flatMap { overlays[$0] }
         if activeOverlay !== overlay {

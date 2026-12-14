@@ -66,3 +66,20 @@ func moodUsesSeparateEntryAndExitThresholds(
     mood.update(for: Needs())
     #expect(mood == .serene)
 }
+
+@Test func tailFollowsMoodPriorityAndHysteresis() {
+    var mood = Mood(needs: Needs())
+    #expect(mood.tail == .raised)
+    mood.update(for: Needs(satiety: 0.6))
+    #expect(mood.tail == .relaxed)
+    mood.update(for: Needs(mood: 0.3))
+    #expect(mood.tail == .drooping)
+    mood.update(for: Needs(energy: 0.3, mood: 0.3))
+    #expect(mood.tail == .resting)
+    mood.update(for: Needs(satiety: 0.3, energy: 0.3))
+    #expect(mood.tail == .hooked)
+    mood.update(for: Needs(satiety: 0.35))
+    #expect(mood.tail == .hooked)
+    mood.update(for: Needs(satiety: 0.3, mood: 0.1))
+    #expect(mood.tail == .stiff)
+}

@@ -31,12 +31,14 @@ struct SpritePalette: Decodable {
         return colors
     }
 
-    static func apply(_ colors: [UInt32: UInt32], to sheet: CGContext) throws {
-        guard sheet.bitsPerPixel == 32, let data = sheet.data else {
+    static func apply(_ colors: [UInt32: UInt32], to sheet: CGContext, rows: Int? = nil) throws {
+        let height = rows ?? sheet.height
+        guard sheet.bitsPerPixel == 32, (0...sheet.height).contains(height), let data = sheet.data
+        else {
             throw SpriteError.invalidPalette
         }
         // RGBA в памяти, независимо от порядка байтов процессора.
-        for y in 0..<sheet.height {
+        for y in 0..<height {
             let row = data.advanced(by: y * sheet.bytesPerRow)
             for x in 0..<sheet.width {
                 let pixel = row.advanced(by: x * 4)
