@@ -131,15 +131,10 @@ public struct PetSimulation {
             guard hasStarted else { return [] }
             motion.feed()
         case .pet:
-            guard canPet else { return [] }
-            timeSincePet = 0
             let tooMuch = consecutivePets >= Self.pettingLimit
-            if tooMuch {
-                motion.walkAway()
-            } else {
-                consecutivePets += 1
-                motion.purr()
-            }
+            guard hasStarted, motion.pet(tooMuch: tooMuch) else { return [] }
+            timeSincePet = 0
+            if !tooMuch { consecutivePets += 1 }
             sleep.pet(tooMuch: tooMuch)
         case .pickUp(let x, let y):
             motion.pickUp(atX: x, y: y)

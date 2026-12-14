@@ -137,5 +137,16 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
     #expect(pet.children.count == 1)
     controller.feed()
     #expect(pet.children.isEmpty)
-    #expect(!controller.canFeed)
+    #expect(!controller.canFeed && !controller.canPet)
+    try #require(scene.children.count == 2)
+    let start = pet.position
+    controller.pickUp(at: start)
+    #expect(scene.children.count == 1)
+    controller.release()
+    // Успели бы закончиться и подъём к миске, и прерванное мурчание.
+    for i in 210...360 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(pet.position == start && pet.texture === sitting)
+    #expect(pet.children.isEmpty && !pet.hasActions() && !controller.needsUpdate)
+    #expect(controller.canFeed && controller.canPet)
+    #expect(ticks.filter { !$0.isCancelled }.count == 1)
 }

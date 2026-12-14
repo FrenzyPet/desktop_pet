@@ -1,6 +1,11 @@
 /// Сценарий живёт только до завершения или замены другим занятием.
 /// Каждый шаг ждёт ровно одного события — конца клипа, прибытия или таймера.
 struct Activity {
+    /// Порядок от низшего к высшему. Приоритет сохраняется на всех шагах сценария.
+    enum Priority: Comparable {
+        case quiet, play, hunt, petting, meal, pickup
+    }
+
     enum Step {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
@@ -21,17 +26,31 @@ struct Activity {
         }
     }
 
+    let priority: Priority
     let step: Step
     private let remaining: ArraySlice<Step>
 
-    init(_ step: Step, then remaining: ArraySlice<Step> = []) {
+    init(_ priority: Priority, _ step: Step, then remaining: ArraySlice<Step> = []) {
+        self.priority = priority
         self.step = step
         self.remaining = remaining
     }
 
     var next: Activity? {
         guard let first = remaining.first else { return nil }
-        return Activity(first, then: remaining.dropFirst())
+        return Activity(priority, first, then: remaining.dropFirst())
+    }
+
+    func canBeInterrupted(by request: Priority) -> Bool {
+        guard request > priority else { return false }
+        if request == .pickup { return true }
+        switch step {
+        case .idleClip, .loaf, .purr: return true
+        case .transition(from: .sit, to: .walk), .walk:
+            // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
+            return request == .meal
+        case .transition, .eat: return false
+        }
     }
 
     static func stroll(_ path: Walk, loafFor seconds: Double? = nil) -> Activity {
@@ -42,20 +61,39 @@ struct Activity {
                 .transition(from: .loaf, to: .sit),
             ]
         }
-        return Activity(.transition(from: .sit, to: .walk), then: steps[...])
+        return Activity(.quiet, .transition(from: .sit, to: .walk), then: steps[...])
     }
 
-    /// Из сна и буханки сначала садимся. На пути к миске можно сменить цель прямо на ходу.
-    static func care(from pose: PetCommand.Pose, path: Walk? = nil, ending: Step) -> Activity {
+    enum Care {
+        case meal(Walk?)
+        case purr
+        case walkAway(Walk)
+    }
+
+    /// Из сна и буханки сначала садимся.
+    static func care(_ action: Care, from pose: PetCommand.Pose) -> Activity {
         var steps: [Step] = []
         if pose == .sleep || pose == .loaf {
             steps.append(.transition(from: pose, to: .sit))
         }
-        if let path {
+        func approach(_ path: Walk) {
             if pose != .walk { steps.append(.transition(from: .sit, to: .walk)) }
             steps.append(.walk(path))
         }
-        steps.append(ending)
-        return Activity(steps[0], then: steps.dropFirst())
+        let priority: Priority
+        switch action {
+        case .meal(let path):
+            priority = .meal
+            if let path { approach(path) }
+            steps.append(.eat)
+        case .purr:
+            priority = .petting
+            steps.append(.purr)
+        case .walkAway(let path):
+            priority = .petting
+            approach(path)
+            steps.append(.transition(from: .walk, to: .sit))
+        }
+        return Activity(priority, steps[0], then: steps.dropFirst())
     }
 }
