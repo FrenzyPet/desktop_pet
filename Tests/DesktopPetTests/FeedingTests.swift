@@ -26,7 +26,8 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let item = try #require(menu.item(withTitle: "Покормить Сенеку"))
     menu.update()
     try #require(item.isEnabled)
-    let sitting = pet.texture
+    let hungry = pet.texture
+    #expect(pet.tail == .hooked)
     let ear = CGPoint(x: -6, y: 37)
     #expect(pet.hits(ear))
     let initialX = pet.position.x
@@ -57,8 +58,11 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     }
     #expect(bites == 2)
     #expect(bowl.parent == nil)
-    #expect(pet.texture === sitting)
+    #expect(pet.tail == .raised && pet.texture !== hungry)
     #expect(!pet.hasActions() && !controller.needsUpdate)
+    let afterMeal = pet.texture
+    try pet.play("sit")
+    #expect(pet.texture === afterMeal)
     #expect(controller.simulation.sleep.needs.satiety == 1)
     menu.update()
     #expect(item.isEnabled)

@@ -2,6 +2,21 @@
 public enum Mood: String, Codable, Sendable {
     case serene, content, bored, hungry, sleepy, aloof
 
+    public enum Tail: String, Sendable {
+        case raised, relaxed, drooping, hooked, resting, stiff
+    }
+
+    public var tail: Tail {
+        switch self {
+        case .serene: .raised
+        case .content: .relaxed
+        case .bored: .drooping
+        case .hungry: .hooked
+        case .sleepy: .resting
+        case .aloof: .stiff
+        }
+    }
+
     static let sleepyThreshold = 0.30
     static let sereneThreshold = 0.80
 

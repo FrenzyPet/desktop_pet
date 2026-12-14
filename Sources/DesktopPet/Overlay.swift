@@ -1,4 +1,5 @@
 import AppKit
+import PetCore
 import SpriteKit
 import SwiftUI
 
@@ -19,7 +20,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     init(
         store: PetStore? = nil, previewClip: String? = nil, fps: Int = 0,
-        coat: String? = nil, eyes: String? = nil, flip: Bool = false
+        coat: String? = nil, eyes: String? = nil, flip: Bool = false, previewMood: Mood? = nil
     ) throws {
         let simulate = previewClip == nil && fps <= 0
         var session: PetStore.Session?
@@ -35,6 +36,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             coat: coat, eyes: eyes, savedCoat: session?.saved?.coat, savedEyes: session?.saved?.eyes
         )
         if flip { pet.xScale *= -1 }
+        if previewClip != nil, let previewMood { pet.tail = previewMood.tail }
         try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet, fps: fps)
         if simulate {
