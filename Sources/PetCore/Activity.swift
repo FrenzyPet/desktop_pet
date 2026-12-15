@@ -6,11 +6,16 @@ struct Activity {
         case quiet, play, hunt, petting, meal, pickup
     }
 
+    enum WakeGesture: String {
+        case yawn, stretch, wash, sulk
+    }
+
     enum Step {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
         case loaf(seconds: Double)
         case idleClip(String)
+        case wake(WakeGesture)
         case purr
         case eat
 
@@ -20,6 +25,7 @@ struct Activity {
             case .walk: .pose(.walk)
             case .loaf: .pose(.loaf)
             case .idleClip(let name): .idleClip(name)
+            case .wake(let gesture): .idleClip(gesture.rawValue)
             case .purr: .idleClip("purr")
             case .eat: .eat
             }
@@ -45,12 +51,16 @@ struct Activity {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
-        case .idleClip, .loaf, .purr: return true
+        case .idleClip, .wake, .loaf, .purr: return true
         case .transition(from: .sit, to: .walk), .walk:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
             return request == .meal
         case .transition, .eat: return false
         }
+    }
+
+    static var wakeUp: Activity {
+        Activity(.quiet, .wake(.yawn), then: [.wake(.stretch), .wake(.wash)])
     }
 
     static func stroll(_ path: Walk, loafFor seconds: Double? = nil) -> Activity {

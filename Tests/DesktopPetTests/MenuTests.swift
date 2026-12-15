@@ -51,7 +51,8 @@ import Testing
 @MainActor
 @Test func hidingEndsDragAndShowingDoesNotSkipFall() throws {
     _ = NSApplication.shared
-    let overlay = try Overlay()
+    // Точка захвата на высоте 60 попадает в сидящего кота, но не в спящего.
+    let overlay = try Overlay(now: PetController.EventTime.noon)
     let pet = overlay.scene.pet
     let menu = overlay.makeMenu()
     overlay.applicationDidFinishLaunching(

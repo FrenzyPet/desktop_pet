@@ -14,7 +14,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
     }
 
     public enum Occupation: Equatable, Sendable {
-        case idle, stroll, sleep, meal, petting, pickup, play, hunt
+        case idle, stroll, sleep, waking, meal, petting, pickup, play, hunt
     }
 
     public enum Blocker: Equatable, Sendable {

@@ -3,6 +3,23 @@ import Testing
 
 @testable import PetCore
 
+@Test(arguments: [0.02, 0.22, 0.46, 0.95])
+func repeatedDisturbanceOnlyRenewsTheTemporaryMoodLoss(level: Double) {
+    var cycle = SleepCycle(needs: Needs(mood: level))
+    var control = cycle
+    cycle.disturb()
+    cycle.advance(by: 30)
+    control.advance(by: 30)
+    cycle.disturb()
+    #expect(cycle.needs.mood == max(0, control.needs.mood - 0.1))
+    if level == 0.22 { #expect(cycle.mood == .aloof) }
+    if level == 0.46 { #expect(cycle.mood == .bored) }
+    for _ in 0..<60 { cycle.advance(by: 1) }
+    control.advance(by: 60)
+    #expect(!cycle.isRecovering)
+    #expect(cycle.needs == control.needs && cycle.mood == control.mood)
+}
+
 @Test func sleepStartsAndEndsAtPhaseBoundaries() {
     var pet = PetSimulation()
     var rng = TestRandom()

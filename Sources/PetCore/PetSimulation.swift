@@ -181,8 +181,11 @@ public struct PetSimulation {
             motion.place(facingLeft: left, facingRight: right, vertical: vertical, center: center)
         case .animationFinished(let animation):
             // Завершение уже проигранного клипа может прийти во время скрытия.
-            if animation == .eat && previousAnimation == .eat { sleep.finishMeal() }
-            motion.animationFinished(animation, sleeping: sleep.isSleeping)
+            switch motion.animationFinished(animation, sleeping: sleep.isSleeping) {
+            case .finishedMeal: sleep.finishMeal()
+            case .upset: sleep.disturb()
+            case nil: break
+            }
         case _ where isSuspended:
             return []
         case .start(let target):
