@@ -172,7 +172,9 @@ func pickupPreservesOnlyActualLoaf(reachedLoaf: Bool) throws {
     var counts = Set<Int>()
     var distances = Set<Double>()
     var loafCount = 0
-    for _ in 0..<20 {
+    var mayContinue = false
+    var extraWalks = 0
+    for _ in 0..<200 {
         var clips = 0
         for _ in 0...clipsBeforeWalk.upperBound {
             guard case .after(let pause) = pet.nextTick(using: &rng) else {
@@ -184,8 +186,13 @@ func pickupPreservesOnlyActualLoaf(reachedLoaf: Bool) throws {
             #expect(IdleRoutine.steps.contains { $0.gesture.clip(for: .content) == clip })
             clips += 1
         }
-        #expect(clipsBeforeWalk.contains(clips))
-        counts.insert(clips)
+        if clips == 0 {
+            #expect(mayContinue)
+            extraWalks += 1
+        } else {
+            #expect(clipsBeforeWalk.contains(clips))
+            counts.insert(clips)
+        }
         try #require(pet.animation == .transition(from: .sit, to: .walk))
         let start = pet.x
         pet.animationFinished(pet.animation)
@@ -197,6 +204,7 @@ func pickupPreservesOnlyActualLoaf(reachedLoaf: Bool) throws {
         distances.insert(distance)
         #expect(pet.animation == .transition(from: .walk, to: .sit))
         pet.animationFinished(pet.animation)
+        mayContinue = clips > 0 && pet.animation == .pose(.sit)
         if pet.animation == .transition(from: .sit, to: .loaf) {
             loafCount += 1
             pet.animationFinished(pet.animation)
@@ -212,7 +220,8 @@ func pickupPreservesOnlyActualLoaf(reachedLoaf: Bool) throws {
         }
         #expect(pet.animation == .pose(.sit))
     }
-    #expect((1..<20).contains(loafCount))
+    #expect((1..<200).contains(loafCount))
+    #expect((1..<20).contains(extraWalks))
     #expect(counts.count > 1)
     #expect(distances.count > 1)
 }
