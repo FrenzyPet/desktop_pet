@@ -32,6 +32,19 @@ private struct LunchScene {
     }
 }
 
+@Test func scriptedWalkKeepsIdleGesturesAndManualLunchWithoutAnAutomaticBowl() throws {
+    var scene = LunchScene(satiety: 0.5)
+    scene.send(.start(walkingTo: 400))
+    try scene.arrive()
+    #expect(!scene.pet.isWaitingForLunch)
+    #expect(scene.send(.idlePauseFinished).contains(.play(.idleClip("blink"))))
+    #expect(scene.send(.feed).contains(.play(stand)))
+    scene.send(.animationFinished(stand))
+    scene.send(.frame(delta: 3))
+    scene.send(.animationFinished(.eat))
+    #expect(scene.pet.sleep.needs.satiety == 1)
+}
+
 @Test func evenFullSenecaWaitsAtOneBowlUntilFed() throws {
     var scene = LunchScene()
     #expect(scene.send(.start(walkingTo: nil)) == [empty, .play(stand), .schedule(.none)])
@@ -71,7 +84,7 @@ private struct LunchScene {
     scene.send(.suspend)
     #expect(scene.send(.resume, after: delay - 1) == [.schedule(.after(1))])
     let waiting = scene.send(.idlePauseFinished, after: 1)
-    #expect(waiting.contains(.bowl(.init(x: 540, y: 20, facesLeft: false, isEmpty: true))))
+    #expect(waiting.first == .bowl(.init(x: 540, y: 20, facesLeft: false, isEmpty: true)))
     scene.send(.animationFinished(stand))
     scene.send(.frame(delta: 1))
     #expect(scene.send(.feed) == [.bowl(.init(x: 540, y: 20, facesLeft: false))])

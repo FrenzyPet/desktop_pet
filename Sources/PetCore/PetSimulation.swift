@@ -86,16 +86,16 @@ public struct PetSimulation {
         return sleep.schedule?.day
     }
 
-    private var expectsLunch: Bool {
-        guard let day = lunchDay else { return false }
-        return sleep.lastLunchDay != day
+    private var pendingLunch: Range<Date>? {
+        guard motion.brain != nil, sleep.lastLunchDay != sleep.schedule?.day else { return nil }
+        return sleep.lunch
     }
+
+    private var expectsLunch: Bool { pendingLunch?.contains(localTime.date) == true }
 
     // Перерыв ограничивает паузы в покое, но не меняет фазу сна.
     private var nextDeadline: Date {
-        guard let lunch = sleep.lunch, sleep.lastLunchDay != sleep.schedule?.day else {
-            return transition
-        }
+        guard let lunch = pendingLunch else { return transition }
         if localTime.date < lunch.lowerBound { return min(transition, lunch.lowerBound) }
         if lunch.contains(localTime.date) { return min(transition, lunch.upperBound) }
         return transition
