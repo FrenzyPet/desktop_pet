@@ -12,8 +12,11 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
-    try store.save(PetState(sleep: SleepCycle(needs: Needs(satiety: 0.1)), savedAt: Date()))
-    let overlay = try Overlay(store: store, flip: left)
+    try store.save(
+        PetState(
+            sleep: SleepCycle(needs: Needs(satiety: 0.1)),
+            savedAt: PetController.EventTime.noon().local.date))
+    let overlay = try Overlay(store: store, flip: left, now: PetController.EventTime.noon)
     let scene = overlay.scene
     let pet = scene.pet
     let controller = try #require(scene.controller)
@@ -74,7 +77,7 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
 @MainActor
 @Test func pickingUpDuringBiteRemovesBowlAndCancelsCompletion() throws {
     _ = NSApplication.shared
-    let overlay = try Overlay()
+    let overlay = try Overlay(now: PetController.EventTime.noon)
     let scene = overlay.scene
     let controller = try #require(scene.controller)
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
@@ -99,7 +102,7 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let title = "Покормить Сенеку"
     #expect(try Overlay(previewClip: "sit").makeMenu().item(withTitle: title) == nil)
     #expect(try Overlay(fps: 60).makeMenu().item(withTitle: title) == nil)
-    let overlay = try Overlay()
+    let overlay = try Overlay(now: PetController.EventTime.noon)
     let menu = overlay.makeMenu()
     let item = try #require(menu.item(withTitle: title))
     let controller = try #require(overlay.scene.controller)

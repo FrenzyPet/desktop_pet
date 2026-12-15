@@ -1,0 +1,91 @@
+import Foundation
+import Testing
+
+@testable import PetCore
+
+@Test func midnightKeepsLateBedtimeAndTheChosenWakeAcrossRestart() throws {
+    var rng = TestRandom(state: 4)
+    var pet = PetSimulation(at: utc(22), using: &rng)
+    let schedule = try #require(pet.sleep.schedule)
+    try #require(schedule.bedtime > 1440)
+    _ = pet.handle(.status, elapsed: 7200, using: &rng)
+    #expect(!pet.sleep.isSleeping)
+    #expect(pet.timeUntilTransition == Double(schedule.bedtime - 1440) * 60)
+    let data = try JSONEncoder().encode(PetState(sleep: pet.sleep, savedAt: pet.localTime.date))
+    let state = try JSONDecoder().decode(PetState.self, from: data)
+    let seed = rng.state
+    var restored = PetSimulation(saved: state, at: utc(24), using: &rng)
+    #expect(restored.sleep.schedule == schedule && rng.state == seed)
+    _ = restored.handle(.status, elapsed: restored.timeUntilTransition, using: &rng)
+    #expect(restored.sleep.isSleeping)
+    let night = Double(1440 + schedule.nextWake - schedule.bedtime) * 60
+    #expect(restored.timeUntilTransition == night)
+    _ = restored.handle(.systemWake, elapsed: night, systemSleep: night, using: &rng)
+    #expect(!restored.sleep.isSleeping)
+    let next = try #require(restored.sleep.schedule)
+    #expect(next.day == schedule.day + 1 && next.wake == schedule.nextWake)
+    #expect(next.isValid)
+}
+
+@Test func changingZonesPreservesLocalTimesAndReplacesTheNightTimer() throws {
+    var rng = TestRandom()
+    var pet = PetSimulation(at: utc(2), using: &rng)
+    let night = try #require(pet.sleep.schedule)
+    let start = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
+    #expect(start.first == .play(.pose(.sleep)))
+    let remaining = pet.timeUntilTransition
+    let east = LocalTime(
+        date: pet.localTime.date, zone: try #require(TimeZone(secondsFromGMT: 7200)))
+    let commands = pet.handle(.systemWake, elapsed: 0, at: east, using: &rng)
+    #expect(commands == [.schedule(.after(remaining - 7200))])
+    #expect(pet.sleep.schedule == night && pet.sleep.needs == Needs())
+    let noon = LocalTime(date: east.date, zone: try #require(TimeZone(secondsFromGMT: 36000)))
+    let wake = pet.handle(.systemWake, elapsed: 0, at: noon, using: &rng)
+    #expect(wake.first == .play(.pose(.sit)))
+    #expect(!pet.sleep.isSleeping && pet.sleep.needs == Needs())
+    let day = try #require(pet.sleep.schedule)
+    let west = LocalTime(date: east.date, zone: try #require(TimeZone(secondsFromGMT: 32400)))
+    _ = pet.handle(.status, elapsed: 0, at: west, using: &rng)
+    #expect(pet.sleep.schedule == day)
+    #expect(pet.timeUntilTransition == Double(day.nap - 11 * 60) * 60)
+}
+
+@Test(arguments: [("2026-03-29T00:00:00Z", -1), ("2026-10-24T23:00:00Z", 1)])
+func wakeUsesLocalClockAcrossDST(instant: String, extraHours: Int) throws {
+    let time = LocalTime(
+        date: try #require(ISO8601DateFormatter().date(from: instant)),
+        zone: try #require(TimeZone(identifier: "Europe/Berlin")))
+    var rng = TestRandom()
+    var pet = PetSimulation(at: time, using: &rng)
+    let wake = try #require(pet.sleep.schedule).nextWake
+    #expect(time.hour == 1 && pet.sleep.isSleeping)
+    let duration = Double(wake - 60 + extraHours * 60) * 60
+    #expect(pet.timeUntilTransition == duration)
+    _ = pet.handle(.status, elapsed: duration - 1, using: &rng)
+    #expect(pet.sleep.isSleeping && pet.timeUntilTransition == 1)
+    _ = pet.handle(.status, elapsed: 1, using: &rng)
+    #expect(!pet.sleep.isSleeping && pet.localTime.hour == wake / 60)
+}
+
+@Test func missedLunchDoesNotFeedOrReplayAnythingOnLaunch() throws {
+    var rng = TestRandom()
+    let pet = PetSimulation(at: utc(12), using: &rng)
+    let day = try #require(pet.sleep.schedule)
+    #expect((765...790).contains(day.lunch) && (840...855).contains(day.lunchEnd))
+    let state = PetState(sleep: pet.sleep, savedAt: pet.localTime.date)
+    var restored = PetSimulation(saved: state, at: utc(16), using: &rng)
+    #expect(restored.sleep.schedule == day)
+    #expect(abs(restored.sleep.needs.satiety - 0.5) < 1e-12)
+    #expect(restored.timeUntilTransition == Double(day.eveningNap - 16 * 60) * 60)
+    let start = restored.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
+    #expect(start.count == 2 && start.first == .play(.pose(.sit)))
+}
+
+@Test func longMacSleepCanEndAtNightEvenWhenSixHoursWouldLeaveSenecaAwake() {
+    var rng = TestRandom()
+    var pet = PetSimulation(at: utc(11), using: &rng)
+    _ = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
+    let commands = pet.handle(.systemWake, elapsed: 15 * 3600, systemSleep: 15 * 3600, using: &rng)
+    #expect(commands.first == .play(.pose(.sleep)))
+    #expect(pet.isNapping && abs(pet.sleep.needs.satiety - 0.25) < 1e-12)
+}

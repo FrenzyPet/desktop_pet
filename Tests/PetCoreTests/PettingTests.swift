@@ -63,7 +63,7 @@ func fifthStrokeInterruptsIdleAndSenecaWalksAwayOnce(left: Bool) throws {
     func send(_ event: WorldEvent) -> [PetCommand] {
         pet.handle(event, elapsed: 0, using: &rng)
     }
-    _ = send(.idlePauseFinished(localHour: 12))
+    _ = send(.idlePauseFinished)
     let before = pet.sleep.needs
     #expect(abs(before.mood - (0.9 - 0.05 * 12 / 3600)) < 1e-12)
     #expect(send(.pet) == [.play(stand), .schedule(.none)])
@@ -141,12 +141,12 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
     _ = send(place)
     #expect(send(.pet).isEmpty)
     _ = send(.start(walkingTo: nil))
-    _ = send(.idlePauseFinished(localHour: 12))
+    _ = send(.idlePauseFinished)
     #expect(pet.sleep.mood == .bored)
     #expect(send(.pet) == [.play(purr), .schedule(.none)])
     #expect(send(.animationFinished(.idleClip("blink"))).isEmpty)
     #expect(send(.pet).isEmpty)
-    #expect(send(.idlePauseFinished(localHour: 12)).isEmpty)
+    #expect(send(.idlePauseFinished).isEmpty)
     #expect(pet.sleep.needs.mood == 0.5)
     #expect(pet.sleep.mood == .content)
     let commands = send(.animationFinished(purr))
@@ -188,6 +188,8 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
 
 @Test func pettingAfterMealPreservesNapAndAllThreeRatesAcrossRestart() throws {
     var sleep = SleepCycle(needs: Needs(satiety: 0, energy: 0.2, mood: 0.96))
+    var rng = TestRandom()
+    _ = sleep.align(at: utc(2), using: &rng)
     sleep.advance(by: 300)
     sleep.finishMeal()
     sleep.advance(by: 600)
@@ -196,11 +198,12 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
     #expect(sleep.needs.mood == 1)
     #expect(sleep.needs.satiety == before.needs.satiety)
     #expect(sleep.needs.energy == before.needs.energy)
-    #expect(sleep.timeUntilTransition == before.timeUntilTransition)
+    #expect(sleep.isSleeping == before.isSleeping)
     let data = try JSONEncoder().encode(sleep)
     var restored = try JSONDecoder().decode(SleepCycle.self, from: data)
     #expect(restored.needs == sleep.needs)
     restored.advance(by: 1800)
+    _ = restored.align(at: utc(12), using: &rng)
     #expect(!restored.isSleeping)
     #expect(abs(restored.needs.mood - 0.975) < 1e-12)
     #expect(abs(restored.needs.satiety - (1 - 0.125 * 2400 / 3600)) < 1e-12)

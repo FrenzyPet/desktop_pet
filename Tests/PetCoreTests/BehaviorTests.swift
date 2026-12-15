@@ -48,13 +48,13 @@ func manualWalkRunsTheChosenScenarioAndReturnsToIdle(choice: BehaviorSnapshot.Ca
             return
         }
         #expect((12...30).contains(delay))
-        scene.send(.idlePauseFinished(localHour: 12), after: delay)
+        scene.send(.idlePauseFinished, after: delay)
         scene.send(.animationFinished(.transition(from: .loaf, to: .sit)))
     }
     #expect(scene.snapshot.occupation == .idle)
     #expect(scene.snapshot.blocker == nil)
     #expect(scene.snapshot.lastDecision == .manual(choice))
-    #expect(scene.send(.idlePauseFinished(localHour: 12)).contains(.play(.idleClip("blink"))))
+    #expect(scene.send(.idlePauseFinished).contains(.play(.idleClip("blink"))))
 }
 
 @Test func debugReadingsFollowTheActualDecisionWithoutChangingIt() throws {
@@ -71,7 +71,7 @@ func manualWalkRunsTheChosenScenarioAndReturnsToIdle(choice: BehaviorSnapshot.Ca
     }
     for _ in 0...8 {
         #expect(observed.snapshot.lastDecision == nil)
-        both(.idlePauseFinished(localHour: 12))
+        both(.idlePauseFinished)
         if observed.snapshot.animation == stand { break }
         both(.animationFinished(observed.snapshot.animation))
     }

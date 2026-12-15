@@ -1,3 +1,5 @@
+import Foundation
+
 /// События оболочки в координатах сцены. Длительности указаны в секундах.
 public enum WorldEvent: Equatable, Sendable {
     case place(
@@ -12,7 +14,7 @@ public enum WorldEvent: Equatable, Sendable {
     case release
     case frame(delta: Double)
     case animationFinished(PetCommand.Animation)
-    case idlePauseFinished(localHour: Int)
+    case idlePauseFinished
     case systemWake
     case autosave
     case status
@@ -91,19 +93,51 @@ public struct PetSimulation {
         sleep.isSleeping && visibleMotion.animation == .pose(.sleep)
     }
 
+    public private(set) var localTime: LocalTime
+    private var transition: Date
+    public var timeUntilTransition: TimeInterval { transition.timeIntervalSince(localTime.date) }
+
     public init(
-        facesLeft: Bool = false, sleep: SleepCycle = SleepCycle(), offlineFor seconds: Double = 0
+        facesLeft: Bool = false, saved: PetState? = nil, at time: LocalTime,
+        using rng: inout some RandomNumberGenerator
     ) {
         motion = PetMotion(facesLeft: facesLeft)
-        self.sleep = sleep
-        advanceNeeds(elapsed: seconds, offline: seconds)
+        var cycle = saved?.sleep ?? SleepCycle()
+        let absence = saved.map { time.date.timeIntervalSince($0.savedAt) } ?? 0
+        let elapsed =
+            absence > 0 && absence <= time.date.timeIntervalSince(.distantPast) ? absence : 0
+        localTime = time.adding(-elapsed)
+        transition = cycle.align(at: localTime, using: &rng)
+        sleep = cycle
+        _ = advanceNeeds(to: time, elapsed: elapsed, offline: elapsed, using: &rng)
     }
 
-    /// Офлайн — часть общего интервала. Время работы Mac учитываем полностью.
-    private mutating func advanceNeeds(elapsed: Double, offline: Double) {
-        guard elapsed.isFinite, elapsed > 0 else { return }
-        let absence = offline.isFinite ? min(elapsed, max(0, offline)) : 0
-        sleep.advance(by: (elapsed - absence) + min(absence, Self.offlineLimit))
+    /// Шкалы проходят только учтённое время. После долгого отсутствия или перевода
+    /// часов сразу переходим в текущую фазу без проигрывания пропущенных сцен.
+    private mutating func advanceNeeds(
+        to time: LocalTime, elapsed: Double, offline: Double,
+        using rng: inout some RandomNumberGenerator
+    ) -> Bool {
+        let duration = elapsed.isFinite && elapsed > 0 ? elapsed : 0
+        let absence = offline.isFinite ? min(duration, max(0, offline)) : 0
+        var remaining = (duration - absence) + min(absence, Self.offlineLimit)
+        let wasSleeping = sleep.isSleeping
+        let reachedDeadline = time.date >= transition
+        while time.date >= transition && timeUntilTransition > 0 && remaining >= timeUntilTransition
+        {
+            let step = timeUntilTransition
+            sleep.advance(by: step)
+            remaining -= step
+            localTime = LocalTime(date: transition, zone: localTime.zone)
+            transition = sleep.align(at: localTime, using: &rng)
+        }
+        sleep.advance(by: remaining)
+        // Между границами на обычных кадрах календарь не нужен.
+        if time.zone != localTime.zone || time.date < localTime.date || time.date >= transition {
+            transition = sleep.align(at: time, using: &rng)
+        }
+        localTime = time
+        return reachedDeadline || wasSleeping != sleep.isSleeping
     }
 
     private var position: PetCommand {
@@ -113,13 +147,15 @@ public struct PetSimulation {
     /// elapsed — время с предыдущего события, в том числе systemSleep секунд сна Mac.
     /// Только кадры двигают кота, по отдельной дельте SpriteKit.
     public mutating func handle(
-        _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0,
+        _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0, at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
-        let crossedPhase = elapsed.isFinite && elapsed >= sleep.timeUntilTransition
+        let previousDeadline = transition
+        let wasSleeping = sleep.isSleeping
+        let crossedPhase = advanceNeeds(
+            to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
         // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
-        if crossedPhase && !sleep.isSleeping { motion.resetBrainForSleep() }
-        advanceNeeds(elapsed: elapsed, offline: systemSleep)
+        if crossedPhase && !wasSleeping { motion.resetBrainForSleep() }
         if consecutivePets > 0, elapsed.isFinite, elapsed > 0 {
             timeSincePet += elapsed
             if timeSincePet >= Self.pettingBreak { consecutivePets = 0 }
@@ -170,10 +206,10 @@ public struct PetSimulation {
         case .frame(let delta):
             guard delta.isFinite, delta > 0 else { return [] }
             motion.advance(by: delta)
-        case .idlePauseFinished(let hour):
+        case .idlePauseFinished:
             timerFired = true
             if !sleep.isSleeping && !crossedPhase {
-                motion.idlePauseFinished(sleep: sleep, localHour: hour, using: &rng)
+                motion.idlePauseFinished(sleep: sleep, localHour: localTime.hour, using: &rng)
             }
         }
 
@@ -195,9 +231,10 @@ public struct PetSimulation {
         default: resting = false
         }
         let refresh =
-            resting && hasStarted && (crossedPhase || event == .systemWake || timerFired)
+            resting && hasStarted
+            && (previousDeadline != transition || event == .systemWake || timerFired)
         if !isSuspended && (changed || event == .resume || refresh) {
-            let tick = motion.nextTick(untilPhaseChange: sleep.timeUntilTransition, using: &rng)
+            let tick = motion.nextTick(untilPhaseChange: timeUntilTransition, using: &rng)
             commands.append(.schedule(tick))
         }
         return commands

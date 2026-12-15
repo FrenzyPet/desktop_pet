@@ -110,14 +110,14 @@ func moodChangePreservesPlayback(clip: String) throws {
     let pet = try PetSprite()
     var time = 0.0
     var ticks: [DispatchWorkItem] = []
-    let date = Date()
+    let date = PetController.EventTime.noon().local.date
     let saved = PetState(sleep: SleepCycle(needs: Needs(satiety: 0.3001)), savedAt: date)
     let controller = PetController(
         pet: pet,
         session: .init(
             store: PetStore(url: URL.temporaryDirectory.appending(path: UUID().uuidString)),
             saved: saved),
-        launchedAt: date, schedule: { _, work in ticks.append(work) },
+        schedule: { _, work in ticks.append(work) },
         now: { .init(total: time, awake: time) })
     controller.start(walkingTo: nil)
     #expect(pet.tail == .relaxed)

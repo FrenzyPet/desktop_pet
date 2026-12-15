@@ -16,7 +16,7 @@ func dragFromSilhouetteKeepsOffsetAndReleases(missedUp: Bool) throws {
     let scene = OverlayScene(pet: pet)
     scene.size = area.size
     view.presentScene(scene)
-    let controller = PetController(pet: pet)
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: area)
     let sitting = pet.texture
@@ -70,7 +70,7 @@ func dragFromSilhouetteKeepsOffsetAndReleases(missedUp: Bool) throws {
     let area = CGRect(x: 20, y: 40, width: 600, height: 400)
     scene.size = area.size
     renderer.scene = scene
-    let controller = PetController(pet: pet)
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: area)
     let sitting = pet.texture
@@ -117,7 +117,7 @@ func dragFromSilhouetteKeepsOffsetAndReleases(missedUp: Bool) throws {
     let scene = OverlayScene(pet: pet)
     scene.size = CGSize(width: 600, height: 400)
     renderer.scene = scene
-    let controller = PetController(pet: pet)
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: scene.frame)
     let sitting = pet.texture

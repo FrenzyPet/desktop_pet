@@ -1,0 +1,93 @@
+import Foundation
+
+/// Местные часы для одного события. Длительность между событиями по-прежнему монотонная.
+public struct LocalTime: Sendable {
+    public let date: Date
+    public let zone: TimeZone
+
+    public init(date: Date, zone: TimeZone) {
+        self.date = date
+        self.zone = zone
+    }
+
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    public var hour: Int { calendar.component(.hour, from: date) }
+
+    func adding(_ seconds: TimeInterval) -> Self {
+        Self(date: date.addingTimeInterval(seconds), zone: zone)
+    }
+}
+
+/// Минуты от местной полуночи. Отбой в 00:30 записан как 1470 минут предыдущего дня.
+struct DaySchedule: Codable, Equatable, Sendable {
+    let day: Int
+    let wake, lunch, lunchEnd, nap, eveningNap, bedtime, nextWake: Int
+
+    private static let morning = 540...660
+    private static let lunchStart = 765...790
+    private static let lunchFinish = 840...855
+    private static let afternoon = 855...900
+    private static let evening = 1080...1140
+    private static let night = 1380...1500
+    private static let napMinutes = 30
+
+    var isValid: Bool {
+        Self.morning.contains(wake) && Self.morning.contains(nextWake)
+            && Self.lunchStart.contains(lunch) && Self.lunchFinish.contains(lunchEnd)
+            && Self.afternoon.contains(nap) && Self.evening.contains(eveningNap)
+            && Self.night.contains(bedtime)
+    }
+
+    /// Между последним возможным отбоем и самым ранним подъёмом кот точно спит.
+    /// Обновляем план в этом промежутке, сохраняя уже выбранный утренний подъём.
+    static func phase(
+        at time: LocalTime, schedule: inout DaySchedule?,
+        using rng: inout some RandomNumberGenerator
+    ) -> (sleeping: Bool, until: Date) {
+        let calendar = time.calendar
+        // Номер дня нужен именно для местной даты. Полночь в UTC+2 ещё приходится
+        // на предыдущую дату по UTC. Смещение берём для самого события, включая DST.
+        let local =
+            time.date.timeIntervalSinceReferenceDate
+            + Double(time.zone.secondsFromGMT(for: time.date))
+        let day = Int(floor((local - 6 * 3600) / 86400))
+        let minute = Int((local - Double(day) * 86400) / 60)
+        let plan: DaySchedule
+        if let saved = schedule, saved.day == day {
+            plan = saved
+        } else {
+            let wake = schedule.flatMap { $0.day == day - 1 ? $0.nextWake : nil }
+            let nextWake = schedule.flatMap { $0.day == day + 1 ? $0.wake : nil }
+            plan = DaySchedule(
+                day: day,
+                wake: wake ?? Int.random(in: morning, using: &rng),
+                lunch: Int.random(in: lunchStart, using: &rng),
+                lunchEnd: Int.random(in: lunchFinish, using: &rng),
+                nap: Int.random(in: afternoon, using: &rng),
+                eveningNap: Int.random(in: evening, using: &rng),
+                bedtime: Int.random(in: night, using: &rng),
+                nextWake: nextWake ?? Int.random(in: morning, using: &rng))
+            schedule = plan
+        }
+
+        // При смене смещения между отбоем и подъёмом к полуночи нельзя просто прибавить секунды.
+        func date(_ minutes: Int) -> Date {
+            let offset = minutes / 1440 - minute / 1440
+            let base = calendar.date(byAdding: .day, value: offset, to: time.date)!
+            return calendar.date(
+                bySettingHour: minutes / 60 % 24, minute: minutes % 60, second: 0, of: base)!
+        }
+        if minute < plan.wake { return (true, date(plan.wake)) }
+        for nap in [plan.nap, plan.eveningNap] {
+            if minute < nap { return (false, date(nap)) }
+            if minute < nap + napMinutes { return (true, date(nap + napMinutes)) }
+        }
+        if minute < plan.bedtime { return (false, date(plan.bedtime)) }
+        return (true, date(1440 + plan.nextWake))
+    }
+}
