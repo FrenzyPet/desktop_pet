@@ -5,6 +5,7 @@ import SpriteKit
 final class FoodBowl {
     let node: SKSpriteNode
     private let frames: [SKTexture]
+    private var isEmpty = false
 
     init?() {
         guard
@@ -24,6 +25,12 @@ final class FoodBowl {
         node.zPosition = 1
     }
 
+    func show(empty: Bool) {
+        guard empty != isEmpty else { return }
+        isEmpty = empty
+        node.texture = empty ? frames.last : frames.first
+    }
+
     func empty(over duration: TimeInterval) {
         // Полная миска уже на сцене. Две смены текстуры дешевле непрерывной SKAction.animate.
         let step = duration / Double(frames.count)
@@ -36,6 +43,7 @@ final class FoodBowl {
     func remove() {
         node.removeAllActions()
         node.removeFromParent()
+        isEmpty = false
         node.texture = frames[0]
     }
 }

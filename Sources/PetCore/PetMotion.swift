@@ -21,8 +21,11 @@ struct PetMotion {
     private var right = 0.0...0.0
     private var vertical = 0.0...0.0
     private var placed = false
-    private var mealTarget: Double?
+    // У пустой миски есть цель, но ещё нет порции.
+    private var meal: (target: Double, portion: Portion?)?
     private var wokeOnPickup = false
+
+    var isWaitingForLunch: Bool { meal != nil && meal?.portion == nil }
 
     init(facesLeft: Bool = false) {
         self.facesLeft = facesLeft
@@ -47,6 +50,7 @@ struct PetMotion {
     }
 
     var occupation: BehaviorSnapshot.Occupation {
+        if isWaitingForLunch { return .lunch }
         switch state {
         case .sitting: return .idle
         case .curlingUp, .sleeping: return .sleep
@@ -74,7 +78,7 @@ struct PetMotion {
     var manualWalkBlocker: BehaviorSnapshot.Blocker? {
         guard placed else { return .inactive }
         guard brain != nil else { return .scripted }
-        guard canStart(.quiet) else { return .busy }
+        guard !isWaitingForLunch, canStart(.quiet) else { return .busy }
         return walkSpace == nil ? .noRoom : nil
     }
 
@@ -101,7 +105,25 @@ struct PetMotion {
 
     /// При запуске и после паузы сразу показываем актуальную позу.
     /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
-    mutating func syncSleep(_ sleeping: Bool, immediately: Bool) {
+    mutating func syncRoutine(sleeping: Bool, lunch: Bool, immediately: Bool) {
+        if isWaitingForLunch && !lunch {
+            meal = nil
+            // После паузы не доигрываем подход к исчезнувшей миске.
+            if case .acting(let activity) = state, activity.priority == .quiet {
+                state = .sitting
+            }
+        }
+        syncSleep(sleeping, immediately: immediately)
+        guard lunch, placed, meal == nil else { return }
+        if case .loaf = step { finishStep() }
+        guard case .sitting = state else { return }
+        brain?.reset()
+        let target = turnAndTarget(distance: 120)
+        meal = (target, nil)
+        if target != x { state = .acting(.stroll(Walk(from: x, to: target))) }
+    }
+
+    private mutating func syncSleep(_ sleeping: Bool, immediately: Bool) {
         switch state {
         case .sitting where sleeping:
             brain?.reset(after: nil)
@@ -165,6 +187,7 @@ struct PetMotion {
         guard canPet else { return false }
         brain?.reset()
         if tooMuch {
+            meal = nil
             walkAway()
         } else {
             state = .acting(.care(.purr, from: carePose))
@@ -185,10 +208,10 @@ struct PetMotion {
     }
 
     var bowl: PetCommand.Bowl? {
-        guard let mealTarget else { return nil }
-        if case .eat = step { return .init(x: x, y: y, facesLeft: facesLeft) }
-        let target = min(max(mealTarget, horizontal.lowerBound), horizontal.upperBound)
-        return .init(x: target, y: vertical.lowerBound, facesLeft: facesLeft)
+        guard let meal else { return nil }
+        let target = min(max(meal.target, horizontal.lowerBound), horizontal.upperBound)
+        return .init(
+            x: target, y: vertical.lowerBound, facesLeft: facesLeft, isEmpty: isWaitingForLunch)
     }
 
     private mutating func turnAndTarget(distance: Double) -> Double {
@@ -202,11 +225,11 @@ struct PetMotion {
         return facesLeft ? max(left.lowerBound, x - distance) : min(right.upperBound, x + distance)
     }
 
-    mutating func feed() {
+    mutating func feed(_ portion: Portion) {
         guard canFeed else { return }
         brain?.reset()
-        let target = turnAndTarget(distance: 120)
-        mealTarget = target
+        let target = bowl?.x ?? turnAndTarget(distance: 120)
+        meal = (target, portion)
         let path = target == x ? nil : Walk(from: x, to: target)
         state = .acting(.care(.meal(path), from: carePose))
     }
@@ -227,7 +250,9 @@ struct PetMotion {
         case .held, .falling: break
         default: y = vertical.lowerBound
         }
+        let atBowl = meal?.target == x
         clampPosition()
+        if atBowl { meal?.target = x }
     }
 
     private mutating func clampPosition() {
@@ -257,7 +282,7 @@ struct PetMotion {
         guard canStart(.pickup) else { return }
         // Если перехватили на лету, всё ещё ждём первого приземления.
         if case .sleeping = state { wokeOnPickup = true }
-        mealTarget = nil
+        meal = nil
         brain?.reset()
         state = .held(offsetX: cursorX - x, offsetY: cursorY - y)
     }
@@ -280,7 +305,11 @@ struct PetMotion {
             guard case .walk(let walk) = step else { return }
             let movement = walk.advance(from: x, by: seconds, within: horizontal)
             x = movement.x
-            if movement.arrived { finishStep() }
+            if movement.arrived {
+                // Новые границы экрана могли сократить путь. Оставляем миску у лап.
+                meal?.target = x
+                finishStep()
+            }
         case .falling(var fall):
             let movement = fall.advance(from: y, by: seconds, floor: vertical.lowerBound)
             y = movement.y
@@ -291,7 +320,8 @@ struct PetMotion {
     }
 
     enum Effect {
-        case finishedMeal, upset
+        case finishedMeal(Portion)
+        case upset
     }
 
     @discardableResult
@@ -313,10 +343,11 @@ struct PetMotion {
             switch activity.step {
             case .walk, .loaf: break
             case .eat:
-                mealTarget = nil
+                guard let portion = meal?.portion else { return nil }
+                meal = nil
                 brain?.reset(after: .meal)
                 finishStep()
-                return .finishedMeal
+                return .finishedMeal(portion)
             case .transition(from: .walk, to: .sit) where sleeping:
                 // Пока шли, пришло время сна. Из посадки сразу сворачиваемся клубком.
                 state = .sitting
@@ -328,16 +359,18 @@ struct PetMotion {
     }
 
     mutating func idlePauseFinished(
-        sleep: SleepCycle, localHour: Int, using rng: inout some RandomNumberGenerator
+        sleep: SleepCycle, localHour: Int, lunch: Bool = false,
+        using rng: inout some RandomNumberGenerator
     ) {
         if case .loaf = step {
             finishStep()
             return
         }
-        guard canStart(.quiet) else { return }
-        if let plan = brain?.choose(
-            from: x, facingLeft: left, facingRight: right, needs: sleep.needs, mood: sleep.mood,
-            localHour: localHour, using: &rng)
+        guard canStart(.quiet), !lunch || isWaitingForLunch else { return }
+        if !isWaitingForLunch,
+            let plan = brain?.choose(
+                from: x, facingLeft: left, facingRight: right, needs: sleep.needs, mood: sleep.mood,
+                localHour: localHour, using: &rng)
         {
             walk(to: plan.target, loafFor: plan.loafFor)
         } else {

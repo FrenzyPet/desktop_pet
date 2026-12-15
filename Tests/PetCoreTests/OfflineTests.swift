@@ -17,7 +17,7 @@ func launchAndSystemSleepShareTheSameLimit(seconds: Double) {
     #expect(relaunched.sleep.mood == running.sleep.mood)
     #expect(relaunched.sleep.isSleeping && running.sleep.isSleeping)
     #expect(relaunched.timeUntilTransition == running.timeUntilTransition)
-    #expect(abs(running.sleep.needs.satiety - (1 - 0.125 * min(seconds / 3600, 6))) < 1e-12)
+    #expect(abs(running.sleep.needs.satiety - (1 - 0.025 * min(seconds / 3600, 6))) < 1e-12)
 }
 
 @Test func invalidAbsenceDoesNotChangeNeeds() {
@@ -37,5 +37,5 @@ func launchAndSystemSleepShareTheSameLimit(seconds: Double) {
     var rng = TestRandom()
     _ = pet.handle(.suspend, elapsed: 0, using: &rng)
     _ = pet.handle(.resume, elapsed: 7 * 3600, using: &rng)
-    #expect(abs(pet.sleep.needs.satiety - 0.125) < 1e-12)
+    #expect(abs(pet.sleep.needs.satiety - 0.825) < 1e-12)
 }

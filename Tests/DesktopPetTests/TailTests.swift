@@ -111,7 +111,7 @@ func moodChangePreservesPlayback(clip: String) throws {
     var time = 0.0
     var ticks: [DispatchWorkItem] = []
     let date = PetController.EventTime.noon().local.date
-    let saved = PetState(sleep: SleepCycle(needs: Needs(satiety: 0.3001)), savedAt: date)
+    let saved = PetState(sleep: SleepCycle(needs: Needs(satiety: 0.30001)), savedAt: date)
     let controller = PetController(
         pet: pet,
         session: .init(

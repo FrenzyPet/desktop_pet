@@ -2,12 +2,12 @@ import Foundation
 
 /// Потребности питомца. Каждое значение в диапазоне 0...1, где 1 — полностью удовлетворено.
 public struct Needs: Equatable, Codable, Sendable {
-    struct MoodChange: Codable, Sendable {
+    struct Change: Codable, Sendable {
         let at: TimeInterval
         let level: Double
     }
 
-    private static let hourlyDecay = (satiety: 0.125, energy: 0.10, mood: 0.05)
+    private static let hourlyDecay = (satiety: 0.025, energy: 0.10, mood: 0.05)
     private static let hourlyRecovery = 0.20
 
     public private(set) var satiety: Double
@@ -31,17 +31,15 @@ public struct Needs: Equatable, Codable, Sendable {
 
     /// Изменение шкал за один интервал сна или бодрствования в секундах.
     mutating func advance(
-        by seconds: TimeInterval, sleeping: Bool, fedAt: TimeInterval? = nil,
-        moodChange: MoodChange? = nil
+        by seconds: TimeInterval, sleeping: Bool, satietyChange: Change? = nil,
+        moodChange: Change? = nil
     ) {
         guard seconds.isFinite, seconds >= 0 else { return }
         let hours = seconds / 3600
         let energyRate = sleeping ? Self.hourlyRecovery : -Self.hourlyDecay.energy
-        if let fedAt {
-            satiety = Self.clamp(1 - Self.hourlyDecay.satiety * ((seconds - fedAt) / 3600))
-        } else {
-            satiety = Self.clamp(satiety - Self.hourlyDecay.satiety * hours)
-        }
+        let satietyHours = (seconds - (satietyChange?.at ?? 0)) / 3600
+        satiety = Self.clamp(
+            (satietyChange?.level ?? satiety) - Self.hourlyDecay.satiety * satietyHours)
         energy = Self.clamp(energy + energyRate * hours)
         let moodHours = (seconds - (moodChange?.at ?? 0)) / 3600
         mood = Self.clamp((moodChange?.level ?? mood) - Self.hourlyDecay.mood * moodHours)

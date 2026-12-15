@@ -93,7 +93,7 @@ func wakeUsesLocalClockAcrossDST(instant: String, extraHours: Int) throws {
     let state = PetState(sleep: pet.sleep, savedAt: pet.localTime.date)
     var restored = PetSimulation(saved: state, at: utc(16), using: &rng)
     #expect(restored.sleep.schedule == day)
-    #expect(abs(restored.sleep.needs.satiety - 0.5) < 1e-12)
+    #expect(abs(restored.sleep.needs.satiety - 0.9) < 1e-12)
     #expect(restored.timeUntilTransition == Double(day.eveningNap - 16 * 60) * 60)
     let start = restored.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
     #expect(start.count == 2 && start.first == .play(.pose(.sit)))
@@ -105,7 +105,7 @@ func wakeUsesLocalClockAcrossDST(instant: String, extraHours: Int) throws {
     _ = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
     let commands = pet.handle(.systemWake, elapsed: 15 * 3600, systemSleep: 15 * 3600, using: &rng)
     #expect(commands.first == .play(.pose(.sleep)))
-    #expect(pet.isNapping && abs(pet.sleep.needs.satiety - 0.25) < 1e-12)
+    #expect(pet.isNapping && abs(pet.sleep.needs.satiety - 0.85) < 1e-12)
 }
 
 @Test func restartAfterFlightKeepsTheDayAndMatchesSleepingMac() throws {

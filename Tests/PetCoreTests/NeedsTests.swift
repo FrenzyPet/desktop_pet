@@ -7,7 +7,7 @@ import Testing
     var needs = Needs()
     #expect(needs == Needs(satiety: 1, energy: 1, mood: 1))
     needs.advance(by: 6 * 3600, sleeping: false)
-    #expect(abs(needs.satiety - 0.25) < 1e-12)
+    #expect(abs(needs.satiety - 0.85) < 1e-12)
     #expect(abs(needs.energy - 0.40) < 1e-12)
     #expect(abs(needs.mood - 0.70) < 1e-12)
 }
@@ -19,7 +19,7 @@ import Testing
     for _ in 0..<120 {
         stepped.advance(by: 30, sleeping: false)
     }
-    #expect(single.satiety == 0 && stepped.satiety == 0)
+    #expect(abs(single.satiety - 0.075) < 1e-12 && abs(stepped.satiety - single.satiety) < 1e-12)
     #expect(abs(single.energy - 0.7) < 1e-12)
     #expect(abs(single.mood - 0.45) < 1e-12)
     #expect(abs(stepped.energy - single.energy) < 1e-12)

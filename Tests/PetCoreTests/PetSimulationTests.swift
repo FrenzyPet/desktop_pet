@@ -40,7 +40,7 @@ func refreshAfterMacSleepUpdatesNeedsWithoutInterruptingFall(event: WorldEvent) 
     let night = 8.0 * 3600
     let commands = pet.handle(event, elapsed: night, systemSleep: night, using: &rng)
     #expect(commands.isEmpty)
-    #expect(abs(pet.sleep.needs.satiety - 0.25) < 1e-12)
+    #expect(abs(pet.sleep.needs.satiety - 0.85) < 1e-12)
     let frame = pet.handle(.frame(delta: 0.1), elapsed: 0, using: &rng)
     #expect(frame == [.position(x: 240, y: 211, facesLeft: false)])
 }
@@ -61,7 +61,7 @@ func refreshAfterMacSleepUpdatesNeedsWithoutInterruptingFall(event: WorldEvent) 
     #expect(pet.sleep.isSleeping)
     #expect(send(.resume, after: 2400) == [.schedule(.frame)])
     #expect(!pet.sleep.isSleeping)
-    #expect(abs(pet.sleep.needs.satiety - 0.875) < 1e-12)
+    #expect(abs(pet.sleep.needs.satiety - 0.975) < 1e-12)
     #expect(send(.resume).isEmpty)
     #expect(send(.frame(delta: 0.1)) == [.position(x: 240, y: 211, facesLeft: false)])
 }
@@ -104,7 +104,7 @@ func refreshAfterMacSleepUpdatesNeedsWithoutInterruptingFall(event: WorldEvent) 
 }
 
 @Test func hungerDuringPauseChangesGazeAndFeedingInterruptsIt() {
-    var pet = PetSimulation(sleep: SleepCycle(needs: Needs(satiety: 0.3001)))
+    var pet = PetSimulation(sleep: SleepCycle(needs: Needs(satiety: 0.30002)))
     var rng = TestRandom()
     func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
         pet.handle(event, elapsed: seconds, using: &rng)
@@ -122,7 +122,9 @@ func refreshAfterMacSleepUpdatesNeedsWithoutInterruptingFall(event: WorldEvent) 
     _ = send(.animationFinished(stand))
     _ = send(.frame(delta: 3))
     #expect(send(.animationFinished(.eat)).contains(.play(.pose(.sit))))
-    #expect(pet.sleep.mood != .hungry)
+    // После перекуса чуть меньше 40%, голод ещё не прошёл.
+    #expect(pet.sleep.mood == .hungry)
+    #expect(abs(pet.sleep.needs.satiety - 0.4) < 0.00001)
 }
 
 @Test func aloofGazeTakesPriorityAndFinishesBeforeNap() {

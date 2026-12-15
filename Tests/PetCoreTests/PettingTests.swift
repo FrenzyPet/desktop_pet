@@ -191,7 +191,7 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
     var rng = TestRandom()
     _ = sleep.align(at: utc(2), using: &rng)
     sleep.advance(by: 300)
-    sleep.finishMeal()
+    sleep.finishMeal(.snack)
     sleep.advance(by: 600)
     let before = sleep
     sleep.pet()
@@ -206,7 +206,7 @@ func patienceReturnsAfterAQuietBreak(seconds: Double) {
     _ = restored.align(at: utc(12), using: &rng)
     #expect(!restored.isSleeping)
     #expect(abs(restored.needs.mood - 0.975) < 1e-12)
-    #expect(abs(restored.needs.satiety - (1 - 0.125 * 2400 / 3600)) < 1e-12)
+    #expect(abs(restored.needs.satiety - (0.1 - 0.025 * 2400 / 3600)) < 1e-12)
     var control = before
     control.advance(by: 1800)
     #expect(restored.needs.energy == control.needs.energy)

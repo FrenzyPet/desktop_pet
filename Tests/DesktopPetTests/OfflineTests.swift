@@ -77,7 +77,7 @@ import Testing
     let restored = second.simulation.sleep
     #expect(restored.isSleeping)
     #expect(second.simulation.timeUntilTransition == 1200)
-    #expect(abs(restored.needs.satiety - (1 - 0.125 * time / 3600)) < 1e-12)
+    #expect(abs(restored.needs.satiety - (1 - 0.025 * time / 3600)) < 1e-12)
     time += 60
     second.terminate()
     #expect(try store.load()?.savedAt == exit.addingTimeInterval(660))
@@ -92,7 +92,7 @@ import Testing
     // Между событиями Mac работал полчаса и спал десять часов.
     time = .init(total: 100 + 10.5 * 3600, awake: 80 + 1800)
     controller.resume()
-    #expect(abs(controller.simulation.sleep.needs.satiety - 0.1875) < 1e-12)
+    #expect(abs(controller.simulation.sleep.needs.satiety - 0.8375) < 1e-12)
     time = .init(total: time.total + 60, awake: time.awake + 60)
     controller.suspend()
     #expect(!controller.simulation.sleep.isSleeping)

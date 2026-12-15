@@ -21,7 +21,7 @@ import Testing
     controller.update(at: 10.1)
     let sleep = controller.simulation.sleep
     #expect(!sleep.isSleeping)
-    #expect(abs(sleep.needs.satiety - 0.25) < 1e-12)
+    #expect(abs(sleep.needs.satiety - 0.85) < 1e-12)
     #expect(abs(pet.position.y - 391) < 0.01)
     controller.update(at: 10.2)
     #expect(controller.simulation.sleep.needs == sleep.needs)
@@ -51,7 +51,7 @@ import Testing
     controller.pickUp(at: pet.position)
     #expect(!controller.simulation.sleep.isSleeping)
     #expect(
-        abs(controller.simulation.sleep.needs.satiety - (1 - 0.125 * (time - 100) / 3600)) < 1e-12)
+        abs(controller.simulation.sleep.needs.satiety - (1 - 0.025 * (time - 100) / 3600)) < 1e-12)
     #expect(pending.count == 2)
 }
 

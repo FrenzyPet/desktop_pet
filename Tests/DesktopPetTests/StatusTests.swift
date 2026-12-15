@@ -43,7 +43,7 @@ import Testing
     #expect(overlay.statusClickMonitor != nil)
     let host = try #require(popover.contentViewController as? NSHostingController<StatusView>)
     var status: PetStatus { host.rootView.status }
-    #expect(status.satiety == 35 && status.energy == 63 && status.mood == 74)
+    #expect(status.satiety == 87 && status.energy == 63 && status.mood == 74)
     #expect(status.description == "Доволен")
     #expect(status.canPet && status.canFeed && !status.isHidden)
 
@@ -51,9 +51,9 @@ import Testing
     #expect(!status.canPet && status.canFeed && status.mood == 84)
     controller.feed()
     #expect(!status.canFeed && !status.canPet)
-    #expect(status.satiety == 35)
+    #expect(status.satiety == 87)
     for tick in 0...480 { renderer.update(atTime: 1 + Double(tick) / 60) }
-    #expect(status.satiety == 100 && status.canFeed && status.canPet)
+    #expect(status.satiety == 97 && status.canFeed && status.canPet)
     #expect(status.state == controller.simulation.sleep.mood)
     host.rootView.close()
     #expect(!popover.isShown && popover.contentViewController == nil)
@@ -67,7 +67,7 @@ import Testing
     let hidden = reopened.rootView.status
     #expect(hidden.isHidden && !hidden.canFeed && !hidden.canPet)
     #expect(overlay.statusClickMonitor != nil)
-    #expect(hidden.satiety == 94 && hidden.mood == 82)
+    #expect(hidden.satiety == 96 && hidden.mood == 82)
     #expect(!controller.needsUpdate)
 
     menu.delegate?.menuWillOpen?(menu)

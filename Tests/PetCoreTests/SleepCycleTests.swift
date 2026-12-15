@@ -75,7 +75,7 @@ func repeatedDisturbanceOnlyRenewsTheTemporaryMoodLoss(level: Double) {
     #expect(cycle.mood == .hungry && cycle.isSleeping)
     cycle.advance(by: 1800)
     #expect(abs(cycle.needs.energy - 0.40) < 1e-12)
-    #expect(abs(cycle.needs.satiety - 0.1375) < 1e-12)
+    #expect(abs(cycle.needs.satiety - 0.1875) < 1e-12)
     #expect(abs(cycle.needs.mood - 0.975) < 1e-12)
     #expect(cycle.mood == .hungry && cycle.isSleeping)
 }
@@ -122,7 +122,7 @@ func repeatedDisturbanceOnlyRenewsTheTemporaryMoodLoss(level: Double) {
 }
 
 @Test func oneLongTickPreservesSerenityReachedDuringSleep() {
-    var cycle = SleepCycle(needs: Needs(satiety: 0.9, energy: 0.78))
+    var cycle = SleepCycle(needs: Needs(satiety: 0.82, energy: 0.78))
     var rng = TestRandom()
     _ = cycle.align(at: utc(2), using: &rng)
     var stepped = cycle

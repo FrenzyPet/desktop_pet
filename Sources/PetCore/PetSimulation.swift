@@ -44,6 +44,14 @@ public enum PetCommand: Equatable, Sendable {
     public struct Bowl: Equatable, Sendable {
         public let x, y: Double
         public let facesLeft: Bool
+        public let isEmpty: Bool
+
+        init(x: Double, y: Double, facesLeft: Bool, isEmpty: Bool = false) {
+            self.x = x
+            self.y = y
+            self.facesLeft = facesLeft
+            self.isEmpty = isEmpty
+        }
     }
 
     case position(x: Double, y: Double, facesLeft: Bool)
@@ -73,10 +81,32 @@ public struct PetSimulation {
         return motion.manualWalkBlocker
     }
 
+    private var lunchDay: Int? {
+        guard sleep.lunch?.contains(localTime.date) == true else { return nil }
+        return sleep.schedule?.day
+    }
+
+    private var expectsLunch: Bool {
+        guard let day = lunchDay else { return false }
+        return sleep.lastLunchDay != day
+    }
+
+    // Перерыв ограничивает паузы в покое, но не меняет фазу сна.
+    private var nextDeadline: Date {
+        guard let lunch = sleep.lunch, sleep.lastLunchDay != sleep.schedule?.day else {
+            return transition
+        }
+        if localTime.date < lunch.lowerBound { return min(transition, lunch.lowerBound) }
+        if lunch.contains(localTime.date) { return min(transition, lunch.upperBound) }
+        return transition
+    }
+
     // У скрытого кота показываем ту же позу, что и при возобновлении симуляции.
     private var visibleMotion: PetMotion {
         var visible = motion
-        if isSuspended { visible.syncSleep(sleep.isSleeping, immediately: true) }
+        if isSuspended {
+            visible.syncRoutine(sleeping: sleep.isSleeping, lunch: expectsLunch, immediately: true)
+        }
         return visible
     }
 
@@ -88,6 +118,8 @@ public struct PetSimulation {
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour),
             lastDecision: visible.brain?.lastDecision, blocker: manualWalkBlocker)
     }
+
+    public var isWaitingForLunch: Bool { !isSuspended && motion.isWaitingForLunch }
 
     public var isNapping: Bool {
         sleep.isSleeping && visibleMotion.animation == .pose(.sleep)
@@ -152,7 +184,7 @@ public struct PetSimulation {
         _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0, at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
-        let previousDeadline = transition
+        let previousDeadline = nextDeadline
         let wasSleeping = sleep.isSleeping
         let crossedPhase = advanceNeeds(
             to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
@@ -182,7 +214,7 @@ public struct PetSimulation {
         case .animationFinished(let animation):
             // Завершение уже проигранного клипа может прийти во время скрытия.
             switch motion.animationFinished(animation, sleeping: sleep.isSleeping) {
-            case .finishedMeal: sleep.finishMeal()
+            case .finishedMeal(let portion): sleep.finishMeal(portion)
             case .upset: sleep.disturb()
             case nil: break
             }
@@ -195,7 +227,7 @@ public struct PetSimulation {
             if manualWalkBlocker == nil { motion.manualWalk(candidate, using: &rng) }
         case .feed:
             guard hasStarted else { return [] }
-            motion.feed()
+            motion.feed(lunchDay.map(Portion.lunch) ?? .snack)
         case .pet:
             // Ласка, которая будит Сенеку, всегда начинает новую серию.
             if previousAnimation == .pose(.sleep) { consecutivePets = 0 }
@@ -216,13 +248,14 @@ public struct PetSimulation {
         case .idlePauseFinished:
             timerFired = true
             if !sleep.isSleeping && !crossedPhase {
-                motion.idlePauseFinished(sleep: sleep, localHour: localTime.hour, using: &rng)
+                motion.idlePauseFinished(
+                    sleep: sleep, localHour: localTime.hour, lunch: expectsLunch, using: &rng)
             }
         }
 
         if hasStarted && !isSuspended {
-            motion.syncSleep(
-                sleep.isSleeping,
+            motion.syncRoutine(
+                sleeping: sleep.isSleeping, lunch: expectsLunch,
                 immediately: !wasStarted || event == .resume || event == .systemWake)
         }
         var commands: [PetCommand] = []
@@ -239,9 +272,10 @@ public struct PetSimulation {
         }
         let refresh =
             resting && hasStarted
-            && (previousDeadline != transition || event == .systemWake || timerFired)
+            && (previousDeadline != nextDeadline || event == .systemWake || timerFired)
         if !isSuspended && (changed || event == .resume || refresh) {
-            let tick = motion.nextTick(untilPhaseChange: timeUntilTransition, using: &rng)
+            let tick = motion.nextTick(
+                untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
             commands.append(.schedule(tick))
         }
         return commands
