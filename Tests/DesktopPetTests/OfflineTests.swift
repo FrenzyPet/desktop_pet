@@ -99,21 +99,23 @@ import Testing
     #expect(abs(controller.simulation.sleep.needs.mood - (1 - 0.05 * (6.5 + 1 / 60.0))) < 1e-12)
 }
 
-private func stateJSON(version: Int, elapsed: Int) -> String {
+private func stateJSON(version: Int, elapsed: Int, sleeping: Bool = false) -> String {
     """
     {"version":\(version),"savedAt":0,
-     "sleep":{"isSleeping":false,"mood":"serene","elapsed":\(elapsed),
+     "sleep":{"isSleeping":\(sleeping),"mood":"serene","elapsed":\(elapsed),
               "phaseStart":{"satiety":1,"energy":1,"mood":1}}}
     """
 }
 
 @MainActor
-@Test func legacyStateKeepsSleepAndGainsPaletteDefaults() throws {
+@Test(arguments: [(false, 1199), (true, 2399)])
+func legacyStateKeepsSleepAndGainsPaletteDefaults(sleeping: Bool, elapsed: Int) throws {
     _ = NSApplication.shared
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
-    try Data(stateJSON(version: 1, elapsed: 300).utf8).write(to: url)
+    let json = stateJSON(version: 1, elapsed: elapsed, sleeping: sleeping)
+    try Data(json.utf8).write(to: url)
     let session = try store.open()
     let legacy = try #require(session.saved)
     #expect(legacy.coat == nil && legacy.eyes == nil)
@@ -134,6 +136,7 @@ private func stateJSON(version: Int, elapsed: Int) -> String {
 @MainActor
 @Test(arguments: [
     "invalid", stateJSON(version: 2, elapsed: 0), stateJSON(version: 1, elapsed: 1200),
+    stateJSON(version: 1, elapsed: 2400, sleeping: true),
     #"{"version":0}"#, #"{"version":2,"sleep":"new format"}"#,
 ])
 func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) throws {
