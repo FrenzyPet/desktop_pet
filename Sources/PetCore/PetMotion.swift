@@ -16,7 +16,7 @@ struct PetMotion {
     private(set) var facesLeft: Bool
     private var state = State.sitting
     private var idle = IdleRoutine()
-    private var brain: Brain?
+    private(set) var brain: Brain?
     private var left = 0.0...0.0
     private var right = 0.0...0.0
     private var vertical = 0.0...0.0
@@ -43,6 +43,45 @@ struct PetMotion {
     private var step: Activity.Step? {
         guard case .acting(let activity) = state else { return nil }
         return activity.step
+    }
+
+    var occupation: BehaviorSnapshot.Occupation {
+        switch state {
+        case .sitting: return .idle
+        case .curlingUp, .sleeping, .wakingUp: return .sleep
+        case .held, .falling, .landing: return .pickup
+        case .acting(let activity):
+            switch activity.priority {
+            case .meal: return .meal
+            case .petting: return .petting
+            case .pickup: return .pickup
+            case .play: return .play
+            case .hunt: return .hunt
+            case .quiet:
+                if case .idleClip = activity.step { return .idle }
+                return .stroll
+            }
+        }
+    }
+
+    private var walkSpace: WalkSpace? {
+        WalkSpace(from: x, left: left, right: right)
+    }
+
+    var manualWalkBlocker: BehaviorSnapshot.Blocker? {
+        guard placed else { return .inactive }
+        guard brain != nil else { return .scripted }
+        guard canStart(.quiet) else { return .busy }
+        return walkSpace == nil ? .noRoom : nil
+    }
+
+    mutating func manualWalk(
+        _ candidate: BehaviorSnapshot.Candidate, using rng: inout some RandomNumberGenerator
+    ) {
+        guard let space = walkSpace,
+            let plan = brain?.manualWalk(candidate, in: space, using: &rng)
+        else { return }
+        walk(to: plan.target, loafFor: plan.loafFor)
     }
 
     private mutating func finishStep() {

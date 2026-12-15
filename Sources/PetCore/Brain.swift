@@ -30,6 +30,7 @@ struct Brain {
     }
 
     let temperament: Temperament
+    private(set) var lastDecision: BehaviorSnapshot.Decision?
     private var remainingClips: Int?
     private var recent: Recent?
     private var mayContinueWalk = false
@@ -51,13 +52,13 @@ struct Brain {
 
     /// Обе прогулки заканчиваются на новом месте. Уставший и недавно поевший
     /// Сенека чаще подбирает лапы, а скучающий охотнее остаётся сидеть.
-    func scores(needs: Needs, mood: Mood, localHour: Int) -> (walk: Double, settle: Double) {
+    func scores(needs: Needs, mood: Mood, localHour: Int) -> BehaviorSnapshot.Scores {
         let walk = temperament.walkWeight + (mood == .bored ? temperament.boredomBonus : 0)
         var settle = temperament.settleWeight + (1 - needs.energy) * temperament.fatigueWeight
         if !temperament.activeHours.contains(localHour) { settle += temperament.nightBonus }
         if recent == .meal { settle += temperament.mealBonus }
         if recent == .settled { settle -= temperament.recentLoafPenalty }
-        return (walk, settle)
+        return .init(walk: walk, settle: settle)
     }
 
     mutating func choose(
@@ -81,31 +82,50 @@ struct Brain {
         }
         // Если тесно, отсчитываем паузу заново, но помним событие до следующей прогулки.
         remainingClips = nil
-        guard let target = destination(from: x, left: left, right: right, using: &rng) else {
+        guard let space = WalkSpace(from: x, left: left, right: right) else {
             return nil
         }
+        let target = space.destination(using: &rng)
         let scores = scores(needs: needs, mood: mood, localHour: localHour)
         recent = nil
         let variation = Double.random(
             in: -temperament.variation...temperament.variation, using: &rng)
         let settle = scores.settle + variation > scores.walk
+        lastDecision = .automatic(settle ? .settle : .walk, scores: scores, variation: variation)
         // Любое прерывание до посадки отменит возможность продолжить прогулку через reset().
         mayContinueWalk = !extraWalk && !settle
         return (target, settle ? Double.random(in: temperament.loafDuration, using: &rng) : nil)
     }
 
-    private func destination(
-        from x: Double, left: ClosedRange<Double>, right: ClosedRange<Double>,
+    mutating func manualWalk(
+        _ candidate: BehaviorSnapshot.Candidate, in space: WalkSpace,
         using rng: inout some RandomNumberGenerator
-    ) -> Double? {
+    ) -> (target: Double, loafFor: Double?) {
+        reset(after: nil)
+        lastDecision = .manual(candidate)
+        let target = space.destination(using: &rng)
+        let loaf =
+            candidate == .settle ? Double.random(in: temperament.loafDuration, using: &rng) : nil
+        return (target, loaf)
+    }
+}
+
+/// Одни и те же границы для доступности кнопок и выбора цели.
+struct WalkSpace {
+    private let leftStart, rightStart, leftRoom, rightRoom: Double
+    private let minimum = 96.0
+
+    init?(from x: Double, left: ClosedRange<Double>, right: ClosedRange<Double>) {
         // У края при повороте лапы могут сместиться, чтобы хвост остался на экране.
         // Отсчитываем от позиции после разворота хотя бы два цикла ходьбы.
-        let leftStart = min(x, left.upperBound)
-        let rightStart = max(x, right.lowerBound)
-        let leftRoom = leftStart - left.lowerBound
-        let rightRoom = right.upperBound - rightStart
-        let minimum = 96.0
+        leftStart = min(x, left.upperBound)
+        rightStart = max(x, right.lowerBound)
+        leftRoom = leftStart - left.lowerBound
+        rightRoom = right.upperBound - rightStart
         guard max(leftRoom, rightRoom) >= minimum else { return nil }
+    }
+
+    func destination(using rng: inout some RandomNumberGenerator) -> Double {
         let goLeft = rightRoom < minimum || (leftRoom >= minimum && Bool.random(using: &rng))
         let room = goLeft ? leftRoom : rightRoom
         let distance = Double.random(in: minimum...min(room, 288), using: &rng)

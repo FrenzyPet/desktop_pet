@@ -1,0 +1,140 @@
+import PetCore
+import SwiftUI
+
+struct BehaviorView: View {
+    var snapshot: BehaviorSnapshot
+    let run: (BehaviorSnapshot.Candidate) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "pawprint.fill")
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+                    .frame(width: 40, height: 40)
+                    .background(.tint.opacity(0.12), in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(snapshot.occupation.title).font(.title3.bold())
+                    Text(snapshot.animation.stepTitle).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if snapshot.blocker == .hidden {
+                    Label("Скрыт", systemImage: "eye.slash").foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Оценки до случайной поправки").font(.headline)
+                candidate(.walk, score: snapshot.scores?.walk)
+                candidate(.settle, score: snapshot.scores?.settle)
+                Text(availability).foregroundStyle(.secondary).font(.callout)
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Последний выбор").font(.headline)
+                Text(decision).monospacedDigit()
+                Text(detail).foregroundStyle(.secondary).font(.callout).monospacedDigit()
+            }
+        }
+        .lineLimit(1)
+        .padding(18)
+        .frame(width: 380)
+    }
+
+    private func candidate(_ choice: BehaviorSnapshot.Candidate, score: Double?) -> some View {
+        HStack(spacing: 16) {
+            Text(choice.title)
+            Spacer()
+            Text(score.map(number) ?? "—").monospacedDigit().fontWeight(.medium)
+            Button("Запустить") { run(choice) }
+                .disabled(snapshot.blocker != nil)
+                .accessibilityLabel("Запустить · \(choice.title)")
+        }
+    }
+
+    private var availability: String {
+        switch snapshot.blocker {
+        case nil: "Можно выбрать прогулку вручную"
+        case .inactive: "Симуляция ещё не готова"
+        case .hidden: "Для запуска покажи Сенеку"
+        case .scripted: "Прогулки отключены флагом -OverlayWalkTo"
+        case .asleep: "Дождись пробуждения Сенеки"
+        case .busy: "Дождись окончания занятия"
+        case .noRoom: "Недостаточно места для прогулки"
+        }
+    }
+
+    private var decision: String {
+        switch snapshot.lastDecision {
+        case nil: "Выбора ещё не было"
+        case .manual(let choice): "\(choice.title) · вручную"
+        case .automatic(let choice, _, _): "\(choice.title) · самостоятельно"
+        }
+    }
+
+    private var detail: String {
+        switch snapshot.lastDecision {
+        case nil: return "Случайная поправка меняет оценку буханки"
+        case .manual: return "Сравнение оценок пропущено"
+        case .automatic(_, let scores, let variation):
+            let sign = variation < 0 ? "−" : "+"
+            return
+                "Сесть \(number(scores.walk))   ·   Буханка \(number(scores.settle)) \(sign) \(number(abs(variation)))"
+        }
+    }
+
+    private func number(_ value: Double) -> String {
+        value.formatted(.number.precision(.fractionLength(2)))
+    }
+}
+
+extension BehaviorSnapshot.Candidate {
+    fileprivate var title: String {
+        switch self {
+        case .walk: "Пройтись и сесть"
+        case .settle: "Пройтись и лечь буханкой"
+        }
+    }
+}
+
+extension BehaviorSnapshot.Occupation {
+    fileprivate var title: String {
+        switch self {
+        case .idle: "Покой"
+        case .stroll: "Прогулка"
+        case .sleep: "Сон"
+        case .meal: "Кормление"
+        case .petting: "Поглаживание"
+        case .pickup: "Перенос"
+        case .play: "Игра"
+        case .hunt: "Охота"
+        }
+    }
+}
+
+extension PetCommand.Animation {
+    fileprivate var stepTitle: String {
+        switch self {
+        case .pose(.sit): "Сидит"
+        case .pose(.walk): "Идёт"
+        case .pose(.loaf): "Лежит буханкой"
+        case .pose(.held): "На руках"
+        case .pose(.fall): "Падает"
+        case .pose(.sleep): "Спит"
+        case .transition(from: .fall, to: _): "Приземляется"
+        case .transition(from: .sleep, to: _): "Просыпается"
+        case .transition(_, .walk): "Встаёт на лапы"
+        case .transition(_, .loaf): "Подбирает лапы"
+        case .transition(_, .sleep): "Сворачивается клубком"
+        case .transition: "Садится"
+        case .eat: "Ест"
+        case .idleClip("blink"): "Моргает"
+        case .idleClip("earTwitch"): "Шевелит ухом"
+        case .idleClip("tailTwitch"): "Шевелит хвостом"
+        case .idleClip("purr"): "Мурчит"
+        case .idleClip("hungry_stare"): "Смотрит голодным взглядом"
+        case .idleClip("aloof"): "Отворачивается"
+        case .idleClip(let name): name
+        }
+    }
+}

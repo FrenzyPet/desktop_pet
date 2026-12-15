@@ -4,6 +4,7 @@ public enum WorldEvent: Equatable, Sendable {
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
         vertical: ClosedRange<Double>, center: Double)
     case start(walkingTo: Double?)
+    case manualWalk(BehaviorSnapshot.Candidate)
     case feed
     case pet
     case pickUp(x: Double, y: Double)
@@ -62,12 +63,32 @@ public struct PetSimulation {
     public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
     public private(set) var sleep: SleepCycle
+
+    private var manualWalkBlocker: BehaviorSnapshot.Blocker? {
+        guard hasStarted else { return .inactive }
+        guard !isSuspended else { return .hidden }
+        guard !sleep.isSleeping else { return .asleep }
+        return motion.manualWalkBlocker
+    }
+
+    // У скрытого кота показываем ту же позу, что и при возобновлении симуляции.
+    private var visibleMotion: PetMotion {
+        var visible = motion
+        if isSuspended { visible.syncSleep(sleep.isSleeping, immediately: true) }
+        return visible
+    }
+
+    public func behavior(localHour: Int) -> BehaviorSnapshot {
+        let visible = visibleMotion
+        return BehaviorSnapshot(
+            occupation: visible.occupation, animation: visible.animation,
+            scores: visible.brain?.scores(
+                needs: sleep.needs, mood: sleep.mood, localHour: localHour),
+            lastDecision: visible.brain?.lastDecision, blocker: manualWalkBlocker)
+    }
+
     public var isNapping: Bool {
-        guard sleep.isSleeping else { return false }
-        // Сверяем позу как при показе, сохраняя приостановленное занятие.
-        var visibleMotion = motion
-        if isSuspended { visibleMotion.syncSleep(true, immediately: true) }
-        return visibleMotion.animation == .pose(.sleep)
+        sleep.isSleeping && visibleMotion.animation == .pose(.sleep)
     }
 
     public init(
@@ -129,6 +150,8 @@ public struct PetSimulation {
         case .start(let target):
             hasStarted = true
             motion.start(walkingTo: target)
+        case .manualWalk(let candidate):
+            if manualWalkBlocker == nil { motion.manualWalk(candidate, using: &rng) }
         case .feed:
             guard hasStarted else { return [] }
             motion.feed()
