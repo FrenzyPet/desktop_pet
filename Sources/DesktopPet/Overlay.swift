@@ -244,6 +244,9 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     }
 
     @objc private func systemDidWake(_ notification: Notification) {
+        if notification.name == .NSSystemTimeZoneDidChange {
+            NSTimeZone.resetSystemTimeZone()
+        }
         scene.controller?.systemDidWake()
     }
 

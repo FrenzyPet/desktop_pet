@@ -1,8 +1,8 @@
 import AppKit
-import PetCore
 import Testing
 
 @testable import DesktopPet
+@testable import PetCore
 
 @MainActor
 @Test func autosaveKeepsIdleTickAndContinuesWhileHiddenUntilQuit() throws {
@@ -150,3 +150,60 @@ func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) thro
     controller.terminate()
     #expect(try Data(contentsOf: url) == invalid)
 }
+
+@MainActor
+@Test(arguments: [(720, "Asia/Tokyo"), (660, "Asia/Tokyo"), (600, "Unknown/Zone")])
+func unusableRoutinePreservesPetAndAutosave(wake: Int, zone: String) throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let json = """
+        {"version":1,"savedAt":43200,"coat":"silver","eyes":"green",
+         "sleep":{"isSleeping":false,"mood":"content","elapsed":3600,
+          "phaseStart":{"satiety":0.6,"energy":0.5,"mood":1},
+          "zone":{"identifier":"\(zone)"},
+          "schedule":{"day":0,"wake":\(wake),"lunch":780,"lunchEnd":840,
+                      "nap":890,"eveningNap":1120,"bedtime":1445,"nextWake":611}}}
+        """
+    try Data(json.utf8).write(to: url)
+    let store = PetStore(url: url)
+    let session = try store.open()
+    let saved = try #require(session.saved)
+    #expect(saved.sleep.schedule == nil && saved.sleep.zone == nil)
+    #expect(saved.sleep.needs.energy == 0.4)
+    var autosave: DispatchWorkItem?
+    let controller = PetController(
+        pet: try PetSprite(savedCoat: saved.coat, savedEyes: saved.eyes), session: session,
+        schedule: { _, work in autosave = work }, now: PetController.EventTime.noon)
+    defer { controller.terminate() }
+    try #require(autosave).perform()
+    let restored = try #require(try store.load())
+    #expect(restored.sleep.schedule?.isValid == true && restored.sleep.zone == .gmt)
+    #expect(restored.sleep.needs == saved.sleep.needs && restored.sleep.mood == saved.sleep.mood)
+    #expect(restored.coat == "silver" && restored.eyes == "green")
+}
+
+#if compiler(>=6.2)
+    @Test func timeZoneNotificationRefreshesTheRealClock() async {
+        // TZ влияет на весь процесс, поэтому проверяем системные часы в отдельном процессе.
+        await #expect(processExitsWith: .success) {
+            try await MainActor.run {
+                _ = NSApplication.shared
+                let overlay = try Overlay()
+                overlay.applicationDidFinishLaunching(
+                    Notification(name: NSApplication.didFinishLaunchingNotification))
+                defer {
+                    overlay.applicationWillTerminate(
+                        Notification(name: NSApplication.willTerminateNotification))
+                    overlay.scene.view?.window?.orderOut(nil)
+                }
+                let controller = try #require(overlay.scene.controller)
+                let old = controller.simulation.localTime.zone.identifier
+                let next = old == "Asia/Tokyo" ? "Europe/London" : "Asia/Tokyo"
+                setenv("TZ", next, 1)
+                NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+                try #require(controller.simulation.localTime.zone.identifier == next)
+            }
+        }
+    }
+#endif

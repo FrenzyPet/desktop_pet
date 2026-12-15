@@ -22,22 +22,6 @@ func dailyWindowsIncludeBothEndpoints(latest: Bool) throws {
     #expect(!pet.sleep.isSleeping)
 }
 
-@Test func earlierDraftScheduleKeepsValidTimesAndMovesOnlyOutliers() throws {
-    let json = """
-        {"isSleeping":true,"mood":"content","elapsed":3600,
-         "phaseStart":{"satiety":0.6,"energy":0.5,"mood":1},
-         "schedule":{"day":0,"wake":660,"lunch":765,"lunchEnd":855,
-                     "nap":855,"eveningNap":1080,"bedtime":1445,"nextWake":611}}
-        """
-    let cycle = try JSONDecoder().decode(SleepCycle.self, from: Data(json.utf8))
-    #expect(
-        cycle.schedule
-            == DaySchedule(
-                day: 0, wake: 625, lunch: 770, lunchEnd: 850,
-                nap: 870, eveningNap: 1110, bedtime: 1445, nextWake: 611))
-    #expect(cycle.needs.energy == 0.7)
-}
-
 @Test func midnightKeepsLateBedtimeAndTheChosenWakeAcrossRestart() throws {
     var rng = TestRandom(state: 4)
     var pet = PetSimulation(at: utc(22), using: &rng)
