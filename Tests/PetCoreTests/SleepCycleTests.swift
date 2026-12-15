@@ -3,6 +3,37 @@ import Testing
 
 @testable import PetCore
 
+@Test(arguments: [
+    (1.0, 0.90, 0.90, 1.0),
+    (0.95, 0.85, 0.90, 1.0),
+    (0.50, 0.40, 0.50, 0.60),
+    (0.02, 0.00, 0.02, 0.12),
+])
+func pettingDuringRecoveryAppliesToBaseMood(
+    initial: Double, disturbed: Double, petted: Double, recovered: Double
+) {
+    var cycle = SleepCycle(needs: Needs(mood: initial))
+    cycle.disturb()
+    #expect(abs(cycle.needs.mood - disturbed) < 1e-12)
+    cycle.pet()
+    #expect(abs(cycle.needs.mood - petted) < 1e-12)
+    cycle.advance(by: 60)
+    #expect(!cycle.isRecovering)
+    #expect(abs(cycle.needs.mood - (recovered - 0.05 * 60 / 3600)) < 1e-12)
+}
+
+@Test func pettingHalfwayThroughRecoveryKeepsTheOriginalDeadline() {
+    var cycle = SleepCycle(needs: Needs(mood: 0.95))
+    cycle.disturb()
+    cycle.advance(by: 30)
+    cycle.pet()
+    #expect(abs(cycle.needs.mood - 0.95) < 1e-12)
+    #expect(cycle.isRecovering)
+    cycle.advance(by: 30)
+    #expect(!cycle.isRecovering)
+    #expect(abs(cycle.needs.mood - (1 - 0.05 * 30 / 3600)) < 1e-12)
+}
+
 @Test(arguments: [0.02, 0.22, 0.46, 0.95])
 func repeatedDisturbanceOnlyRenewsTheTemporaryMoodLoss(level: Double) {
     var cycle = SleepCycle(needs: Needs(mood: level))
