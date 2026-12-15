@@ -26,7 +26,7 @@ import Testing
     for i in 0...120 { renderer.update(atTime: 1 + Double(i) / 60) }
     #expect(controller.currentStatus().description == "Спит")
     #expect(!pet.hasActions() && !controller.needsUpdate)
-    #expect(controller.canPet && controller.canFeed)
+    #expect(controller.canPet && !controller.canFeed)
     let curled = pet.texture
     #expect(curled !== sitting)
     #expect(!pet.hits(CGPoint(x: 0, y: 37)))
@@ -48,7 +48,37 @@ import Testing
     try pet.play("sit")
     #expect(pet.texture === awake)
     #expect(controller.currentStatus().description != "Спит")
+    #expect(controller.canFeed)
     #expect(try #require(ticks.last).0 <= 4.5)
+}
+
+@MainActor
+@Test func sleepingDisablesFeedingInMenuAndStatusUntilPurring() throws {
+    _ = NSApplication.shared
+    let overlay = try Overlay(now: { .init(total: 14 * 3600, awake: 14 * 3600) })
+    let scene = overlay.scene
+    let controller = try #require(scene.controller)
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    renderer.scene = scene
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
+    controller.start(walkingTo: nil)
+    let menu = overlay.makeMenu()
+    let item = try #require(menu.item(withTitle: "Покормить Сенеку"))
+    menu.update()
+    #expect(!item.isEnabled && !controller.currentStatus().canFeed)
+    controller.feed()
+    #expect(scene.children.count == 1 && controller.simulation.isNapping)
+    controller.strokePet()
+    #expect(!controller.currentStatus().canFeed)
+    for i in 0...180 {
+        renderer.update(atTime: 1 + Double(i) / 60)
+        if controller.canFeed { break }
+    }
+    menu.update()
+    #expect(item.isEnabled && controller.currentStatus().canFeed)
+    #expect(controller.currentBehavior().animation == .idleClip("purr"))
+    menu.performActionForItem(at: menu.index(of: item))
+    #expect(scene.children.count == 2)
 }
 
 @MainActor
