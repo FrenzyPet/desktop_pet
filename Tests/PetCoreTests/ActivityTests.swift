@@ -213,3 +213,44 @@ func careInterruptsLoafAndWaitsForSitUp(event: WorldEvent) throws {
     #expect(scene.pet.isNapping)
     #expect(scene.send(.resume) == [.play(.pose(.sleep)), .schedule(.after(2400))])
 }
+
+@Test(arguments: [WorldEvent.resume, .systemWake])
+func missedNapCancelsExtraWalk(event: WorldEvent) throws {
+    var pet = PetSimulation()
+    // При короткой паузе с этим генератором Сенека сразу пойдёт дальше.
+    var rng = TestRandom(state: 3)
+    @discardableResult
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(event, elapsed: seconds, using: &rng)
+    }
+
+    send(floor)
+    send(.start(walkingTo: nil))
+    for _ in 0...8 {
+        let commands = send(timer)
+        if commands.contains(.play(stand)) { break }
+        guard case .play(let clip) = commands.first else { break }
+        send(.animationFinished(clip))
+    }
+    send(.animationFinished(stand))
+    send(.frame(delta: 7))
+    try #require(send(.animationFinished(sit)).contains(.play(.pose(.sit))))
+
+    var control = pet
+    var controlRng = rng
+    _ = control.handle(.systemWake, elapsed: 1, systemSleep: 1, using: &controlRng)
+    try #require(control.handle(timer, elapsed: 4, using: &controlRng).contains(.play(stand)))
+
+    if event == .resume {
+        send(.suspend)
+        send(.status, after: 1300)
+        #expect(pet.isNapping)
+        send(.resume, after: 2300)
+    } else {
+        _ = pet.handle(.systemWake, elapsed: 3600, systemSleep: 3600, using: &rng)
+    }
+    guard case .play(.idleClip) = send(timer, after: 4).first else {
+        Issue.record("После дремоты Сенека должен начать с микродвижений")
+        return
+    }
+}

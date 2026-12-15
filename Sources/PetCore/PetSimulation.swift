@@ -96,6 +96,8 @@ public struct PetSimulation {
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
         let crossedPhase = elapsed.isFinite && elapsed >= sleep.timeUntilTransition
+        // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
+        if crossedPhase && !sleep.isSleeping { motion.resetBrainForSleep() }
         advanceNeeds(elapsed: elapsed, offline: systemSleep)
         if consecutivePets > 0, elapsed.isFinite, elapsed > 0 {
             timeSincePet += elapsed
