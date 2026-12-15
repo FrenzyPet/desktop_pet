@@ -106,7 +106,9 @@ public struct PetSimulation {
         let absence = saved.map { time.date.timeIntervalSince($0.savedAt) } ?? 0
         let elapsed =
             absence > 0 && absence <= time.date.timeIntervalSince(.distantPast) ? absence : 0
-        localTime = time.adding(-elapsed)
+        // Если пояс сменился в дороге, считаем отсутствие так же, как при сне Mac.
+        localTime = LocalTime(
+            date: time.date.addingTimeInterval(-elapsed), zone: cycle.zone ?? time.zone)
         transition = cycle.align(at: localTime, using: &rng)
         sleep = cycle
         _ = advanceNeeds(to: time, elapsed: elapsed, offline: elapsed, using: &rng)

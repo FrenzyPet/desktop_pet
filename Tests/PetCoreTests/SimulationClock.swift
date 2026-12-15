@@ -7,6 +7,12 @@ func utc(_ hour: Int, _ minute: Int = 0) -> LocalTime {
         date: Date(timeIntervalSinceReferenceDate: Double(hour * 3600 + minute * 60)), zone: .gmt)
 }
 
+extension LocalTime {
+    func adding(_ seconds: TimeInterval) -> Self {
+        Self(date: date.addingTimeInterval(seconds), zone: zone)
+    }
+}
+
 extension PetSimulation {
     /// В сценариях без явной даты начинаем за 20 минут до первой дремоты.
     /// Выбор распорядка не расходует генератор проверяемого поведения.

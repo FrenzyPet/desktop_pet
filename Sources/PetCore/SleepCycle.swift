@@ -4,6 +4,7 @@ import Foundation
 public struct SleepCycle: Codable, Sendable {
     // До M3 в сохранениях версии 1 расписания не было.
     private(set) var schedule: DaySchedule?
+    private(set) var zone: TimeZone?
     public private(set) var isSleeping: Bool
     public private(set) var mood: Mood
     private var phaseStart: Needs
@@ -28,6 +29,7 @@ public struct SleepCycle: Codable, Sendable {
         fedAt = try values.decodeIfPresent(TimeInterval.self, forKey: .fedAt)
         moodChange = try values.decodeIfPresent(Needs.MoodChange.self, forKey: .moodChange)
         schedule = try values.decodeIfPresent(DaySchedule.self, forKey: .schedule)
+        zone = try values.decodeIfPresent(TimeZone.self, forKey: .zone)
         if let schedule, !schedule.isValid {
             throw DecodingError.dataCorruptedError(
                 forKey: .schedule, in: values, debugDescription: "Недопустимое время в распорядке")
@@ -51,6 +53,7 @@ public struct SleepCycle: Codable, Sendable {
     }
 
     mutating func align(at time: LocalTime, using rng: inout some RandomNumberGenerator) -> Date {
+        zone = time.zone
         let phase = DaySchedule.phase(at: time, schedule: &schedule, using: &rng)
         if isSleeping != phase.sleeping {
             phaseStart = needs

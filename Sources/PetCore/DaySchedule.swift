@@ -17,10 +17,6 @@ public struct LocalTime: Sendable {
     }
 
     public var hour: Int { calendar.component(.hour, from: date) }
-
-    func adding(_ seconds: TimeInterval) -> Self {
-        Self(date: date.addingTimeInterval(seconds), zone: zone)
-    }
 }
 
 /// Минуты от местной полуночи. Отбой в 00:30 записан как 1470 минут предыдущего дня.
@@ -56,7 +52,7 @@ struct DaySchedule: Codable, Equatable, Sendable {
             time.date.timeIntervalSinceReferenceDate
             + Double(time.zone.secondsFromGMT(for: time.date))
         let day = Int(floor((local - 6 * 3600) / 86400))
-        let minute = Int((local - Double(day) * 86400) / 60)
+        let afterMidnight = time.hour < 6
         let plan: DaySchedule
         if let saved = schedule, saved.day == day {
             plan = saved
@@ -77,17 +73,21 @@ struct DaySchedule: Codable, Equatable, Sendable {
 
         // При смене смещения между отбоем и подъёмом к полуночи нельзя просто прибавить секунды.
         func date(_ minutes: Int) -> Date {
-            let offset = minutes / 1440 - minute / 1440
+            let offset = minutes / 1440 - (afterMidnight ? 1 : 0)
             let base = calendar.date(byAdding: .day, value: offset, to: time.date)!
             return calendar.date(
                 bySettingHour: minutes / 60 % 24, minute: minutes % 60, second: 0, of: base)!
         }
-        if minute < plan.wake { return (true, date(plan.wake)) }
-        for nap in [plan.nap, plan.eveningNap] {
-            if minute < nap { return (false, date(nap)) }
-            if minute < nap + napMinutes { return (true, date(nap + napMinutes)) }
+        // Сравниваем с тем же моментом, на который ставим таймер. При осеннем
+        // повторе часа отбой в первые 23:15 уже прошёл, даже если на часах снова 23:00.
+        let phases = [
+            (plan.wake, true), (plan.nap, false), (plan.nap + napMinutes, true),
+            (plan.eveningNap, false), (plan.eveningNap + napMinutes, true), (plan.bedtime, false),
+        ]
+        for (end, sleeping) in phases {
+            let deadline = date(end)
+            if time.date < deadline { return (sleeping, deadline) }
         }
-        if minute < plan.bedtime { return (false, date(plan.bedtime)) }
         return (true, date(1440 + plan.nextWake))
     }
 }

@@ -89,3 +89,35 @@ func wakeUsesLocalClockAcrossDST(instant: String, extraHours: Int) throws {
     #expect(commands.first == .play(.pose(.sleep)))
     #expect(pet.isNapping && abs(pet.sleep.needs.satiety - 0.25) < 1e-12)
 }
+
+@Test func restartAfterFlightKeepsTheDayAndMatchesSleepingMac() throws {
+    // Полдень в UTC+10. В поясе прилёта в этот же момент было два часа ночи.
+    let departure = LocalTime(
+        date: utc(2).date, zone: try #require(TimeZone(secondsFromGMT: 36000)))
+    let arrival = utc(12)
+    var rng = TestRandom()
+    var pet = PetSimulation(at: departure, using: &rng)
+    let plan = try #require(pet.sleep.schedule)
+    let data = try JSONEncoder().encode(PetState(sleep: pet.sleep, savedAt: departure.date))
+    let state = try JSONDecoder().decode(PetState.self, from: data)
+    let restored = PetSimulation(saved: state, at: arrival, using: &rng)
+    _ = pet.handle(.systemWake, elapsed: 36000, systemSleep: 36000, at: arrival, using: &rng)
+    #expect(restored.sleep.schedule == plan)
+    #expect(restored.sleep.needs == pet.sleep.needs)
+    #expect(restored.timeUntilTransition == pet.timeUntilTransition)
+}
+
+@Test func repeatingBedtimeHourDoesNotWakeSenecaOrScheduleANegativeDelay() throws {
+    // В Каире часы вернулись с полуночи на 23:00. Первые 23:15 уже прошли.
+    let time = LocalTime(
+        date: try #require(ISO8601DateFormatter().date(from: "2026-10-29T21:00:00Z")),
+        zone: try #require(TimeZone(identifier: "Africa/Cairo")))
+    var rng = TestRandom()
+    var pet = PetSimulation(at: time, using: &rng)
+    let plan = try #require(pet.sleep.schedule)
+    try #require(time.hour == 23 && (1381..<1440).contains(plan.bedtime))
+    let delay = Double(60 + plan.nextWake) * 60
+    #expect(pet.timeUntilTransition == delay)
+    let start = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
+    #expect(start == [.play(.pose(.sleep)), .schedule(.after(delay))])
+}
