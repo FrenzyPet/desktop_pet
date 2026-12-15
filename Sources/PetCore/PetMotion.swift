@@ -22,6 +22,7 @@ struct PetMotion {
     private var vertical = 0.0...0.0
     private var placed = false
     private var mealTarget: Double?
+    private var wokeOnPickup = false
 
     init(facesLeft: Bool = false) {
         self.facesLeft = facesLeft
@@ -95,8 +96,9 @@ struct PetMotion {
         if case .loaf = step { brain?.reset(after: .settled) }
     }
 
-    mutating func resetBrainForSleep() {
-        brain?.reset(after: nil)
+    mutating func sleepPhaseChanged(wasSleeping: Bool) {
+        wokeOnPickup = false
+        if !wasSleeping { brain?.reset(after: nil) }
     }
 
     /// При запуске и после паузы сразу показываем актуальную позу.
@@ -104,7 +106,7 @@ struct PetMotion {
     mutating func syncSleep(_ sleeping: Bool, immediately: Bool) {
         switch state {
         case .sitting where sleeping:
-            resetBrainForSleep()
+            brain?.reset(after: nil)
             state = immediately ? .sleeping : .curlingUp
         case .sleeping where !sleeping:
             state = immediately ? .sitting : .wakingUp
@@ -113,7 +115,7 @@ struct PetMotion {
         case .acting where sleeping:
             guard case .loaf = step else { return }
             // Из буханки сначала садимся. После показа сразу спим.
-            resetBrainForSleep()
+            brain?.reset(after: nil)
             if immediately { state = .sleeping } else { finishStep() }
         default: break
         }
@@ -148,7 +150,7 @@ struct PetMotion {
         switch state {
         case .sitting: true
         case .acting(let activity): activity.canBeInterrupted(by: request)
-        case .sleeping: request == .meal || request == .petting || request == .pickup
+        case .sleeping: request == .petting || request == .pickup
         case .curlingUp, .wakingUp, .falling, .landing: request == .pickup
         case .held: false
         }
@@ -251,6 +253,8 @@ struct PetMotion {
 
     mutating func pickUp(atX cursorX: Double, y cursorY: Double) {
         guard canStart(.pickup) else { return }
+        // Если перехватили на лету, всё ещё ждём первого приземления.
+        if case .sleeping = state { wokeOnPickup = true }
         mealTarget = nil
         brain?.reset()
         state = .held(offsetX: cursorX - x, offsetY: cursorY - y)
@@ -288,7 +292,11 @@ struct PetMotion {
         guard completed == animation else { return }
         switch state {
         case .curlingUp: state = .sleeping
-        case .wakingUp, .landing: state = .sitting
+        case .wakingUp: state = .sitting
+        case .landing:
+            state =
+                wokeOnPickup && sleeping ? .acting(Activity(.quiet, .idleClip("aloof"))) : .sitting
+            wokeOnPickup = false
         case .acting(let activity):
             switch activity.step {
             case .walk, .loaf: break

@@ -157,7 +157,7 @@ public struct PetSimulation {
         let crossedPhase = advanceNeeds(
             to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
         // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
-        if crossedPhase && !wasSleeping { motion.resetBrainForSleep() }
+        if crossedPhase { motion.sleepPhaseChanged(wasSleeping: wasSleeping) }
         if consecutivePets > 0, elapsed.isFinite, elapsed > 0 {
             timeSincePet += elapsed
             if timeSincePet >= Self.pettingBreak { consecutivePets = 0 }
@@ -194,6 +194,8 @@ public struct PetSimulation {
             guard hasStarted else { return [] }
             motion.feed()
         case .pet:
+            // Ласка, которая будит Сенеку, всегда начинает новую серию.
+            if previousAnimation == .pose(.sleep) { consecutivePets = 0 }
             let tooMuch = consecutivePets >= Self.pettingLimit
             guard hasStarted, motion.pet(tooMuch: tooMuch) else { return [] }
             timeSincePet = 0
