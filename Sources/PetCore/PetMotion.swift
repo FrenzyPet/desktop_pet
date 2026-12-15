@@ -56,12 +56,16 @@ struct PetMotion {
         if case .loaf = step { brain?.reset(after: .settled) }
     }
 
+    mutating func resetBrainForSleep() {
+        brain?.reset(after: nil)
+    }
+
     /// При запуске и после паузы сразу показываем актуальную позу.
     /// Еда, перенос, прогулка и разовые клипы сначала завершаются сами.
     mutating func syncSleep(_ sleeping: Bool, immediately: Bool) {
         switch state {
         case .sitting where sleeping:
-            brain?.reset(after: nil)
+            resetBrainForSleep()
             state = immediately ? .sleeping : .curlingUp
         case .sleeping where !sleeping:
             state = immediately ? .sitting : .wakingUp
@@ -70,7 +74,7 @@ struct PetMotion {
         case .acting where sleeping:
             guard case .loaf = step else { return }
             // Из буханки сначала садимся. После показа сразу спим.
-            brain?.reset(after: nil)
+            resetBrainForSleep()
             if immediately { state = .sleeping } else { finishStep() }
         default: break
         }
