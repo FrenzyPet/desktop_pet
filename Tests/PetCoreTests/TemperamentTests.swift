@@ -7,7 +7,7 @@ import Testing
         walkWeight: 1, settleWeight: 2, boredomBonus: 3, fatigueWeight: 4, nightBonus: 5,
         mealBonus: 6, recentLoafPenalty: 7, activeHours: 10..<20)
     var brain = Brain(temperament: temperament)
-    func scores(_ hour: Int) -> (walk: Double, settle: Double) {
+    func scores(_ hour: Int) -> BehaviorSnapshot.Scores {
         brain.scores(needs: Needs(energy: 0.5), mood: .bored, localHour: hour)
     }
 

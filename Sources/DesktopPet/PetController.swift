@@ -29,6 +29,20 @@ final class PetController {
 
     private(set) var needsUpdate = false
     var onStatusChange: ((PetStatus) -> Void)?
+    var onBehaviorChange: ((BehaviorSnapshot) -> Void)?
+
+    private var localHour: Int {
+        Calendar.autoupdatingCurrent.component(.hour, from: Date())
+    }
+
+    func currentBehavior() -> BehaviorSnapshot {
+        send(.status)
+        return simulation.behavior(localHour: localHour)
+    }
+
+    func startWalk(_ candidate: BehaviorSnapshot.Candidate) {
+        send(.manualWalk(candidate))
+    }
 
     func currentStatus() -> PetStatus {
         send(.status)
@@ -214,6 +228,9 @@ final class PetController {
             }
         }
         onStatusChange?(PetStatus(self))
+        // Координаты меняются каждый кадр, а занятие — только по прибытии.
+        if case .frame = event, needsUpdate { return }
+        onBehaviorChange?(simulation.behavior(localHour: localHour))
     }
 
     private func play(_ animation: PetCommand.Animation) {
@@ -264,8 +281,7 @@ final class PetController {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 pendingTick = nil
-                let hour = Calendar.autoupdatingCurrent.component(.hour, from: Date())
-                send(.idlePauseFinished(localHour: hour))
+                send(.idlePauseFinished(localHour: localHour))
             }
             pendingTick = work
             schedule(delay, work)

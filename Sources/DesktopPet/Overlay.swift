@@ -5,7 +5,7 @@ import SwiftUI
 
 @MainActor
 final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate,
-    NSPopoverDelegate
+    NSPopoverDelegate, NSWindowDelegate
 {
     private let window = NSPanel(
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
@@ -13,6 +13,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private let view = OverlayView()
     private weak var statusButton: NSView?
     let statusPopover = NSPopover()
+    private(set) var behaviorPanel: NSPanel?
     private(set) var statusClickMonitor: Any?
     let scene: OverlayScene
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
@@ -54,6 +55,9 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             ).target = self
             menu.addItem(
                 withTitle: "Покормить Сенеку", action: #selector(feed), keyEquivalent: ""
+            ).target = self
+            menu.addItem(
+                withTitle: "Отладка Сенеки", action: #selector(showBehavior), keyEquivalent: ""
             ).target = self
             menu.addItem(.separator())
         }
@@ -98,6 +102,40 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     @objc private func feed() {
         scene.controller?.feed()
+    }
+
+    @objc private func showBehavior() {
+        guard let controller = scene.controller else { return }
+        if let behaviorPanel {
+            behaviorPanel.orderFrontRegardless()
+            return
+        }
+        let host = NSHostingController(
+            rootView: BehaviorView(
+                snapshot: controller.currentBehavior(), run: controller.startWalk))
+        host.view.setFrameSize(host.view.fittingSize)
+        let panel = NSPanel(
+            contentRect: host.view.bounds,
+            styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.title = "Отладка Сенеки"
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.contentViewController = host
+        panel.delegate = self
+        panel.center()
+        behaviorPanel = panel
+        controller.onBehaviorChange = { [weak host] snapshot in
+            guard let host, host.rootView.snapshot != snapshot else { return }
+            host.rootView.snapshot = snapshot
+        }
+        panel.orderFrontRegardless()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard notification.object as? NSPanel === behaviorPanel else { return }
+        scene.controller?.onBehaviorChange = nil
+        behaviorPanel = nil
     }
 
     @objc private func showStatus() {
@@ -234,6 +272,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     func applicationWillTerminate(_ notification: Notification) {
         statusPopover.close()
+        behaviorPanel?.close()
         stopMonitoringMouse()
         scene.controller?.terminate()
     }
