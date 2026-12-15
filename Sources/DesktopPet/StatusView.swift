@@ -5,7 +5,7 @@ import SwiftUI
 struct PetStatus: Equatable {
     let satiety, energy, mood: Int
     let state: Mood
-    let isHidden, isNapping, canFeed, canPet: Bool
+    let isHidden, isNapping, isRecovering, canFeed, canPet: Bool
 
     @MainActor
     init(_ controller: PetController) {
@@ -17,6 +17,7 @@ struct PetStatus: Equatable {
         state = sleep.mood
         isHidden = controller.simulation.isSuspended
         isNapping = controller.simulation.isNapping
+        isRecovering = sleep.isRecovering
         canFeed = controller.canFeed
         canPet = controller.canPet
     }
@@ -90,6 +91,13 @@ struct StatusView: View {
         }
         .padding(20)
         .frame(width: 328)
+        // Пока Сенека досыпает, обычных событий для обновления процентов может не быть.
+        .task(id: status.isRecovering) {
+            while controller.simulation.sleep.isRecovering {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                _ = controller.currentStatus()
+            }
+        }
     }
 
     private func gauge(_ title: String, symbol: String, color: Color, percent: Int) -> some View {

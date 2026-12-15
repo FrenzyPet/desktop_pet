@@ -103,6 +103,7 @@ extension BehaviorSnapshot.Occupation {
         case .idle: "Покой"
         case .stroll: "Прогулка"
         case .sleep: "Сон"
+        case .waking: "Пробуждение"
         case .meal: "Кормление"
         case .petting: "Поглаживание"
         case .pickup: "Перенос"
@@ -134,6 +135,10 @@ extension PetCommand.Animation {
         case .idleClip("purr"): "Мурчит"
         case .idleClip("hungry_stare"): "Смотрит голодным взглядом"
         case .idleClip("aloof"): "Отворачивается"
+        case .idleClip("yawn"): "Зевает"
+        case .idleClip("stretch"): "Потягивается"
+        case .idleClip("wash"): "Умывается"
+        case .idleClip("sulk"): "Обижается"
         case .idleClip(let name): name
         }
     }

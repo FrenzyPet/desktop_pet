@@ -6,7 +6,10 @@ public struct SleepCycle: Codable, Sendable {
     private(set) var schedule: DaySchedule?
     private(set) var zone: TimeZone?
     public private(set) var isSleeping: Bool
-    public private(set) var mood: Mood
+    private var baseMood: Mood
+    private static let recoveryTime = 60.0
+    private var upsetRemaining: TimeInterval?
+    public var isRecovering: Bool { upsetRemaining != nil }
     private var phaseStart: Needs
     private var elapsed: TimeInterval = 0
     // Время последней еды от начала фазы. До первого кормления ключа в JSON нет.
@@ -16,14 +19,24 @@ public struct SleepCycle: Codable, Sendable {
 
     public init(needs: Needs = Needs()) {
         phaseStart = needs
-        mood = Mood(needs: needs)
+        baseMood = Mood(needs: needs)
         isSleeping = false
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schedule, zone, isSleeping, phaseStart, elapsed, fedAt, moodChange, upsetRemaining
+        case baseMood = "mood"
     }
 
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         isSleeping = try values.decode(Bool.self, forKey: .isSleeping)
-        mood = try values.decode(Mood.self, forKey: .mood)
+        baseMood = try values.decode(Mood.self, forKey: .baseMood)
+        if let seconds = try? values.decode(TimeInterval.self, forKey: .upsetRemaining),
+            seconds > 0, seconds <= Self.recoveryTime
+        {
+            upsetRemaining = seconds
+        }
         phaseStart = try values.decode(Needs.self, forKey: .phaseStart)
         elapsed = try values.decode(TimeInterval.self, forKey: .elapsed)
         fedAt = try values.decodeIfPresent(TimeInterval.self, forKey: .fedAt)
@@ -60,7 +73,7 @@ public struct SleepCycle: Codable, Sendable {
         zone = time.zone
         let phase = DaySchedule.phase(at: time, schedule: &schedule, using: &rng)
         if isSleeping != phase.sleeping {
-            phaseStart = needs
+            phaseStart = baseNeeds
             elapsed = 0
             fedAt = nil
             moodChange = nil
@@ -70,27 +83,50 @@ public struct SleepCycle: Codable, Sendable {
     }
 
     /// Считаем от начала фазы, чтобы частота тиков не влияла на достижение порогов.
-    public var needs: Needs {
+    private var baseNeeds: Needs {
         var current = phaseStart
         current.advance(
             by: elapsed, sleeping: isSleeping, fedAt: fedAt, moodChange: moodChange)
         return current
     }
 
+    /// Обида не меняет точку отсчёта шкалы и не складывается при повторной побудке.
+    mutating func disturb() {
+        upsetRemaining = Self.recoveryTime
+    }
+
+    public var needs: Needs {
+        let current = baseNeeds
+        guard let seconds = upsetRemaining else { return current }
+        return Needs(
+            satiety: current.satiety, energy: current.energy,
+            mood: current.mood - 0.1 * (seconds / Self.recoveryTime))
+    }
+
+    // Временная эмоция не должна навсегда переключить состояние между двумя порогами.
+    public var mood: Mood {
+        var current = baseMood
+        if isRecovering { current.update(for: needs) }
+        return current
+    }
+
     mutating func finishMeal() {
         fedAt = elapsed
-        mood.update(for: needs)
+        baseMood.update(for: baseNeeds)
     }
 
     mutating func pet(tooMuch: Bool = false) {
-        let level = tooMuch ? max(0, needs.mood - 0.05) : min(1, needs.mood + 0.1)
+        let level = tooMuch ? max(0, baseNeeds.mood - 0.05) : min(1, baseNeeds.mood + 0.1)
         moodChange = .init(at: elapsed, level: level)
-        mood.update(for: needs)
+        baseMood.update(for: baseNeeds)
     }
 
     /// Один интервал без смены фазы. Границы по местному времени передаёт симуляция.
     mutating func advance(by seconds: TimeInterval) {
         guard seconds.isFinite, seconds > 0 else { return }
+        if let left = upsetRemaining {
+            upsetRemaining = seconds >= left ? nil : left - seconds
+        }
         let end = elapsed + seconds
         // Во сне энергия растёт, а сытость и настроение падают. Все три шкалы могут
         // достичь порога безмятежности вместе лишь на короткое время внутри шага.
@@ -98,10 +134,10 @@ public struct SleepCycle: Codable, Sendable {
             let crossing = phaseStart.sleepTimeToReachEnergy(Mood.sereneThreshold)
             if elapsed < crossing && crossing < end {
                 elapsed = crossing
-                mood.update(for: needs)
+                baseMood.update(for: baseNeeds)
             }
         }
         elapsed = end
-        mood.update(for: needs)
+        baseMood.update(for: baseNeeds)
     }
 }

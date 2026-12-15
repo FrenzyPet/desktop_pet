@@ -41,7 +41,12 @@ import Testing
     #expect(remaining.0 == 1200)
     time = .init(total: nap + 1800, awake: nap + 1200)
     remaining.1.perform()
-    for i in 121...240 { renderer.update(atTime: 1 + Double(i) / 60) }
+    var clips: [String] = []
+    controller.onBehaviorChange = { snapshot in
+        if case .idleClip(let name) = snapshot.animation { clips.append(name) }
+    }
+    for i in 121...960 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(clips == ["yawn", "stretch", "wash"])
     // К этому времени хвост мог опуститься вместе с настроением.
     #expect(!pet.hasActions())
     let awake = pet.texture
@@ -50,6 +55,32 @@ import Testing
     #expect(controller.currentStatus().description != "Спит")
     #expect(controller.canFeed)
     #expect(try #require(ticks.last).0 <= 4.5)
+}
+
+@MainActor
+@Test func roughWakeChangesStatusAndAcceptsFoodDuringTheGlare() throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    renderer.scene = scene
+    var time = 14.0 * 3600
+    let controller = PetController(pet: pet, now: { .init(total: time, awake: time) })
+    scene.controller = controller
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
+    controller.start(walkingTo: nil)
+    controller.pickUp(at: pet.position)
+    controller.release()
+    for i in 0...90 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(controller.currentBehavior().animation == .idleClip("sulk"))
+    #expect(controller.currentStatus().mood == 90)
+    #expect(!controller.needsUpdate && !pet.hasActions())
+    controller.feed()
+    #expect(scene.children.count == 2)
+    time += 30
+    #expect(controller.currentStatus().mood == 95)
+    time += 30
+    #expect(controller.currentStatus().mood == 100)
 }
 
 @MainActor

@@ -49,7 +49,8 @@ struct PetMotion {
     var occupation: BehaviorSnapshot.Occupation {
         switch state {
         case .sitting: return .idle
-        case .curlingUp, .sleeping, .wakingUp: return .sleep
+        case .curlingUp, .sleeping: return .sleep
+        case .wakingUp: return .waking
         case .held, .falling, .landing: return .pickup
         case .acting(let activity):
             switch activity.priority {
@@ -59,6 +60,7 @@ struct PetMotion {
             case .play: return .play
             case .hunt: return .hunt
             case .quiet:
+                if case .wake = activity.step { return .waking }
                 if case .idleClip = activity.step { return .idle }
                 return .stroll
             }
@@ -87,10 +89,6 @@ struct PetMotion {
 
     private mutating func finishStep() {
         guard case .acting(let activity) = state else { return }
-        if case .eat = activity.step {
-            mealTarget = nil
-            brain?.reset(after: .meal)
-        }
         state = activity.next.map(State.acting) ?? .sitting
         // Прогулку могут прервать до того, как Сенека действительно уляжется.
         if case .loaf = step { brain?.reset(after: .settled) }
@@ -102,7 +100,7 @@ struct PetMotion {
     }
 
     /// При запуске и после паузы сразу показываем актуальную позу.
-    /// Еда, перенос, прогулка и разовые клипы сначала завершаются сами.
+    /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
     mutating func syncSleep(_ sleeping: Bool, immediately: Bool) {
         switch state {
         case .sitting where sleeping:
@@ -112,8 +110,12 @@ struct PetMotion {
             state = immediately ? .sitting : .wakingUp
         case .curlingUp where immediately, .wakingUp where immediately:
             state = sleeping ? .sleeping : .sitting
-        case .acting where sleeping:
-            guard case .loaf = step else { return }
+        case .acting(let activity):
+            if case .wake = activity.step, immediately {
+                state = sleeping ? .sleeping : .sitting
+                return
+            }
+            guard sleeping, case .loaf = activity.step else { return }
             // Из буханки сначала садимся. После показа сразу спим.
             brain?.reset(after: nil)
             if immediately { state = .sleeping } else { finishStep() }
@@ -288,18 +290,33 @@ struct PetMotion {
         }
     }
 
-    mutating func animationFinished(_ completed: PetCommand.Animation, sleeping: Bool = false) {
-        guard completed == animation else { return }
+    enum Effect {
+        case finishedMeal, upset
+    }
+
+    @discardableResult
+    mutating func animationFinished(_ completed: PetCommand.Animation, sleeping: Bool = false)
+        -> Effect?
+    {
+        guard completed == animation else { return nil }
         switch state {
         case .curlingUp: state = .sleeping
-        case .wakingUp: state = .sitting
+        case .wakingUp: state = sleeping ? .sitting : .acting(.wakeUp)
         case .landing:
-            state =
-                wokeOnPickup && sleeping ? .acting(Activity(.quiet, .idleClip("aloof"))) : .sitting
-            wokeOnPickup = false
+            defer { wokeOnPickup = false }
+            if wokeOnPickup && sleeping {
+                state = .acting(Activity(.quiet, .wake(.sulk)))
+                return .upset
+            }
+            state = .sitting
         case .acting(let activity):
             switch activity.step {
             case .walk, .loaf: break
+            case .eat:
+                mealTarget = nil
+                brain?.reset(after: .meal)
+                finishStep()
+                return .finishedMeal
             case .transition(from: .walk, to: .sit) where sleeping:
                 // Пока шли, пришло время сна. Из посадки сразу сворачиваемся клубком.
                 state = .sitting
@@ -307,6 +324,7 @@ struct PetMotion {
             }
         default: break
         }
+        return nil
     }
 
     mutating func idlePauseFinished(

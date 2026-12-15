@@ -1,3 +1,4 @@
+import Foundation
 import PetCore
 import Testing
 
@@ -8,7 +9,10 @@ private let wake = PetCommand.Animation.transition(from: .sleep, to: .sit)
 private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
 private let purr = PetCommand.Animation.idleClip("purr")
 private let land = PetCommand.Animation.transition(from: .fall, to: .sit)
-private let protest = PetCommand.Animation.idleClip("aloof")
+private let protest = PetCommand.Animation.idleClip("sulk")
+private let yawn = PetCommand.Animation.idleClip("yawn")
+private let stretch = PetCommand.Animation.idleClip("stretch")
+private let wash = PetCommand.Animation.idleClip("wash")
 
 @Test func napReplacesIdleAndWakesWithoutStartingAWalk() {
     var pet = PetSimulation(offlineFor: 1199.5)
@@ -27,8 +31,10 @@ private let protest = PetCommand.Animation.idleClip("aloof")
     #expect(send(.idlePauseFinished, after: 1738) == [.schedule(.after(1))])
     #expect(send(.idlePauseFinished, after: 1) == [.play(wake), .schedule(.none)])
     #expect(!pet.isNapping)
-    let awake = send(.animationFinished(wake))
-    #expect(awake.first == .play(.pose(.sit)))
+    #expect(send(.animationFinished(wake)).first == .play(yawn))
+    #expect(send(.animationFinished(yawn)).first == .play(stretch))
+    #expect(send(.animationFinished(stretch)).first == .play(wash))
+    #expect(send(.animationFinished(wash)).first == .play(.pose(.sit)))
     #expect(send(.idlePauseFinished, after: 4).first == .play(.idleClip("blink")))
 }
 
@@ -153,9 +159,14 @@ func sleepingIgnoresFoodButWelcomesPetting(time: LocalTime) {
     #expect(send(.animationFinished(wake)).first == .play(purr))
 }
 
-@Test func pickupFromSleepProtestsOnceAfterLanding() {
-    var pet = PetSimulation(offlineFor: 1200)
+@Test(arguments: [utc(2), utc(14), utc(18)])
+func pickupFromSleepProtestsOnceAfterLanding(time: LocalTime) {
     var rng = TestRandom()
+    var pet = PetSimulation(at: time, using: &rng)
+    if !pet.sleep.isSleeping {
+        _ = pet.handle(.status, elapsed: pet.timeUntilTransition, using: &rng)
+    }
+    let before = pet.sleep.needs
     func send(_ event: WorldEvent) -> [PetCommand] {
         pet.handle(event, elapsed: 0, using: &rng)
     }
@@ -167,13 +178,18 @@ func sleepingIgnoresFoodButWelcomesPetting(time: LocalTime) {
     _ = send(.pickUp(x: 300, y: 150))
     _ = send(.release)
     #expect(send(.frame(delta: 1)).contains(.play(land)))
+    #expect(pet.sleep.needs == before)
     #expect(send(.animationFinished(land)).first == .play(protest))
+    #expect(pet.sleep.needs.mood == before.mood - 0.1)
+    #expect(send(.animationFinished(land)).isEmpty)
+    #expect(pet.canFeed && pet.canPet)
     #expect(send(.animationFinished(protest)).first == .play(curl))
     // Повторный захват до засыпания уже не будит.
     _ = send(.pickUp(x: 300, y: 0))
     _ = send(.release)
     #expect(send(.animationFinished(land)).first == .play(curl))
     #expect(send(.animationFinished(curl)).first == .play(.pose(.sleep)))
+    #expect(pet.sleep.needs.mood == before.mood - 0.1)
 }
 
 @Test func pickupAfterGentleWakeCancelsMealWithoutProtest() {
@@ -207,4 +223,77 @@ func sleepingIgnoresFoodButWelcomesPetting(time: LocalTime) {
     _ = send(.resume, after: pet.timeUntilTransition)
     _ = send(.release)
     #expect(send(.animationFinished(land)).first == .play(curl))
+    #expect(!pet.sleep.isRecovering)
+}
+
+@Test(arguments: [utc(2), utc(14), utc(18)])
+func naturalWakeCanBeInterruptedWithoutRestartingTheRitual(time: LocalTime) {
+    var rng = TestRandom()
+    var pet = PetSimulation(at: time, using: &rng)
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(event, elapsed: seconds, using: &rng)
+    }
+    if !pet.sleep.isSleeping { _ = send(.status, after: pet.timeUntilTransition) }
+    _ = send(floor)
+    _ = send(.start(walkingTo: nil))
+    #expect(send(.idlePauseFinished, after: pet.timeUntilTransition).first == .play(wake))
+    #expect(!pet.canFeed && !pet.canPet)
+    #expect(send(.animationFinished(wake)) == [.play(yawn), .schedule(.none)])
+    #expect(pet.behavior(localHour: time.hour).occupation == .waking)
+    #expect(pet.canFeed && pet.canPet && !pet.sleep.isRecovering)
+    #expect(send(.animationFinished(yawn)).first == .play(stretch))
+    #expect(send(.pet).first == .play(purr))
+    #expect(send(.animationFinished(stretch)).isEmpty)
+    #expect(send(.animationFinished(purr)).first == .play(.pose(.sit)))
+}
+
+@Test func resumeSkipsUnfinishedWakeGestures() {
+    var pet = PetSimulation(offlineFor: 1200)
+    var rng = TestRandom()
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(event, elapsed: seconds, using: &rng)
+    }
+    _ = send(floor)
+    _ = send(.start(walkingTo: nil))
+    _ = send(.pickUp(x: 300, y: 0))
+    _ = send(.release)
+    _ = send(.animationFinished(land))
+    _ = send(.suspend)
+    #expect(send(.resume, after: 90).first == .play(.pose(.sleep)))
+    #expect(!pet.sleep.isRecovering && send(.animationFinished(protest)).isEmpty)
+    _ = send(.idlePauseFinished, after: pet.timeUntilTransition)
+    #expect(send(.animationFinished(wake)).first == .play(yawn))
+    #expect(send(.systemWake, after: 90).first == .play(.pose(.sit)))
+    #expect(send(.animationFinished(yawn)).isEmpty)
+}
+
+@Test func interruptedProtestRecoversAcrossWakeAndRestartWithoutLosingCare() throws {
+    var pet = PetSimulation(sleep: SleepCycle(needs: Needs(mood: 0.5)), offlineFor: 2980)
+    var rng = TestRandom()
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(event, elapsed: seconds, using: &rng)
+    }
+    _ = send(floor)
+    _ = send(.start(walkingTo: nil))
+    let initial = pet.sleep.needs.mood
+    _ = send(.pickUp(x: 300, y: 0))
+    _ = send(.release)
+    #expect(send(.animationFinished(land)).first == .play(protest))
+    #expect(send(.pet).first == .play(purr))
+    #expect(abs(pet.sleep.needs.mood - initial) < 1e-12)
+    #expect(send(.animationFinished(protest)).isEmpty)
+    _ = send(.animationFinished(purr))
+    _ = send(.animationFinished(curl))
+    let saved = PetState(sleep: pet.sleep, savedAt: pet.localTime.date)
+    let data = try JSONEncoder().encode(saved)
+    let restored = try JSONDecoder().decode(PetState.self, from: data)
+    var other = PetSimulation(saved: restored, at: pet.localTime.adding(30), using: &rng)
+    #expect(
+        other.handle(.start(walkingTo: nil), elapsed: 0, using: &rng).first == .play(.pose(.sit)))
+    _ = send(.systemWake, after: 30)
+    #expect(other.sleep.needs == pet.sleep.needs)
+    #expect(abs(pet.sleep.needs.mood - (initial + 0.05 - 0.05 * 30 / 3600)) < 1e-12)
+    _ = send(.status, after: 30)
+    #expect(!pet.sleep.isRecovering)
+    #expect(abs(pet.sleep.needs.mood - (initial + 0.1 - 0.05 * 60 / 3600)) < 1e-12)
 }

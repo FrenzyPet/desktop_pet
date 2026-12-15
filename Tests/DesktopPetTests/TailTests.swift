@@ -12,7 +12,7 @@ private let moods: [Mood] = [.serene, .content, .bored, .hungry, .sleepy, .aloof
     // Берём кадры из клипов, чтобы заметить пропуск любого индекса в tails.
     let names = [
         "sit", "walk", "standUp", "sitDown", "blink", "tailTwitch", "earTwitch",
-        "hungry_stare", "aloof", "purr", "eat", "lieDown",
+        "hungry_stare", "aloof", "purr", "eat", "yawn", "stretch", "wash", "lieDown",
     ]
     func silhouette(_ columns: Range<Int>) -> [Bool] {
         columns.flatMap { x in
