@@ -3,6 +3,41 @@ import Testing
 
 @testable import PetCore
 
+@Test(arguments: [false, true])
+func dailyWindowsIncludeBothEndpoints(latest: Bool) throws {
+    struct EndpointRandom: RandomNumberGenerator {
+        let value: UInt64
+        mutating func next() -> UInt64 { value }
+    }
+    var rng = EndpointRandom(value: latest ? .max : 1)
+    var pet = PetSimulation(at: utc(8), using: &rng)
+    let plan = try #require(pet.sleep.schedule)
+    #expect(plan.wake == (latest ? 10 * 60 + 25 : 9 * 60))
+    #expect(plan.nextWake == plan.wake)
+    #expect(plan.lunch == (latest ? 13 * 60 + 10 : 12 * 60 + 50))
+    #expect(plan.lunchEnd == (latest ? 14 * 60 + 10 : 13 * 60 + 50))
+    #expect(plan.nap == (latest ? 15 * 60 : 14 * 60 + 30))
+    #expect(plan.eveningNap == (latest ? 19 * 60 : 18 * 60 + 30))
+    _ = pet.handle(.status, elapsed: 2 * 3600 + 25 * 60, using: &rng)
+    #expect(!pet.sleep.isSleeping)
+}
+
+@Test func earlierDraftScheduleKeepsValidTimesAndMovesOnlyOutliers() throws {
+    let json = """
+        {"isSleeping":true,"mood":"content","elapsed":3600,
+         "phaseStart":{"satiety":0.6,"energy":0.5,"mood":1},
+         "schedule":{"day":0,"wake":660,"lunch":765,"lunchEnd":855,
+                     "nap":855,"eveningNap":1080,"bedtime":1445,"nextWake":611}}
+        """
+    let cycle = try JSONDecoder().decode(SleepCycle.self, from: Data(json.utf8))
+    #expect(
+        cycle.schedule
+            == DaySchedule(
+                day: 0, wake: 625, lunch: 770, lunchEnd: 850,
+                nap: 870, eveningNap: 1110, bedtime: 1445, nextWake: 611))
+    #expect(cycle.needs.energy == 0.7)
+}
+
 @Test func midnightKeepsLateBedtimeAndTheChosenWakeAcrossRestart() throws {
     var rng = TestRandom(state: 4)
     var pet = PetSimulation(at: utc(22), using: &rng)
@@ -71,7 +106,6 @@ func wakeUsesLocalClockAcrossDST(instant: String, extraHours: Int) throws {
     var rng = TestRandom()
     let pet = PetSimulation(at: utc(12), using: &rng)
     let day = try #require(pet.sleep.schedule)
-    #expect((765...790).contains(day.lunch) && (840...855).contains(day.lunchEnd))
     let state = PetState(sleep: pet.sleep, savedAt: pet.localTime.date)
     var restored = PetSimulation(saved: state, at: utc(16), using: &rng)
     #expect(restored.sleep.schedule == day)

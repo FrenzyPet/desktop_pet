@@ -24,12 +24,12 @@ struct DaySchedule: Codable, Equatable, Sendable {
     let day: Int
     let wake, lunch, lunchEnd, nap, eveningNap, bedtime, nextWake: Int
 
-    private static let morning = 540...660
-    private static let lunchStart = 765...790
-    private static let lunchFinish = 840...855
-    private static let afternoon = 855...900
-    private static let evening = 1080...1140
-    private static let night = 1380...1500
+    private static let morning = 540...625  // 09:00–10:25
+    private static let lunchStart = 770...790  // 12:50–13:10
+    private static let lunchFinish = 830...850  // 13:50–14:10
+    private static let afternoon = 870...900  // 14:30–15:00
+    private static let evening = 1110...1140  // 18:30–19:00
+    private static let night = 1380...1500  // 23:00–01:00
     private static let napMinutes = 30
 
     var isValid: Bool {
@@ -37,6 +37,23 @@ struct DaySchedule: Codable, Equatable, Sendable {
             && Self.lunchStart.contains(lunch) && Self.lunchFinish.contains(lunchEnd)
             && Self.afternoon.contains(nap) && Self.evening.contains(eveningNap)
             && Self.night.contains(bedtime)
+    }
+
+    /// В первых сборках с распорядком окна были другими. Сохраняем выбранные минуты,
+    /// а вышедшие за новые границы сдвигаем до ближайшей допустимой минуты.
+    var migrated: DaySchedule? {
+        guard (540...660).contains(wake), (540...660).contains(nextWake),
+            (765...790).contains(lunch), (840...855).contains(lunchEnd),
+            (855...900).contains(nap), (1080...1140).contains(eveningNap),
+            Self.night.contains(bedtime)
+        else { return nil }
+        return DaySchedule(
+            day: day, wake: min(wake, Self.morning.upperBound),
+            lunch: max(lunch, Self.lunchStart.lowerBound),
+            lunchEnd: min(lunchEnd, Self.lunchFinish.upperBound),
+            nap: max(nap, Self.afternoon.lowerBound),
+            eveningNap: max(eveningNap, Self.evening.lowerBound),
+            bedtime: bedtime, nextWake: min(nextWake, Self.morning.upperBound))
     }
 
     /// Между последним возможным отбоем и самым ранним подъёмом кот точно спит.

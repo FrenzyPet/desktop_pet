@@ -31,8 +31,12 @@ public struct SleepCycle: Codable, Sendable {
         schedule = try values.decodeIfPresent(DaySchedule.self, forKey: .schedule)
         zone = try values.decodeIfPresent(TimeZone.self, forKey: .zone)
         if let schedule, !schedule.isValid {
-            throw DecodingError.dataCorruptedError(
-                forKey: .schedule, in: values, debugDescription: "Недопустимое время в распорядке")
+            guard let migrated = schedule.migrated else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .schedule, in: values,
+                    debugDescription: "Недопустимое время в распорядке")
+            }
+            self.schedule = migrated
         }
         let legacyLimit = isSleeping ? 2400.0 : 1200.0
         guard elapsed.isFinite, elapsed >= 0, schedule != nil || elapsed < legacyLimit else {
