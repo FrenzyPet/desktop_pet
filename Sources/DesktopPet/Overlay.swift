@@ -106,13 +106,14 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     @objc private func showBehavior() {
         guard let controller = scene.controller else { return }
+        // Пока кот скрыт, без автосохранения могло не прийти ни одного события.
+        let snapshot = controller.currentBehavior()
         if let behaviorPanel {
             behaviorPanel.orderFrontRegardless()
             return
         }
         let host = NSHostingController(
-            rootView: BehaviorView(
-                snapshot: controller.currentBehavior(), run: controller.startWalk))
+            rootView: BehaviorView(snapshot: snapshot, run: controller.startWalk))
         host.view.setFrameSize(host.view.fittingSize)
         let panel = NSPanel(
             contentRect: host.view.bounds,

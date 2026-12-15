@@ -56,3 +56,30 @@ import Testing
     overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     #expect(overlay.behaviorPanel == nil && controller.onBehaviorChange == nil)
 }
+
+@MainActor
+@Test func bringingPanelForwardRefreshesHiddenPetWithoutAutosave() throws {
+    _ = NSApplication.shared
+    let overlay = try Overlay()
+    defer { overlay.behaviorPanel?.close() }
+    var time = 0.0
+    let controller = PetController(
+        pet: overlay.scene.pet, schedule: { _, _ in },
+        now: { .init(total: time, awake: time) })
+    overlay.scene.controller = controller
+    controller.place(in: CGRect(x: 0, y: 0, width: 900, height: 300))
+    controller.start(walkingTo: nil)
+    let menu = overlay.makeMenu()
+    let index = menu.indexOfItem(withTitle: "Отладка Сенеки")
+    try #require(index >= 0)
+    menu.performActionForItem(at: index)
+    let host = try #require(
+        overlay.behaviorPanel?.contentViewController as? NSHostingController<BehaviorView>)
+    controller.suspend()
+    #expect(host.rootView.snapshot.animation == .pose(.sit))
+    time = 21 * 60
+    menu.performActionForItem(at: index)
+    #expect(host.rootView.snapshot.animation == .pose(.sleep))
+    #expect(host.rootView.snapshot.blocker == .hidden)
+    #expect(controller.simulation.isSuspended)
+}
