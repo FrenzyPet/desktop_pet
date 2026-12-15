@@ -121,3 +121,18 @@ func wakeUsesLocalClockAcrossDST(instant: String, extraHours: Int) throws {
     let start = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
     #expect(start == [.play(.pose(.sleep)), .schedule(.after(delay))])
 }
+
+@Test func skippedLastHourMovesBedtimeToMidnight() throws {
+    // В Нууке после 22:59 наступает 00:00. Отбой в пропущенном часу переносим на 00:00.
+    let time = LocalTime(
+        date: try #require(ISO8601DateFormatter().date(from: "2026-03-29T00:50:00Z")),
+        zone: try #require(TimeZone(identifier: "America/Nuuk")))
+    var rng = TestRandom()
+    var pet = PetSimulation(at: time, using: &rng)
+    let plan = try #require(pet.sleep.schedule)
+    try #require(time.hour == 22 && (1380..<1440).contains(plan.bedtime))
+    #expect(pet.timeUntilTransition == 600)
+    _ = pet.handle(.status, elapsed: 600, using: &rng)
+    #expect(pet.localTime.hour == 0 && pet.sleep.isSleeping)
+    #expect(pet.timeUntilTransition == Double(plan.nextWake) * 60)
+}

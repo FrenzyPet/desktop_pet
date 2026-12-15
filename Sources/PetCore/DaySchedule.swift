@@ -75,8 +75,10 @@ struct DaySchedule: Codable, Equatable, Sendable {
         func date(_ minutes: Int) -> Date {
             let offset = minutes / 1440 - (afterMidnight ? 1 : 0)
             let base = calendar.date(byAdding: .day, value: offset, to: time.date)!
-            return calendar.date(
+            let moment = calendar.date(
                 bySettingHour: minutes / 60 % 24, minute: minutes % 60, second: 0, of: base)!
+            // Если после 22:59 сразу полночь, календарь ищет 23:xx уже в следующих сутках.
+            return min(moment, calendar.dateInterval(of: .day, for: base)!.end)
         }
         // Сравниваем с тем же моментом, на который ставим таймер. При осеннем
         // повторе часа отбой в первые 23:15 уже прошёл, даже если на часах снова 23:00.
