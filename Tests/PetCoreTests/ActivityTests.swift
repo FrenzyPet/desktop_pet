@@ -9,7 +9,7 @@ private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
 private let lieDown = PetCommand.Animation.transition(from: .sit, to: .loaf)
 private let sitUp = PetCommand.Animation.transition(from: .loaf, to: .sit)
 private let curl = PetCommand.Animation.transition(from: .sit, to: .sleep)
-private let timer = WorldEvent.idlePauseFinished(localHour: 12)
+private let timer = WorldEvent.idlePauseFinished
 
 @Test func activityScoresFollowNeedsLocalHourAndLastEvent() {
     var brain = Brain()
@@ -211,7 +211,7 @@ func careInterruptsLoafAndWaitsForSitUp(event: WorldEvent) throws {
     scene.send(.suspend)
     #expect(scene.send(.status, after: 1200).isEmpty)
     #expect(scene.pet.isNapping)
-    #expect(scene.send(.resume) == [.play(.pose(.sleep)), .schedule(.after(2400))])
+    #expect(scene.send(.resume) == [.play(.pose(.sleep)), .schedule(.after(1800))])
 }
 
 @Test(arguments: [WorldEvent.resume, .systemWake])

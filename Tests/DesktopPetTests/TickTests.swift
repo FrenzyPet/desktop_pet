@@ -8,8 +8,8 @@ import Testing
 @Test func overnightGapAdvancesNeedsOnlyOnceAndKeepsFrameTimeSeparate() throws {
     _ = NSApplication.shared
     let pet = try PetSprite()
-    var time = 100.0
-    let controller = PetController(pet: pet, now: { .init(total: time, awake: 100) })
+    var time = 0.0
+    let controller = PetController(pet: pet, now: { .init(total: time, awake: 0) })
     controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 600))
     controller.pickUp(at: pet.position)
     controller.drag(to: CGPoint(x: 300, y: 400))
@@ -42,14 +42,16 @@ import Testing
     controller.suspend()
     try #require(pending.count == 1)
     #expect(pending[0].isCancelled)
-    time += 600
+    time += controller.simulation.timeUntilTransition
     controller.resume()
     #expect(controller.simulation.sleep.isSleeping)
     #expect(pending.count == 2)
-    time += 2400
+    let wake = controller.simulation.timeUntilTransition
+    time += wake
     controller.pickUp(at: pet.position)
     #expect(!controller.simulation.sleep.isSleeping)
-    #expect(abs(controller.simulation.sleep.needs.satiety - 0.875) < 1e-12)
+    #expect(
+        abs(controller.simulation.sleep.needs.satiety - (1 - 0.125 * (time - 100) / 3600)) < 1e-12)
     #expect(pending.count == 2)
 }
 
@@ -61,10 +63,12 @@ import Testing
     let scene = OverlayScene(pet: pet)
     renderer.scene = scene
     var pending: [DispatchWorkItem] = []
-    let controller = PetController(pet: pet) { delay, work in
-        #expect((2...16).contains(delay))
-        pending.append(work)
-    }
+    let controller = PetController(
+        pet: pet,
+        schedule: { delay, work in
+            #expect((2...16).contains(delay))
+            pending.append(work)
+        }, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.start(walkingTo: nil)
     #expect(!controller.needsUpdate)
@@ -102,7 +106,8 @@ func delayedTicksLeadToFrameTicksAndBackToRest(afterMeal: Bool) throws {
     let loaf = pet.texture
     try pet.play("sit")
     var pending: [DispatchWorkItem] = []
-    let controller = PetController(pet: pet) { _, work in pending.append(work) }
+    let controller = PetController(
+        pet: pet, schedule: { _, work in pending.append(work) }, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
@@ -157,7 +162,7 @@ func delayedTicksLeadToFrameTicksAndBackToRest(afterMeal: Bool) throws {
 @Test func frameTicksIgnoreInvalidTimesAndKeepFallSpeedAcrossPause() throws {
     _ = NSApplication.shared
     let pet = try PetSprite()
-    let controller = PetController(pet: pet)
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
     controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 600))
     controller.pickUp(at: pet.position)
     controller.drag(to: CGPoint(x: 300, y: 400))

@@ -55,7 +55,8 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
     scene.size = area.size
     view.presentScene(scene)
     var ticks: [DispatchWorkItem] = []
-    let controller = PetController(pet: pet) { _, work in ticks.append(work) }
+    let controller = PetController(
+        pet: pet, schedule: { _, work in ticks.append(work) }, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: area)
     controller.start(walkingTo: nil)
@@ -102,7 +103,8 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
     scene.size = CGSize(width: 600, height: 400)
     renderer.scene = scene
     var ticks: [DispatchWorkItem] = []
-    let controller = PetController(pet: pet) { _, work in ticks.append(work) }
+    let controller = PetController(
+        pet: pet, schedule: { _, work in ticks.append(work) }, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)

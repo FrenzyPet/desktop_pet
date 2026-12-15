@@ -75,7 +75,7 @@ func pickingUpCancelsMealOnTheWayOrWhileEating(arrived: Bool) {
     }
     _ = send(.place(facingLeft: 48...520, facingRight: 80...552, vertical: 20...400, center: 552))
     _ = send(.start(walkingTo: nil))
-    _ = send(.idlePauseFinished(localHour: 12))
+    _ = send(.idlePauseFinished)
     #expect(
         send(.feed) == [
             .position(x: 520, y: 20, facesLeft: true), .bowl(.init(x: 400, y: 20, facesLeft: true)),
@@ -96,13 +96,15 @@ func pickingUpCancelsMealOnTheWayOrWhileEating(arrived: Bool) {
 
 @Test func mealDuringNapSurvivesRestartWithoutResettingPhase() throws {
     var sleep = SleepCycle(needs: Needs(satiety: 0, energy: 0.1))
+    var rng = TestRandom()
+    _ = sleep.align(at: utc(2), using: &rng)
     sleep.advance(by: 900)
     let before = sleep
     sleep.finishMeal()
     #expect(sleep.needs.energy == before.needs.energy)
     #expect(sleep.needs.mood == before.needs.mood)
     #expect(sleep.mood == .sleepy)
-    #expect(sleep.timeUntilTransition == 1500)
+    #expect(sleep.isSleeping)
     sleep.advance(by: 300)
     let data = try JSONEncoder().encode(sleep)
     var restored = try JSONDecoder().decode(SleepCycle.self, from: data)
@@ -110,6 +112,7 @@ func pickingUpCancelsMealOnTheWayOrWhileEating(arrived: Bool) {
     #expect(abs(restored.needs.satiety - (1 - 0.125 / 12)) < 1e-12)
     restored.finishMeal()
     restored.advance(by: 1200)
+    _ = restored.align(at: utc(12), using: &rng)
     #expect(!restored.isSleeping)
     #expect(abs(restored.needs.satiety - (1 - 0.125 / 3)) < 1e-12)
     restored.advance(by: 600)

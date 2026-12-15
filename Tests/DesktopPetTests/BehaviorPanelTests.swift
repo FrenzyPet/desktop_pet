@@ -15,7 +15,9 @@ import Testing
     defer { overlay.behaviorPanel?.close() }
     let scene = overlay.scene
     var ticks: [DispatchWorkItem] = []
-    let controller = PetController(pet: scene.pet, schedule: { _, item in ticks.append(item) })
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, item in ticks.append(item) },
+        now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: CGRect(x: 0, y: 0, width: 900, height: 300))
     controller.start(walkingTo: nil)
@@ -77,7 +79,7 @@ import Testing
         overlay.behaviorPanel?.contentViewController as? NSHostingController<BehaviorView>)
     controller.suspend()
     #expect(host.rootView.snapshot.animation == .pose(.sit))
-    time = 21 * 60
+    time = controller.simulation.timeUntilTransition + 60
     menu.performActionForItem(at: index)
     #expect(host.rootView.snapshot.animation == .pose(.sleep))
     #expect(host.rootView.snapshot.blocker == .hidden)

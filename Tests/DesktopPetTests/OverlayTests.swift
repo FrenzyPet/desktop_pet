@@ -22,7 +22,8 @@ private final class FrameTestView: SKView {
     let view = FrameTestView(frame: CGRect(x: 0, y: 0, width: 480, height: 240))
     let pet = try PetSprite()
     let scene = OverlayScene(pet: pet)
-    let controller = PetController(pet: pet, schedule: { _, _ in })
+    let controller = PetController(
+        pet: pet, schedule: { _, _ in }, now: PetController.EventTime.noon)
     scene.controller = controller
     view.presentScene(scene)
     defer { view.presentScene(nil) }
@@ -76,7 +77,8 @@ func globalMouseMovesCanPetWithoutCapturingClicks(switchToLocal: Bool) throws {
     let scene = OverlayScene(pet: try PetSprite())
     scene.size = view.bounds.size
     view.presentScene(scene)
-    let controller = PetController(pet: scene.pet, schedule: { _, _ in })
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, _ in }, now: PetController.EventTime.noon)
     scene.controller = controller
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
@@ -175,7 +177,7 @@ func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
     let scene = OverlayScene(pet: pet)
     scene.size = CGSize(width: 600, height: 300)
     renderer.scene = scene
-    let controller = PetController(pet: pet)
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
     scene.controller = controller
     var floor = CGRect(x: 50, y: 30, width: 500, height: 240)
     controller.place(in: floor)
@@ -220,7 +222,7 @@ func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
 @MainActor
 @Test func noWalkWhenAlreadyAtTargetOrFloorTooNarrow() throws {
     let pet = try PetSprite()
-    let controller = PetController(pet: pet)
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
     controller.place(in: CGRect(x: 0, y: 0, width: 400, height: 100))
     controller.start(walkingTo: 200)
     #expect(!pet.hasActions())
@@ -234,7 +236,7 @@ func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
 @Test func targetUnderPawsPreservesDirectionAndPosition() throws {
     let pet = try PetSprite()
     pet.xScale = -abs(pet.xScale)
-    let controller = PetController(pet: pet)
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
     // На полу шириной в кадр разворот вокруг смещённой точки опоры сдвинул бы кота.
     controller.place(in: CGRect(origin: .zero, size: pet.frame.size))
     let position = pet.position

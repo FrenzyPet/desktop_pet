@@ -19,7 +19,8 @@ import Testing
     controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
     controller.start(walkingTo: nil)
     let sitting = pet.texture
-    time = .init(total: 1200, awake: 1200)
+    let nap = controller.simulation.timeUntilTransition
+    time = .init(total: nap, awake: nap)
     try #require(ticks.last).1.perform()
     #expect(pet.hasActions())
     for i in 0...120 { renderer.update(atTime: 1 + Double(i) / 60) }
@@ -31,17 +32,21 @@ import Testing
     #expect(!pet.hits(CGPoint(x: 0, y: 37)))
     #expect(pet.hits(CGPoint(x: 0, y: 10)))
     let initial = try #require(ticks.last)
-    #expect(initial.0 == 2400)
+    #expect(initial.0 == 1800)
 
-    time = .init(total: 1800, awake: 1200)
+    time = .init(total: nap + 600, awake: nap)
     controller.systemDidWake()
     #expect(initial.1.isCancelled && pet.texture === curled)
     let remaining = try #require(ticks.last)
-    #expect(remaining.0 == 1800)
-    time = .init(total: 3600, awake: 3000)
+    #expect(remaining.0 == 1200)
+    time = .init(total: nap + 1800, awake: nap + 1200)
     remaining.1.perform()
     for i in 121...240 { renderer.update(atTime: 1 + Double(i) / 60) }
-    #expect(pet.texture === sitting && !pet.hasActions())
+    // К этому времени хвост мог опуститься вместе с настроением.
+    #expect(!pet.hasActions())
+    let awake = pet.texture
+    try pet.play("sit")
+    #expect(pet.texture === awake)
     #expect(controller.currentStatus().description != "Спит")
     #expect(try #require(ticks.last).0 <= 4.5)
 }

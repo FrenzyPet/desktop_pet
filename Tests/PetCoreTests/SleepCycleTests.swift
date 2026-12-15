@@ -1,82 +1,82 @@
-import PetCore
+import Foundation
 import Testing
 
+@testable import PetCore
+
 @Test func sleepStartsAndEndsAtPhaseBoundaries() {
-    var cycle = SleepCycle()
-    #expect(!cycle.isSleeping)
-    #expect(cycle.timeUntilTransition == 1200)
-    cycle.advance(by: 1199.5)
-    #expect(!cycle.isSleeping)
-    #expect(cycle.timeUntilTransition == 0.5)
-    cycle.advance(by: 0.5)
-    #expect(cycle.isSleeping)
-    #expect(cycle.timeUntilTransition == 2400)
-    #expect(cycle.needs.energy < 1)
-    cycle.advance(by: 2399)
-    #expect(cycle.isSleeping)
-    #expect(cycle.needs.energy == 1)
-    cycle.advance(by: 1)
-    #expect(!cycle.isSleeping)
-    #expect(cycle.timeUntilTransition == 1200)
+    var pet = PetSimulation()
+    var rng = TestRandom()
+    func advance(_ seconds: Double) {
+        _ = pet.handle(.status, elapsed: seconds, using: &rng)
+    }
+    advance(1199.5)
+    #expect(!pet.sleep.isSleeping && pet.timeUntilTransition == 0.5)
+    advance(0.5)
+    #expect(pet.sleep.isSleeping && pet.timeUntilTransition == 1800)
+    #expect(pet.sleep.needs.energy < 1)
+    advance(1799)
+    #expect(pet.sleep.isSleeping && pet.sleep.needs.energy == 1)
+    advance(1)
+    #expect(!pet.sleep.isSleeping && pet.timeUntilTransition > 2 * 3600)
 }
 
-@Test func tiredSenecaSleepsEvenWhenHungry() {
+@Test func tiredSenecaSleepsThroughHungerAtNight() {
     var cycle = SleepCycle(needs: Needs(satiety: 0.2, energy: 0.30))
-    #expect(cycle.mood == .hungry)
-    #expect(cycle.isSleeping)
+    var rng = TestRandom()
+    _ = cycle.align(at: utc(2), using: &rng)
+    #expect(cycle.mood == .hungry && cycle.isSleeping)
     cycle.advance(by: 1800)
     #expect(abs(cycle.needs.energy - 0.40) < 1e-12)
     #expect(abs(cycle.needs.satiety - 0.1375) < 1e-12)
     #expect(abs(cycle.needs.mood - 0.975) < 1e-12)
-    #expect(cycle.mood == .hungry)
-    #expect(cycle.isSleeping)
+    #expect(cycle.mood == .hungry && cycle.isSleeping)
 }
 
 @Test func wakingUpSpendsTheRestOfTheIntervalAwake() {
-    var cycle = SleepCycle(needs: Needs(energy: 0.30))
-    #expect(cycle.mood == .sleepy)
-    cycle.advance(by: 45 * 60)
-    #expect(!cycle.isSleeping)
-    #expect(cycle.timeUntilTransition == 15 * 60)
-    #expect(abs(cycle.needs.energy - 0.425) < 1e-12)
-    #expect(cycle.mood == .content)
+    var pet = PetSimulation(sleep: SleepCycle(needs: Needs(energy: 0.30)))
+    var rng = TestRandom()
+    #expect(pet.sleep.mood == .sleepy && !pet.sleep.isSleeping)
+    _ = pet.handle(.status, elapsed: 65 * 60, using: &rng)
+    #expect(!pet.sleep.isSleeping)
+    #expect(abs(pet.sleep.needs.energy - (0.30 + 0.10 - 0.10 * 35 / 60)) < 1e-12)
 }
 
-@Test func nightOfNapsRestoresEnergyRegardlessOfTickSize() {
-    var night = SleepCycle(needs: Needs(energy: 0.2))
-    var stepped = night
-    night.advance(by: 8 * 3600)
+@Test func fullDayRestoresEnergyRegardlessOfTickSize() {
+    var rng = TestRandom()
+    var pet = PetSimulation(at: utc(12), using: &rng)
+    var stepped = pet
+    var smallRng = rng
+    _ = pet.handle(.status, elapsed: 24 * 3600, using: &rng)
     var sleepingMinutes = 0
-    for _ in 0..<(8 * 60) {
-        if stepped.isSleeping { sleepingMinutes += 1 }
-        stepped.advance(by: 60)
+    for _ in 0..<(24 * 60) {
+        if stepped.sleep.isSleeping { sleepingMinutes += 1 }
+        _ = stepped.handle(.status, elapsed: 60, using: &smallRng)
     }
-    #expect(sleepingMinutes == 320)
-    #expect(night.isSleeping == stepped.isSleeping)
-    #expect(night.timeUntilTransition == stepped.timeUntilTransition)
-    #expect(night.needs == stepped.needs)
-    #expect(night.mood == stepped.mood)
-    #expect(abs(night.needs.energy - 29.0 / 30) < 1e-12)
-    #expect(night.needs.satiety < 1e-12)
-    #expect(abs(night.needs.mood - 0.6) < 1e-12)
-    #expect(night.mood == .hungry)
+    #expect((9 * 60...13 * 60).contains(sleepingMinutes))
+    #expect(!pet.sleep.isSleeping && !stepped.sleep.isSleeping)
+    #expect(pet.timeUntilTransition == stepped.timeUntilTransition)
+    #expect(pet.sleep.needs == stepped.sleep.needs)
+    #expect(pet.sleep.mood == stepped.sleep.mood && pet.sleep.mood == .aloof)
+    #expect(rng.state == smallRng.state)
 }
 
 @Test func sleepIgnoresInvalidTime() {
-    var cycle = SleepCycle()
-    cycle.advance(by: 1500)
-    let before = cycle
+    var pet = PetSimulation(offlineFor: 1500)
+    var rng = TestRandom()
+    let before = pet
     for seconds in [0.0, -1, .nan, .infinity, -.infinity] {
-        cycle.advance(by: seconds)
-        #expect(cycle.needs == before.needs)
-        #expect(cycle.mood == before.mood)
-        #expect(cycle.isSleeping == before.isSleeping)
-        #expect(cycle.timeUntilTransition == before.timeUntilTransition)
+        _ = pet.handle(.status, elapsed: seconds, using: &rng)
+        #expect(pet.sleep.needs == before.sleep.needs)
+        #expect(pet.sleep.mood == before.sleep.mood)
+        #expect(pet.sleep.isSleeping == before.sleep.isSleeping)
+        #expect(pet.timeUntilTransition == before.timeUntilTransition)
     }
 }
 
-@Test func oneLongTickPreservesSerenityReachedDuringANap() {
+@Test func oneLongTickPreservesSerenityReachedDuringSleep() {
     var cycle = SleepCycle(needs: Needs(satiety: 0.9, energy: 0.78))
+    var rng = TestRandom()
+    _ = cycle.align(at: utc(2), using: &rng)
     var stepped = cycle
     cycle.advance(by: 3600)
     stepped.advance(by: 2400)
@@ -87,12 +87,11 @@ import Testing
 }
 
 @Test func longAbsenceKeepsTheLastPartialPhase() {
-    var cycle = SleepCycle()
-    cycle.advance(by: 365 * 24 * 3600 + 600)
-    #expect(!cycle.isSleeping)
-    #expect(cycle.timeUntilTransition == 600)
-    #expect(cycle.mood == .aloof)
-    #expect(cycle.needs.satiety == 0)
-    #expect(cycle.needs.mood == 0)
-    #expect(abs(cycle.needs.energy - 59.0 / 60) < 1e-12)
+    var rng = TestRandom()
+    var pet = PetSimulation(at: utc(12), using: &rng)
+    _ = pet.handle(.status, elapsed: 365 * 24 * 3600 + 600, using: &rng)
+    #expect(!pet.sleep.isSleeping)
+    #expect(pet.sleep.mood == .aloof)
+    #expect(pet.sleep.needs.satiety == 0 && pet.sleep.needs.mood == 0)
+    #expect((0.68...0.89).contains(pet.sleep.needs.energy))
 }

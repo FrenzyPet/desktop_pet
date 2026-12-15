@@ -1,10 +1,10 @@
 import Foundation
 
-/// Короткие дремоты чередуются с периодами бодрствования независимо от времени суток.
+/// Дневные дремоты и ночной сон меняют одну и ту же фазу потребностей.
 public struct SleepCycle: Codable, Sendable {
-    private static let awakeDuration: TimeInterval = 20 * 60
-    private static let napDuration: TimeInterval = 40 * 60
-
+    // До M3 в сохранениях версии 1 расписания не было.
+    private(set) var schedule: DaySchedule?
+    private(set) var zone: TimeZone?
     public private(set) var isSleeping: Bool
     public private(set) var mood: Mood
     private var phaseStart: Needs
@@ -17,8 +17,7 @@ public struct SleepCycle: Codable, Sendable {
     public init(needs: Needs = Needs()) {
         phaseStart = needs
         mood = Mood(needs: needs)
-        // Голод может скрывать сонливость в Mood, но уставшему коту всё равно нужен сон.
-        isSleeping = needs.energy <= Mood.sleepyThreshold
+        isSleeping = false
     }
 
     public init(from decoder: Decoder) throws {
@@ -29,7 +28,18 @@ public struct SleepCycle: Codable, Sendable {
         elapsed = try values.decode(TimeInterval.self, forKey: .elapsed)
         fedAt = try values.decodeIfPresent(TimeInterval.self, forKey: .fedAt)
         moodChange = try values.decodeIfPresent(Needs.MoodChange.self, forKey: .moodChange)
-        guard (0..<phaseDuration).contains(elapsed) else {
+        // План можно выбрать заново. В первых сборках с расписанием пояс ещё не сохраняли.
+        let savedZone = try? values.decode(TimeZone.self, forKey: .zone)
+        if let plan = try? values.decode(DaySchedule.self, forKey: .schedule), plan.isValid,
+            savedZone != nil || !values.contains(.zone)
+        {
+            schedule = plan
+            zone = savedZone
+        }
+        // Только в старом цикле 20/40 длительность фазы ограничивалась этими значениями.
+        let legacy = !values.contains(.schedule) && !values.contains(.zone)
+        let legacyLimit = isSleeping ? 2400.0 : 1200.0
+        guard elapsed.isFinite, elapsed >= 0, !legacy || elapsed < legacyLimit else {
             throw DecodingError.dataCorruptedError(
                 forKey: .elapsed, in: values, debugDescription: "Время вне текущей фазы сна")
         }
@@ -46,11 +56,18 @@ public struct SleepCycle: Codable, Sendable {
         }
     }
 
-    private var phaseDuration: TimeInterval {
-        isSleeping ? Self.napDuration : Self.awakeDuration
+    mutating func align(at time: LocalTime, using rng: inout some RandomNumberGenerator) -> Date {
+        zone = time.zone
+        let phase = DaySchedule.phase(at: time, schedule: &schedule, using: &rng)
+        if isSleeping != phase.sleeping {
+            phaseStart = needs
+            elapsed = 0
+            fedAt = nil
+            moodChange = nil
+            isSleeping = phase.sleeping
+        }
+        return phase.until
     }
-
-    public var timeUntilTransition: TimeInterval { phaseDuration - elapsed }
 
     /// Считаем от начала фазы, чтобы частота тиков не влияла на достижение порогов.
     public var needs: Needs {
@@ -71,28 +88,10 @@ public struct SleepCycle: Codable, Sendable {
         mood.update(for: needs)
     }
 
-    public mutating func advance(by seconds: TimeInterval) {
+    /// Один интервал без смены фазы. Границы по местному времени передаёт симуляция.
+    mutating func advance(by seconds: TimeInterval) {
         guard seconds.isFinite, seconds > 0 else { return }
-        var remaining = seconds
-        while remaining > 0 {
-            let step = min(remaining, timeUntilTransition)
-            remaining -= step
-            advancePhase(to: elapsed + step)
-            guard elapsed >= phaseDuration else { return }
-            phaseStart = needs
-            fedAt = nil
-            moodChange = nil
-            elapsed = 0
-            isSleeping.toggle()
-
-            // После насыщения шкал полные циклы повторяются без изменений.
-            if !isSleeping && phaseStart == Needs(satiety: 0, energy: 1, mood: 0) {
-                remaining.formTruncatingRemainder(dividingBy: Self.awakeDuration + Self.napDuration)
-            }
-        }
-    }
-
-    private mutating func advancePhase(to end: TimeInterval) {
+        let end = elapsed + seconds
         // Во сне энергия растёт, а сытость и настроение падают. Все три шкалы могут
         // достичь порога безмятежности вместе лишь на короткое время внутри шага.
         if isSleeping {

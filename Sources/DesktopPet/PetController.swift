@@ -6,11 +6,13 @@ final class PetController {
     struct EventTime {
         let total: TimeInterval
         let awake: TimeInterval
+        let local: LocalTime
 
         static func current() -> Self {
             Self(
                 total: Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000,
-                awake: Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1_000_000_000)
+                awake: Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1_000_000_000,
+                local: LocalTime(date: Date(), zone: .current))
         }
     }
 
@@ -31,13 +33,9 @@ final class PetController {
     var onStatusChange: ((PetStatus) -> Void)?
     var onBehaviorChange: ((BehaviorSnapshot) -> Void)?
 
-    private var localHour: Int {
-        Calendar.autoupdatingCurrent.component(.hour, from: Date())
-    }
-
     func currentBehavior() -> BehaviorSnapshot {
         send(.status)
-        return simulation.behavior(localHour: localHour)
+        return simulation.behavior(localHour: simulation.localTime.hour)
     }
 
     func startWalk(_ candidate: BehaviorSnapshot.Candidate) {
@@ -52,7 +50,6 @@ final class PetController {
     init(
         pet: PetSprite,
         session: PetStore.Session? = nil,
-        launchedAt: Date = Date(),
         schedule: @escaping (TimeInterval, DispatchWorkItem) -> Void = { delay, work in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
         },
@@ -65,34 +62,35 @@ final class PetController {
         store = session?.store
         let saved = session?.saved
         simulation = PetSimulation(
-            facesLeft: pet.xScale < 0, sleep: saved?.sleep ?? SleepCycle(),
-            offlineFor: saved.map { launchedAt.timeIntervalSince($0.savedAt) } ?? 0)
+            facesLeft: pet.xScale < 0, saved: saved, at: lastEvent.local, using: &rng)
         if store != nil { scheduleAutosave() }
     }
 
-    func terminate(at date: Date = Date()) {
+    func terminate() {
         pendingAutosave?.cancel()
         pendingAutosave = nil
         // Учитываем время с последнего события, даже если панель давно скрыта.
         suspend()
-        save(at: date)
+        save()
     }
 
     private func scheduleAutosave() {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             send(.autosave)
-            save(at: Date())
+            save()
             scheduleAutosave()
         }
         pendingAutosave = work
         schedule(60, work)
     }
 
-    private func save(at date: Date) {
+    private func save() {
         do {
             try store?.save(
-                PetState(sleep: simulation.sleep, savedAt: date, coat: pet.coat, eyes: pet.eyes))
+                PetState(
+                    sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
+                    eyes: pet.eyes))
         } catch {
             NSLog("Не удалось сохранить состояние Сенеки: %@", String(describing: error))
         }
@@ -200,7 +198,8 @@ final class PetController {
     private func send(_ event: WorldEvent) {
         let interval = timeSinceLastEvent()
         let commands = simulation.handle(
-            event, elapsed: interval.elapsed, systemSleep: interval.systemSleep, using: &rng)
+            event, elapsed: interval.elapsed, systemSleep: interval.systemSleep,
+            at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
         if !simulation.canPet { stroke = nil }
         for command in commands {
@@ -230,7 +229,7 @@ final class PetController {
         onStatusChange?(PetStatus(self))
         // Координаты меняются каждый кадр, а занятие — только по прибытии.
         if case .frame = event, needsUpdate { return }
-        onBehaviorChange?(simulation.behavior(localHour: localHour))
+        onBehaviorChange?(simulation.behavior(localHour: simulation.localTime.hour))
     }
 
     private func play(_ animation: PetCommand.Animation) {
@@ -281,7 +280,7 @@ final class PetController {
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 pendingTick = nil
-                send(.idlePauseFinished(localHour: localHour))
+                send(.idlePauseFinished)
             }
             pendingTick = work
             schedule(delay, work)

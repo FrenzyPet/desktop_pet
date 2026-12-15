@@ -7,7 +7,7 @@ private let floor = WorldEvent.place(
 private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
 private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
 private let purr = PetCommand.Animation.idleClip("purr")
-private let timer = WorldEvent.idlePauseFinished(localHour: 12)
+private let timer = WorldEvent.idlePauseFinished
 
 @Test func onlyHigherPriorityCanInterruptAnOpenStep() {
     // Один и тот же клип может входить в разные сценарии.

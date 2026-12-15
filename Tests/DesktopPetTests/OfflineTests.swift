@@ -1,8 +1,8 @@
 import AppKit
-import PetCore
 import Testing
 
 @testable import DesktopPet
+@testable import PetCore
 
 @MainActor
 @Test func autosaveKeepsIdleTickAndContinuesWhileHiddenUntilQuit() throws {
@@ -23,30 +23,31 @@ import Testing
     try #require(saves.count == 1 && ticks.count == 1)
     #expect(try store.load() == nil)
 
+    let nap = controller.simulation.timeUntilTransition
     time = 60
     saves.removeFirst().perform()
     let first = try #require(try store.load())
-    #expect(first.sleep.timeUntilTransition == 1140)
+    #expect(controller.simulation.timeUntilTransition == nap - 60)
     #expect(first.coat == "silver" && first.eyes == "green")
     #expect(ticks.count == 1 && !ticks[0].isCancelled)
     controller.suspend()
     #expect(ticks[0].isCancelled)
     try #require(saves.count == 1)
 
-    time = 30 * 60
+    time = nap
     saves.removeFirst().perform()
     let saved = try #require(try store.load())
     #expect(saved.sleep.isSleeping)
-    #expect(saved.sleep.timeUntilTransition == 1800)
+    #expect(controller.simulation.timeUntilTransition == 1800)
     #expect(ticks.count == 1)
     try #require(saves.count == 1)
 
     time += 15
     let exit = saved.savedAt.addingTimeInterval(15)
-    controller.terminate(at: exit)
+    controller.terminate()
     #expect(saves[0].isCancelled)
     #expect(try store.load()?.savedAt == exit)
-    #expect(try store.load()?.sleep.timeUntilTransition == 1785)
+    #expect(controller.simulation.timeUntilTransition == 1785)
 }
 
 @MainActor
@@ -60,27 +61,26 @@ import Testing
     let first = PetController(
         pet: try PetSprite(), session: try store.open(), now: { .init(total: time, awake: time) })
     first.suspend()
-    time += 30 * 60
-    let exit = Date(timeIntervalSince1970: 1_800_000_000)
-    first.terminate(at: exit)
+    time += first.simulation.timeUntilTransition
+    let exit = PetController.EventTime.noon().local.date.addingTimeInterval(time)
+    first.terminate()
     let saved = try #require(try store.load())
     #expect(saved.savedAt == exit)
     #expect(saved.sleep.isSleeping)
-    #expect(saved.sleep.timeUntilTransition == 1800)
+    #expect(first.simulation.timeUntilTransition == 1800)
 
+    time += 600
     let second = PetController(
         pet: try PetSprite(), session: try store.open(),
-        launchedAt: exit.addingTimeInterval(7 * 24 * 3600),
         now: { .init(total: time, awake: time) })
     second.start(walkingTo: nil)
     let restored = second.simulation.sleep
     #expect(restored.isSleeping)
-    #expect(restored.timeUntilTransition == 1800)
-    #expect(restored.mood == .hungry)
-    #expect(abs(restored.needs.satiety - 0.1875) < 1e-12)
+    #expect(second.simulation.timeUntilTransition == 1200)
+    #expect(abs(restored.needs.satiety - (1 - 0.125 * time / 3600)) < 1e-12)
     time += 60
-    second.terminate(at: exit.addingTimeInterval(7 * 24 * 3600 + 60))
-    #expect(try store.load()?.sleep.timeUntilTransition == 1740)
+    second.terminate()
+    #expect(try store.load()?.savedAt == exit.addingTimeInterval(660))
 }
 
 @MainActor
@@ -95,41 +95,48 @@ import Testing
     #expect(abs(controller.simulation.sleep.needs.satiety - 0.1875) < 1e-12)
     time = .init(total: time.total + 60, awake: time.awake + 60)
     controller.suspend()
-    #expect(controller.simulation.sleep.timeUntilTransition == 1740)
+    #expect(!controller.simulation.sleep.isSleeping)
     #expect(abs(controller.simulation.sleep.needs.mood - (1 - 0.05 * (6.5 + 1 / 60.0))) < 1e-12)
 }
 
-private func stateJSON(version: Int, elapsed: Int) -> String {
+private func stateJSON(version: Int, elapsed: Int, sleeping: Bool = false) -> String {
     """
     {"version":\(version),"savedAt":0,
-     "sleep":{"isSleeping":false,"mood":"serene","elapsed":\(elapsed),
+     "sleep":{"isSleeping":\(sleeping),"mood":"serene","elapsed":\(elapsed),
               "phaseStart":{"satiety":1,"energy":1,"mood":1}}}
     """
 }
 
 @MainActor
-@Test func legacyStateKeepsSleepAndGainsPaletteDefaults() throws {
+@Test(arguments: [(false, 1199), (true, 2399)])
+func legacyStateKeepsSleepAndGainsPaletteDefaults(sleeping: Bool, elapsed: Int) throws {
     _ = NSApplication.shared
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
-    try Data(stateJSON(version: 1, elapsed: 300).utf8).write(to: url)
+    let json = stateJSON(version: 1, elapsed: elapsed, sleeping: sleeping)
+    try Data(json.utf8).write(to: url)
     let session = try store.open()
     let legacy = try #require(session.saved)
     #expect(legacy.coat == nil && legacy.eyes == nil)
     let controller = PetController(
-        pet: try PetSprite(), session: session, launchedAt: legacy.savedAt,
-        now: { .init(total: 0, awake: 0) })
-    controller.terminate(at: legacy.savedAt)
+        pet: try PetSprite(), session: session,
+        now: {
+            .init(
+                total: 0, awake: 0,
+                local: .init(date: legacy.savedAt, zone: TimeZone(secondsFromGMT: 7200)!))
+        })
+    controller.terminate()
     let saved = try #require(try store.load())
     #expect(saved.version == 1)
-    #expect(saved.sleep.timeUntilTransition == 900)
+    #expect(saved.sleep.needs == legacy.sleep.needs && saved.sleep.isSleeping)
     #expect(saved.coat == "ginger" && saved.eyes == "amber")
 }
 
 @MainActor
 @Test(arguments: [
     "invalid", stateJSON(version: 2, elapsed: 0), stateJSON(version: 1, elapsed: 1200),
+    stateJSON(version: 1, elapsed: 2400, sleeping: true),
     #"{"version":0}"#, #"{"version":2,"sleep":"new format"}"#,
 ])
 func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) throws {
@@ -146,3 +153,60 @@ func unreadableStateDisablesAutosaveAndIsNotOverwrittenOnQuit(json: String) thro
     controller.terminate()
     #expect(try Data(contentsOf: url) == invalid)
 }
+
+@MainActor
+@Test(arguments: [(720, "Asia/Tokyo"), (660, "Asia/Tokyo"), (600, "Unknown/Zone")])
+func unusableRoutinePreservesPetAndAutosave(wake: Int, zone: String) throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let json = """
+        {"version":1,"savedAt":43200,"coat":"silver","eyes":"green",
+         "sleep":{"isSleeping":false,"mood":"content","elapsed":3600,
+          "phaseStart":{"satiety":0.6,"energy":0.5,"mood":1},
+          "zone":{"identifier":"\(zone)"},
+          "schedule":{"day":0,"wake":\(wake),"lunch":780,"lunchEnd":840,
+                      "nap":890,"eveningNap":1120,"bedtime":1445,"nextWake":611}}}
+        """
+    try Data(json.utf8).write(to: url)
+    let store = PetStore(url: url)
+    let session = try store.open()
+    let saved = try #require(session.saved)
+    #expect(saved.sleep.schedule == nil && saved.sleep.zone == nil)
+    #expect(saved.sleep.needs.energy == 0.4)
+    var autosave: DispatchWorkItem?
+    let controller = PetController(
+        pet: try PetSprite(savedCoat: saved.coat, savedEyes: saved.eyes), session: session,
+        schedule: { _, work in autosave = work }, now: PetController.EventTime.noon)
+    defer { controller.terminate() }
+    try #require(autosave).perform()
+    let restored = try #require(try store.load())
+    #expect(restored.sleep.schedule?.isValid == true && restored.sleep.zone == .gmt)
+    #expect(restored.sleep.needs == saved.sleep.needs && restored.sleep.mood == saved.sleep.mood)
+    #expect(restored.coat == "silver" && restored.eyes == "green")
+}
+
+#if compiler(>=6.2)
+    @Test func timeZoneNotificationRefreshesTheRealClock() async {
+        // TZ влияет на весь процесс, поэтому проверяем системные часы в отдельном процессе.
+        await #expect(processExitsWith: .success) {
+            try await MainActor.run {
+                _ = NSApplication.shared
+                let overlay = try Overlay()
+                overlay.applicationDidFinishLaunching(
+                    Notification(name: NSApplication.didFinishLaunchingNotification))
+                defer {
+                    overlay.applicationWillTerminate(
+                        Notification(name: NSApplication.willTerminateNotification))
+                    overlay.scene.view?.window?.orderOut(nil)
+                }
+                let controller = try #require(overlay.scene.controller)
+                let old = controller.simulation.localTime.zone.identifier
+                let next = old == "Asia/Tokyo" ? "Europe/London" : "Asia/Tokyo"
+                setenv("TZ", next, 1)
+                NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil)
+                try #require(controller.simulation.localTime.zone.identifier == next)
+            }
+        }
+    }
+#endif

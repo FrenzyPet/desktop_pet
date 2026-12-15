@@ -1,33 +1,34 @@
-import PetCore
+import Foundation
 import Testing
+
+@testable import PetCore
 
 @Test(arguments: [0.0, 1_200, 21_599, 21_600, 21_601, 7 * 24 * 3600.0])
 func launchAndSystemSleepShareTheSameLimit(seconds: Double) {
-    var before = SleepCycle(needs: Needs(energy: 0.18))
-    before.advance(by: 15 * 60)
-    var expected = before
-    expected.advance(by: min(seconds, 6 * 3600))
-
-    let relaunched = PetSimulation(sleep: before, offlineFor: seconds)
-    var running = PetSimulation(sleep: before)
     var rng = TestRandom()
+    let start = utc(1)
+    var running = PetSimulation(at: start, using: &rng)
+    let saved = PetState(sleep: running.sleep, savedAt: start.date)
+    var launchRng = rng
+    let relaunched = PetSimulation(saved: saved, at: start.adding(seconds), using: &launchRng)
     let commands = running.handle(.resume, elapsed: seconds, systemSleep: seconds, using: &rng)
     #expect(commands.isEmpty)
-    for cycle in [relaunched.sleep, running.sleep] {
-        #expect(cycle.needs == expected.needs)
-        #expect(cycle.mood == expected.mood)
-        #expect(cycle.isSleeping == expected.isSleeping)
-        #expect(cycle.timeUntilTransition == expected.timeUntilTransition)
-    }
+    #expect(relaunched.sleep.needs == running.sleep.needs)
+    #expect(relaunched.sleep.mood == running.sleep.mood)
+    #expect(relaunched.sleep.isSleeping && running.sleep.isSleeping)
+    #expect(relaunched.timeUntilTransition == running.timeUntilTransition)
+    #expect(abs(running.sleep.needs.satiety - (1 - 0.125 * min(seconds / 3600, 6))) < 1e-12)
 }
 
-@Test func invalidAbsenceDoesNotChangeSavedState() {
-    var saved = SleepCycle()
-    saved.advance(by: 900)
+@Test func invalidAbsenceDoesNotChangeNeeds() {
+    var rng = TestRandom()
+    let time = utc(12)
+    var sleep = SleepCycle()
+    sleep.advance(by: 900)
     for interval in [-1.0, .nan, .infinity, -.infinity] {
-        let pet = PetSimulation(sleep: saved, offlineFor: interval)
-        #expect(pet.sleep.needs == saved.needs)
-        #expect(pet.sleep.timeUntilTransition == saved.timeUntilTransition)
+        let saved = PetState(sleep: sleep, savedAt: time.date.addingTimeInterval(-interval))
+        let pet = PetSimulation(saved: saved, at: time, using: &rng)
+        #expect(pet.sleep.needs == sleep.needs)
     }
 }
 

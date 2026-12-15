@@ -21,7 +21,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     init(
         store: PetStore? = nil, previewClip: String? = nil, fps: Int = 0,
-        coat: String? = nil, eyes: String? = nil, flip: Bool = false, previewMood: Mood? = nil
+        coat: String? = nil, eyes: String? = nil, flip: Bool = false, previewMood: Mood? = nil,
+        now: @escaping () -> PetController.EventTime = PetController.EventTime.current
     ) throws {
         let simulate = previewClip == nil && fps <= 0
         var session: PetStore.Session?
@@ -41,7 +42,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet, fps: fps)
         if simulate {
-            scene.controller = PetController(pet: pet, session: session)
+            scene.controller = PetController(pet: pet, session: session, now: now)
         }
     }
 
@@ -236,9 +237,16 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(systemDidWake(_:)),
             name: NSWorkspace.didWakeNotification, object: nil)
+        for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(systemDidWake(_:)), name: name, object: nil)
+        }
     }
 
     @objc private func systemDidWake(_ notification: Notification) {
+        if notification.name == .NSSystemTimeZoneDidChange {
+            NSTimeZone.resetSystemTimeZone()
+        }
         scene.controller?.systemDidWake()
     }
 
