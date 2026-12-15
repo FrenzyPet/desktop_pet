@@ -5,7 +5,7 @@ import SwiftUI
 struct PetStatus: Equatable {
     let satiety, energy, mood: Int
     let state: Mood
-    let isHidden, isNapping, isRecovering, canFeed, canPet: Bool
+    let isHidden, isNapping, isWaitingForLunch, isRecovering, canFeed, canPet: Bool
 
     @MainActor
     init(_ controller: PetController) {
@@ -17,6 +17,7 @@ struct PetStatus: Equatable {
         state = sleep.mood
         isHidden = controller.simulation.isSuspended
         isNapping = controller.simulation.isNapping
+        isWaitingForLunch = controller.simulation.isWaitingForLunch
         isRecovering = sleep.isRecovering
         canFeed = controller.canFeed
         canPet = controller.canPet
@@ -24,6 +25,7 @@ struct PetStatus: Equatable {
 
     var description: String {
         if isNapping { return "Спит" }
+        if isWaitingForLunch { return "Ждёт обеда" }
         return switch state {
         case .serene: "Безмятежен"
         case .content: "Доволен"

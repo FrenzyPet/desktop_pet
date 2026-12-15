@@ -12,11 +12,12 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
+    let lunchtime = PetController.EventTime(total: 5400, awake: 5400)
     try store.save(
         PetState(
             sleep: SleepCycle(needs: Needs(satiety: 0.1)),
-            savedAt: PetController.EventTime.noon().local.date))
-    let overlay = try Overlay(store: store, flip: left, now: PetController.EventTime.noon)
+            savedAt: lunchtime.local.date))
+    let overlay = try Overlay(store: store, flip: left, now: { lunchtime })
     let scene = overlay.scene
     let pet = scene.pet
     let controller = try #require(scene.controller)
@@ -34,6 +35,10 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let ear = CGPoint(x: -6, y: 37)
     #expect(pet.hits(ear))
     let initialX = pet.position.x
+    let waiting = try #require(scene.children.last as? SKSpriteNode)
+    let empty = try #require(waiting.texture)
+    let position = waiting.position
+    #expect(waiting !== pet && controller.currentBehavior().occupation == .lunch)
     menu.performActionForItem(at: menu.index(of: item))
     menu.update()
     #expect(!item.isEnabled)
@@ -41,6 +46,7 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     try #require(scene.children.count == 2)
     let bowl = try #require(scene.children.last as? SKSpriteNode)
     let full = try #require(bowl.texture)
+    #expect(bowl === waiting && full !== empty && bowl.position == position)
     #expect(bowl.frame.minY == scene.frame.minY)
     #expect(scene.frame.contains(bowl.frame))
     let target = bowl.position
@@ -114,4 +120,31 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     controller.resume()
     menu.update()
     #expect(item.isEnabled)
+}
+
+@MainActor
+@Test func lunchAppearsAndExpiresInPlaceWithoutRoomToWalk() throws {
+    _ = NSApplication.shared
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 128, height: 140)
+    var time = 0.0
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, _ in }, now: { .init(total: time, awake: time) })
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    #expect(scene.children.count == 1)
+    time = 90 * 60
+    let status = controller.currentStatus()
+    #expect(status.description == "Ждёт обеда" && status.canFeed && status.canPet)
+    #expect(!controller.needsUpdate && scene.children.count == 2)
+    let empty = try #require(scene.children.last as? SKSpriteNode)
+    #expect(empty !== scene.pet && scene.frame.contains(empty.frame))
+    let texture = empty.texture
+    time = 135 * 60
+    let after = controller.currentStatus()
+    #expect(after.description != "Ждёт обеда" && after.satiety == 94)
+    #expect(empty.parent == nil && scene.children.count == 1)
+    controller.feed()
+    #expect(empty.parent === scene && empty.texture !== texture && empty.hasActions())
 }

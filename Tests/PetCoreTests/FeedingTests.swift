@@ -8,7 +8,7 @@ private let floor = WorldEvent.place(
 private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
 
 @Test(arguments: [false, true])
-func onlyFinishingTheMealRefillsSatiety(left: Bool) {
+func onlyFinishingTheSnackIncreasesSatiety(left: Bool) {
     var pet = PetSimulation(facesLeft: left, sleep: SleepCycle(needs: Needs(satiety: 0.1)))
     var rng = TestRandom()
     func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
@@ -40,10 +40,10 @@ func onlyFinishingTheMealRefillsSatiety(left: Bool) {
     let finished = send(.animationFinished(.eat))
     #expect(finished.prefix(2) == [.bowl(nil), .play(.pose(.sit))])
     #expect(pet.canFeed)
-    #expect(pet.sleep.needs.satiety == 1)
-    #expect(pet.sleep.mood == .serene)
+    #expect(pet.sleep.needs.satiety == 0.2)
+    #expect(pet.sleep.mood == .hungry)
     #expect(send(.animationFinished(.eat), after: 60).isEmpty)
-    #expect(pet.sleep.needs.satiety < 1)
+    #expect(pet.sleep.needs.satiety < 0.2)
 }
 
 @Test(arguments: [false, true])
@@ -100,32 +100,50 @@ func pickingUpCancelsMealOnTheWayOrWhileEating(arrived: Bool) {
     _ = sleep.align(at: utc(2), using: &rng)
     sleep.advance(by: 900)
     let before = sleep
-    sleep.finishMeal()
+    sleep.finishMeal(.snack)
     #expect(sleep.needs.energy == before.needs.energy)
     #expect(sleep.needs.mood == before.needs.mood)
-    #expect(sleep.mood == .sleepy)
+    #expect(sleep.mood == .hungry)
     #expect(sleep.isSleeping)
     sleep.advance(by: 300)
     let data = try JSONEncoder().encode(sleep)
     var restored = try JSONDecoder().decode(SleepCycle.self, from: data)
     #expect(restored.needs == sleep.needs)
-    #expect(abs(restored.needs.satiety - (1 - 0.125 / 12)) < 1e-12)
-    restored.finishMeal()
+    #expect(abs(restored.needs.satiety - (0.1 - 0.025 / 12)) < 1e-12)
+    restored.finishMeal(.snack)
     restored.advance(by: 1200)
     _ = restored.align(at: utc(12), using: &rng)
     #expect(!restored.isSleeping)
-    #expect(abs(restored.needs.satiety - (1 - 0.125 / 3)) < 1e-12)
+    #expect(abs(restored.needs.satiety - (0.2 - 0.025 * 1500 / 3600)) < 1e-12)
     restored.advance(by: 600)
-    #expect(restored.needs.satiety == 0.9375)
+    #expect(abs(restored.needs.satiety - (0.2 - 0.025 * 2100 / 3600)) < 1e-12)
 }
 
-@Test(arguments: [-1, 101])
-func rejectsMealOutsideElapsedPhase(fedAt: Int) {
+@Test(arguments: [
+    #""fedAt":-1"#, #""fedAt":101"#,
+    #""satietyChange":{"at":101,"level":0.5}"#,
+    #""satietyChange":{"at":10,"level":1.1}"#,
+])
+func rejectsMealOutsideElapsedPhaseOrSatietyRange(field: String) {
     let json = """
-        {"isSleeping":false,"mood":"serene","elapsed":100,"fedAt":\(fedAt),
+        {"isSleeping":false,"mood":"serene","elapsed":100,\(field),
          "phaseStart":{"satiety":1,"energy":1,"mood":1}}
         """
     #expect(throws: DecodingError.self) {
         try JSONDecoder().decode(SleepCycle.self, from: Data(json.utf8))
     }
+}
+
+@Test(arguments: [true, false])
+func oldSaveKeepsSatietyAtExitAndUsesNewRateAfterward(fed: Bool) throws {
+    let json = """
+        {"isSleeping":false,"mood":"content","elapsed":900,\(fed ? "\"fedAt\":300," : "")
+         "phaseStart":{"satiety":0.5,"energy":1,"mood":1}}
+        """
+    let old = try JSONDecoder().decode(SleepCycle.self, from: Data(json.utf8))
+    let expected = fed ? 1 - 0.125 / 6 : 0.5 - 0.125 / 4
+    #expect(abs(old.needs.satiety - expected) < 1e-12)
+    var restored = try JSONDecoder().decode(SleepCycle.self, from: JSONEncoder().encode(old))
+    restored.advance(by: 3600)
+    #expect(abs(restored.needs.satiety - (expected - 0.025)) < 1e-12)
 }

@@ -44,7 +44,7 @@ struct DaySchedule: Codable, Equatable, Sendable {
     static func phase(
         at time: LocalTime, schedule: inout DaySchedule?,
         using rng: inout some RandomNumberGenerator
-    ) -> (sleeping: Bool, until: Date) {
+    ) -> (sleeping: Bool, until: Date, lunch: Range<Date>) {
         let calendar = time.calendar
         // Номер дня нужен именно для местной даты. Полночь в UTC+2 ещё приходится
         // на предыдущую дату по UTC. Смещение берём для самого события, включая DST.
@@ -82,14 +82,15 @@ struct DaySchedule: Codable, Equatable, Sendable {
         }
         // Сравниваем с тем же моментом, на который ставим таймер. При осеннем
         // повторе часа отбой в первые 23:15 уже прошёл, даже если на часах снова 23:00.
+        let lunch = date(plan.lunch)..<date(plan.lunchEnd)
         let phases = [
             (plan.wake, true), (plan.nap, false), (plan.nap + napMinutes, true),
             (plan.eveningNap, false), (plan.eveningNap + napMinutes, true), (plan.bedtime, false),
         ]
         for (end, sleeping) in phases {
             let deadline = date(end)
-            if time.date < deadline { return (sleeping, deadline) }
+            if time.date < deadline { return (sleeping, deadline, lunch) }
         }
-        return (true, date(1440 + plan.nextWake))
+        return (true, date(1440 + plan.nextWake), lunch)
     }
 }

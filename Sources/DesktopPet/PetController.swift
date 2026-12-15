@@ -209,10 +209,12 @@ final class PetController {
                 pet.position = CGPoint(x: x, y: y)
                 (pet.scene as? OverlayScene)?.requestFrame()
             case .bowl(let placement):
+                (pet.scene as? OverlayScene)?.requestFrame()
                 guard let placement, let bowl else {
                     bowl?.remove()
                     continue
                 }
+                bowl.show(empty: placement.isEmpty)
                 let node = bowl.node
                 node.setScale(abs(pet.xScale))
                 // Миска стоит перед лапами, под мордочкой, в пределах кадра кота.

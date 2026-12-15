@@ -1,5 +1,11 @@
 import Foundation
 
+/// Порцию выбираем при подаче, даже если к концу еды перерыв уже закончился.
+enum Portion {
+    case snack
+    case lunch(day: Int)
+}
+
 /// Дневные дремоты и ночной сон меняют одну и ту же фазу потребностей.
 public struct SleepCycle: Codable, Sendable {
     // До M3 в сохранениях версии 1 расписания не было.
@@ -12,19 +18,22 @@ public struct SleepCycle: Codable, Sendable {
     public var isRecovering: Bool { upsetRemaining != nil }
     private var phaseStart: Needs
     private var elapsed: TimeInterval = 0
-    // Время последней еды от начала фазы. До первого кормления ключа в JSON нет.
-    private var fedAt: TimeInterval?
+    private(set) var lunch: Range<Date>?
+    private(set) var lastLunchDay: Int?
+    private var satietyChange: Needs.Change
     // После поглаживания только шкала настроения получает новую точку отсчёта.
-    private var moodChange: Needs.MoodChange?
+    private var moodChange: Needs.Change?
 
     public init(needs: Needs = Needs()) {
         phaseStart = needs
+        satietyChange = .init(at: 0, level: needs.satiety)
         baseMood = Mood(needs: needs)
         isSleeping = false
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schedule, zone, isSleeping, phaseStart, elapsed, fedAt, moodChange, upsetRemaining
+        case schedule, zone, isSleeping, phaseStart, elapsed, satietyChange, moodChange,
+            upsetRemaining, lastLunchDay
         case baseMood = "mood"
     }
 
@@ -39,8 +48,8 @@ public struct SleepCycle: Codable, Sendable {
         }
         phaseStart = try values.decode(Needs.self, forKey: .phaseStart)
         elapsed = try values.decode(TimeInterval.self, forKey: .elapsed)
-        fedAt = try values.decodeIfPresent(TimeInterval.self, forKey: .fedAt)
-        moodChange = try values.decodeIfPresent(Needs.MoodChange.self, forKey: .moodChange)
+        lastLunchDay = try? values.decode(Int.self, forKey: .lastLunchDay)
+        moodChange = try values.decodeIfPresent(Needs.Change.self, forKey: .moodChange)
         // План можно выбрать заново. В первых сборках с расписанием пояс ещё не сохраняли.
         let savedZone = try? values.decode(TimeZone.self, forKey: .zone)
         if let plan = try? values.decode(DaySchedule.self, forKey: .schedule), plan.isValid,
@@ -56,9 +65,26 @@ public struct SleepCycle: Codable, Sendable {
             throw DecodingError.dataCorruptedError(
                 forKey: .elapsed, in: values, debugDescription: "Время вне текущей фазы сна")
         }
-        if let fedAt, !(0...elapsed).contains(fedAt) {
-            throw DecodingError.dataCorruptedError(
-                forKey: .fedAt, in: values, debugDescription: "Время еды вне прошедшей части фазы")
+        if let change = try values.decodeIfPresent(Needs.Change.self, forKey: .satietyChange) {
+            guard (0...elapsed).contains(change.at), (0...1).contains(change.level) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .satietyChange, in: values,
+                    debugDescription: "Недопустимое время или значение сытости")
+            }
+            satietyChange = change
+        } else {
+            // До перекусов любая еда давала 100%. Сохраняем показания на момент выхода,
+            // чтобы новая скорость убывания не вернула уже потраченную сытость.
+            enum LegacyKeys: CodingKey { case fedAt }
+            let old = try decoder.container(keyedBy: LegacyKeys.self)
+            let fedAt = try old.decodeIfPresent(TimeInterval.self, forKey: .fedAt)
+            if let fedAt, !(0...elapsed).contains(fedAt) {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .fedAt, in: old, debugDescription: "Время еды вне прошедшей части фазы")
+            }
+            let start = fedAt == nil ? phaseStart.satiety : 1
+            let level = start - 0.125 * ((elapsed - (fedAt ?? 0)) / 3600)
+            satietyChange = .init(at: elapsed, level: max(0, level))
         }
         if let moodChange,
             !(0...elapsed).contains(moodChange.at) || !(0...1).contains(moodChange.level)
@@ -72,10 +98,11 @@ public struct SleepCycle: Codable, Sendable {
     mutating func align(at time: LocalTime, using rng: inout some RandomNumberGenerator) -> Date {
         zone = time.zone
         let phase = DaySchedule.phase(at: time, schedule: &schedule, using: &rng)
+        lunch = phase.lunch
         if isSleeping != phase.sleeping {
             phaseStart = baseNeeds
             elapsed = 0
-            fedAt = nil
+            satietyChange = .init(at: 0, level: phaseStart.satiety)
             moodChange = nil
             isSleeping = phase.sleeping
         }
@@ -86,7 +113,7 @@ public struct SleepCycle: Codable, Sendable {
     private var baseNeeds: Needs {
         var current = phaseStart
         current.advance(
-            by: elapsed, sleeping: isSleeping, fedAt: fedAt, moodChange: moodChange)
+            by: elapsed, sleeping: isSleeping, satietyChange: satietyChange, moodChange: moodChange)
         return current
     }
 
@@ -110,8 +137,14 @@ public struct SleepCycle: Codable, Sendable {
         return current
     }
 
-    mutating func finishMeal() {
-        fedAt = elapsed
+    mutating func finishMeal(_ portion: Portion) {
+        switch portion {
+        case .snack:
+            satietyChange = .init(at: elapsed, level: min(1, baseNeeds.satiety + 0.1))
+        case .lunch(let day):
+            satietyChange = .init(at: elapsed, level: 1)
+            lastLunchDay = day
+        }
         baseMood.update(for: baseNeeds)
     }
 

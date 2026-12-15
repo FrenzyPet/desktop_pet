@@ -71,7 +71,7 @@ private let timer = WorldEvent.idlePauseFinished
     #expect(send(.frame(delta: 3)).contains(.play(.eat)))
     checkMealIsProtected()
     #expect(send(.animationFinished(.eat)).contains(.bowl(nil)))
-    #expect(pet.sleep.needs == Needs(satiety: 1, mood: 0.5))
+    #expect(pet.sleep.needs == Needs(satiety: 0.2 + 0.1, mood: 0.5))
     #expect(pet.canFeed && pet.canPet)
 }
 

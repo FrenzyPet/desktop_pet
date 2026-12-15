@@ -104,6 +104,7 @@ extension BehaviorSnapshot.Occupation {
         case .stroll: "Прогулка"
         case .sleep: "Сон"
         case .waking: "Пробуждение"
+        case .lunch: "Ждёт обеда"
         case .meal: "Кормление"
         case .petting: "Поглаживание"
         case .pickup: "Перенос"

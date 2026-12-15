@@ -2,7 +2,7 @@ import Testing
 
 @testable import PetCore
 
-@Test func sixHoursWithoutFoodMakeSenecaHungry() {
+@Test func sixHoursWithoutFoodLeaveSenecaContent() {
     var needs = Needs()
     var mood = Mood(needs: needs)
     #expect(mood == .serene)
@@ -11,7 +11,7 @@ import Testing
     #expect(mood == .content)
     needs.advance(by: 3 * 3600, sleeping: false)
     mood.update(for: needs)
-    #expect(mood == .hungry)
+    #expect(mood == .content)
 }
 
 @Test(arguments: [
