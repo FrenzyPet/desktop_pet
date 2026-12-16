@@ -415,7 +415,9 @@ final class OverlayScene: SKScene {
         case .mouseMoved:
             // После системного перетаскивания монитор может пропустить mouseUp.
             cancelMouseInteraction()
-            if let point = localPoint(event), hitsPet(at: point) {
+            let point = localPoint(event)
+            if let point { controller?.moveCursor(at: point, in: frame) }
+            if let point, hitsPet(at: point) {
                 controller?.movePointer(over: point, at: event.timestamp)
             } else {
                 controller?.endStroke()

@@ -106,7 +106,7 @@ final class PetController {
         stroke = nil
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
-        let tail = width * pet.anchorPoint.x
+        let tail = CGFloat(pet.manifest.pivot.x) * abs(pet.xScale)
         let nose = width - tail
         func range(_ left: CGFloat, _ right: CGFloat) -> ClosedRange<Double> {
             guard visible.width >= width else { return Double(visible.midX)...Double(visible.midX) }
@@ -163,6 +163,15 @@ final class PetController {
         stroke = nil
     }
 
+    func moveCursor(at point: CGPoint, in screen: CGRect) {
+        guard simulation.watchesCursor else { return }
+        let inset = pet.xScale < 0 ? point.x - screen.minX : screen.maxX - point.x
+        send(
+            .cursorAtEdge(
+                inset: screen.contains(point) ? inset / abs(pet.xScale) : .infinity,
+                height: (point.y - pet.position.y) / pet.yScale))
+    }
+
     func pickUp(at point: CGPoint) {
         send(.pickUp(x: point.x, y: point.y))
     }
@@ -217,6 +226,7 @@ final class PetController {
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
         if !simulation.canPet { stroke = nil }
+        if case .cursorAtEdge = event, commands.isEmpty { return }
         var turned = false
         for command in commands {
             switch command {

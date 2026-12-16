@@ -35,18 +35,32 @@ private struct Game {
         let commands = send(.animationFinished(sit))
         try #require(commands.first == .play(.pose(.hide)))
         guard case .schedule(.after(let delay)) = commands.last else {
-            Issue.record("Нет таймера возврата")
+            Issue.record("Нет таймера пряток")
             return 0
         }
         return delay
+    }
+
+    @discardableResult
+    mutating func peek() throws -> Double {
+        let pause = try hide()
+        try #require((4...7).contains(pause))
+        let commands = send(.idlePauseFinished, after: pause)
+        try #require(commands.first == .play(.idleClip("peekEars")))
+        guard case .schedule(.after(let remaining)) = commands.last else {
+            Issue.record("Нет таймера возврата")
+            return 0
+        }
+        return remaining
     }
 }
 
 @Test(arguments: [false, true])
 func hidingEndsInOneWalkBackToTheDesktop(left: Bool) throws {
     var game = Game(left: left)
-    let delay = try game.hide()
-    #expect((120...240).contains(delay))
+    let start = game.pet.localTime.date
+    let delay = try game.peek()
+    #expect((120...240).contains(delay + game.pet.localTime.date.timeIntervalSince(start)))
     #expect(game.snapshot.occupation == .hiding)
     #expect(!game.pet.isSuspended && !game.pet.canPet && game.pet.canFeed)
     #expect(game.send(.pet).isEmpty)
@@ -68,8 +82,9 @@ func hidingEndsInOneWalkBackToTheDesktop(left: Bool) throws {
 @Test func hideTimerIsShortenedForSleepAndLunch() throws {
     var nap = Game(at: utc(14, 20))
     nap.send(.status, after: nap.pet.timeUntilTransition - 30)
-    #expect(try nap.hide() == 30)
-    #expect(nap.send(.idlePauseFinished, after: 30).contains(.play(stand)))
+    let untilNap = try nap.peek()
+    #expect(abs(untilNap - nap.pet.timeUntilTransition) < 0.001)
+    #expect(nap.send(.idlePauseFinished, after: untilNap).contains(.play(stand)))
     #expect(!nap.pet.isNapping)
     nap.send(.animationFinished(stand))
     #expect(nap.send(.frame(delta: 5)).contains(.play(sit)))
@@ -78,8 +93,9 @@ func hidingEndsInOneWalkBackToTheDesktop(left: Bool) throws {
     var lunch = Game()
     let start = try #require(lunch.pet.sleep.lunch?.lowerBound)
     lunch.send(.status, after: start.timeIntervalSince(lunch.pet.localTime.date) - 25)
-    #expect(try lunch.hide() == 25)
-    #expect(lunch.send(.idlePauseFinished, after: 25).contains(.play(stand)))
+    let untilLunch = try lunch.peek()
+    #expect(abs(untilLunch - start.timeIntervalSince(lunch.pet.localTime.date)) < 0.001)
+    #expect(lunch.send(.idlePauseFinished, after: untilLunch).contains(.play(stand)))
     lunch.send(.animationFinished(stand))
     lunch.send(.frame(delta: 5))
     #expect(
@@ -219,4 +235,102 @@ func anotherOverstrokeHasItsOwnWindow(seconds: Double) {
     brain.reset(after: .meal)
     wait()
     #expect(reason(.serene) == nil)
+}
+
+@Test(arguments: [("reachHigh", 41.0), ("reachLow", 10.0), ("peekAgain", 100.0)])
+func senecaDucksOnceAndReachesOnlyIfTheCursorStayedNearby(reply: String, height: Double) throws {
+    var game = Game()
+    let remaining = try game.peek()
+    let watched = PetCommand.Animation.idleClip("peek")
+    #expect(game.send(.animationFinished(.idleClip("peekEars")), after: 2).first == .play(watched))
+    #expect(game.pet.watchesCursor && !game.pet.canPet && game.pet.canFeed)
+    // Изначально рядом, удаляется, стоит, проходит высоко над котом.
+    for event in [
+        WorldEvent.cursorAtEdge(inset: 10, height: 25),
+        .cursorAtEdge(inset: 20, height: 25), .cursorAtEdge(inset: 20, height: 25),
+        .cursorAtEdge(inset: 5, height: 130), .cursorAtEdge(inset: -1, height: 25),
+        .cursorAtEdge(inset: 48, height: 25),
+    ] {
+        #expect(game.send(event).isEmpty)
+    }
+    let duck = PetCommand.Animation.idleClip("duck")
+    #expect(
+        game.send(.cursorAtEdge(inset: 40, height: 25), after: 1) == [
+            .play(duck), .schedule(.after(remaining - 3)),
+        ])
+    #expect(game.send(.animationFinished(watched)).isEmpty)
+    #expect(game.send(.cursorAtEdge(inset: 24, height: height), after: 1).isEmpty)
+    #expect(
+        game.send(.animationFinished(duck)) == [
+            .play(.idleClip(reply)), .schedule(.after(remaining - 4)),
+        ])
+    #expect(!game.pet.watchesCursor)
+    #expect(game.send(.cursorAtEdge(inset: 15, height: 20)).isEmpty)
+    #expect(
+        game.send(.animationFinished(.idleClip(reply)), after: 2).first
+            == .play(.idleClip("retreat")))
+    let tail = game.send(.animationFinished(.idleClip("retreat")), after: 1)
+    #expect(tail.first == .play(.pose(.hide)))
+    guard case .schedule(.after(let delay)) = tail.last else {
+        Issue.record("Нет следующей паузы")
+        return
+    }
+    #expect((22...38).contains(delay))
+    #expect(
+        game.send(.idlePauseFinished, after: delay) == [
+            .play(.idleClip("peekEars")), .schedule(.after(remaining - 7 - delay)),
+        ])
+}
+
+@Test func aloneOrOverstimulatedSenecaKeepsHisTailOut() {
+    var rng = TestRandom()
+    for reason in [BehaviorSnapshot.HidingReason.solitude, .overstimulated, .game] {
+        let hiding = Hiding(seconds: 180, reason: reason, temperament: Temperament(), using: &rng)
+        if reason == .game {
+            #expect((4...7).contains(hiding.delay))
+        } else {
+            #expect(hiding.delay == 180)
+        }
+        #expect(!hiding.watchesCursor)
+    }
+}
+
+@Test func anApproachDuringTheEarTwitchLetsTheFaceAppearBeforeDucking() throws {
+    var game = Game()
+    try game.peek()
+    #expect(game.send(.cursorAtEdge(inset: 88, height: 25)).isEmpty)
+    #expect(game.send(.cursorAtEdge(inset: 30, height: 25)).isEmpty)
+    #expect(game.send(.animationFinished(.idleClip("peekEars"))).first == .play(.idleClip("duck")))
+    game.send(.cursorAtEdge(inset: .infinity, height: 25))
+    #expect(game.send(.animationFinished(.idleClip("duck"))).first == .play(.idleClip("peekAgain")))
+}
+
+@Test func withoutAnApproachSenecaWithdrawsAndStillComesBackOnTime() throws {
+    var game = Game()
+    let remaining = try game.peek()
+    game.send(.animationFinished(.idleClip("peekEars")), after: 2)
+    #expect(
+        game.send(.animationFinished(.idleClip("peek")), after: 8).first
+            == .play(.idleClip("retreat")))
+    game.send(.animationFinished(.idleClip("retreat")), after: 1)
+    #expect(game.send(.idlePauseFinished, after: remaining - 11).contains(.play(stand)))
+    #expect(!game.pet.watchesCursor)
+}
+
+@Test func peekingStillAllowsPickupFoodAndInterruptions() throws {
+    var game = Game()
+    try game.peek()
+    game.send(.animationFinished(.idleClip("peekEars")))
+    let snapshot = game.snapshot
+    #expect(game.send(.pet).isEmpty)
+    #expect(game.send(area).isEmpty)
+    #expect(game.snapshot == snapshot)
+    for event in [WorldEvent.pickUp(x: 590, y: 80), .feed, .systemWake, .resume] {
+        var copy = game
+        if event == .resume { copy.send(.suspend) }
+        copy.send(event)
+        #expect(!copy.pet.watchesCursor && copy.snapshot.occupation != .hiding)
+        #expect(copy.send(.animationFinished(.idleClip("peek"))).isEmpty)
+        #expect(copy.send(.cursorAtEdge(inset: 20, height: 25)).isEmpty)
+    }
 }

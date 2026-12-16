@@ -1,5 +1,5 @@
 /// Сценарий живёт только до завершения или замены другим занятием.
-/// Каждый шаг ждёт ровно одного события — конца клипа, прибытия или таймера.
+/// В укрытии клипы и движения курсора меняют позу до срабатывания таймера выхода.
 struct Activity {
     /// Порядок от низшего к высшему. Приоритет сохраняется на всех шагах сценария.
     enum Priority: Comparable {
@@ -14,7 +14,7 @@ struct Activity {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
         case loaf(seconds: Double)
-        case hide(seconds: Double)
+        case hide(Hiding)
         case idleClip(String)
         case wake(WakeGesture)
         case purr
@@ -25,7 +25,7 @@ struct Activity {
             case .transition(let from, let to): .transition(from: from, to: to)
             case .walk: .pose(.walk)
             case .loaf: .pose(.loaf)
-            case .hide: .pose(.hide)
+            case .hide(let hiding): hiding.animation
             case .idleClip(let name): .idleClip(name)
             case .wake(let gesture): .idleClip(gesture.rawValue)
             case .purr: .idleClip("purr")
@@ -35,7 +35,7 @@ struct Activity {
     }
 
     let priority: Priority
-    let step: Step
+    var step: Step
     private let remaining: ArraySlice<Step>
 
     init(_ priority: Priority, _ step: Step, then remaining: ArraySlice<Step> = []) {
@@ -82,11 +82,11 @@ struct Activity {
     }
 
     static func hide(
-        _ path: Walk, for seconds: Double, from pose: PetCommand.Pose, priority: Priority
+        _ path: Walk, at shelter: Hiding, from pose: PetCommand.Pose, priority: Priority
     ) -> Activity {
         let stand = Step.transition(from: .sit, to: .walk)
         var steps: [Step] = [
-            stand, .walk(path), .transition(from: .walk, to: .sit), .hide(seconds: seconds),
+            stand, .walk(path), .transition(from: .walk, to: .sit), .hide(shelter),
         ]
         if pose == .loaf { steps.insert(.transition(from: .loaf, to: .sit), at: 0) }
         return Activity(priority, steps[0], then: steps.dropFirst())

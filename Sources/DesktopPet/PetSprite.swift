@@ -29,6 +29,7 @@ struct AnimationManifest: Decodable {
 
         let loop: Bool
         let frames: [Frame]
+        var pivotX: Int?
     }
 
     let sheet: String
@@ -46,7 +47,7 @@ struct AnimationManifest: Decodable {
 
         let count = (sheetWidth / width) * (sheetHeight / height)
         for (name, clip) in clips {
-            guard !clip.frames.isEmpty,
+            guard !clip.frames.isEmpty, (0...width).contains(clip.pivotX ?? pivot.x),
                 clip.frames.allSatisfy({ (0..<count).contains($0.index) && $0.ms > 0 })
             else { throw SpriteError.invalidClip(name) }
         }
@@ -192,6 +193,8 @@ final class PetSprite: SKSpriteNode {
         removeAction(forKey: "clip")
         pauseTimedClip()
         timedClip = nil
+        // Для вытянутой лапы нужно больше места перед краем, чем для хвоста.
+        anchorPoint.x = CGFloat(clip.pivotX ?? manifest.pivot.x) / CGFloat(manifest.width)
         show(clip.frames[0])
         (scene as? OverlayScene)?.requestFrame()
         if clip.loop && clip.frames.count == 1 { return }
@@ -269,7 +272,7 @@ final class PetSprite: SKSpriteNode {
     func hits(_ point: CGPoint) -> Bool {
         let w = manifest.width
         let h = manifest.height
-        let x = point.x + CGFloat(manifest.pivot.x)
+        let x = point.x + anchorPoint.x * CGFloat(w)
         let y = point.y + CGFloat(manifest.pivot.y)
         guard x >= 0, x < CGFloat(w), y >= 0, y < CGFloat(h) else { return false }
         // Строки PNG идут сверху вниз, локальная ось Y спрайта направлена вверх.

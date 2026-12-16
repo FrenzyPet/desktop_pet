@@ -76,6 +76,27 @@ struct PetMotion {
 
     mutating func advanceMemory(by seconds: Double) {
         brain?.advance(by: seconds)
+        shelter?.advance(by: seconds)
+    }
+
+    private var shelter: Hiding? {
+        get {
+            guard case .hide(let shelter) = step else { return nil }
+            return shelter
+        }
+        set {
+            guard case .acting(var activity) = state, let newValue else { return }
+            activity.step = .hide(newValue)
+            state = .acting(activity)
+        }
+    }
+
+    var watchesCursor: Bool { shelter?.watchesCursor == true }
+    var inShelter: Bool { shelter != nil }
+
+    mutating func moveCursor(inset: Double, height: Double) {
+        guard let temperament = brain?.temperament else { return }
+        shelter?.moveCursor(inset: inset, height: height, radius: temperament.peekRadius)
     }
 
     var occupation: BehaviorSnapshot.Occupation {
@@ -198,7 +219,8 @@ struct PetMotion {
         case .acting(let activity):
             switch activity.step {
             case .walk: .frame
-            case .loaf(let seconds), .hide(let seconds): .after(min(untilPhaseChange, seconds))
+            case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
+            case .hide(let shelter): .after(min(untilPhaseChange, shelter.delay))
             default: .none
             }
         case .held, .landing, .curlingUp, .wakingUp: .none
@@ -264,13 +286,13 @@ struct PetMotion {
         let rightDistance = hiding.right.map { $0 - x } ?? .infinity
         let goLeft = leftDistance == rightDistance ? facesLeft : leftDistance < rightDistance
         guard let target = hiding.target(facingLeft: goLeft),
-            let seconds = brain?.hide(reason: reason, using: &rng)
+            let shelter = brain?.hide(reason: reason, using: &rng)
         else { return }
         facesLeft = goLeft
         clampPosition()
         let priority: Activity.Priority = reason == .overstimulated ? .petting : .play
         state = .acting(
-            .hide(Walk(from: x, to: target), for: seconds, from: carePose, priority: priority))
+            .hide(Walk(from: x, to: target), at: shelter, from: carePose, priority: priority))
     }
 
     /// При развороте сохраняем видимую ширину кадра. Точка опоры у спрайта не по центру.
@@ -468,7 +490,8 @@ struct PetMotion {
             state = .sitting
         case .acting(let activity):
             switch activity.step {
-            case .walk, .loaf, .hide: break
+            case .walk, .loaf: break
+            case .hide: shelter?.finishClip()
             case .eat:
                 guard let portion = meal?.portion else { return nil }
                 meal = nil
@@ -495,7 +518,12 @@ struct PetMotion {
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
         using rng: inout some RandomNumberGenerator
     ) {
-        if case .hide = step {
+        if inShelter {
+            if let temperament = brain?.temperament,
+                shelter?.startPeekIfDue(temperament: temperament, using: &rng) == true
+            {
+                return
+            }
             comeBack()
             return
         }
