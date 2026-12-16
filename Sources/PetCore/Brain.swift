@@ -25,6 +25,7 @@ struct Temperament {
     var solitudeChance = 0.04
     var firstPeek = 4.0...7.0
     var peekInterval = 22.0...38.0
+    var peekWindow = 15.0  // До 14 секунд, если подвести курсор в самом конце взгляда.
     var peekRadius = 48.0  // В пикселях спрайта от края на высоте морды.
 
     func allowsExtraWalk(energy: Double, mood: Mood, localHour: Int) -> Bool {

@@ -79,6 +79,36 @@ func hidingEndsInOneWalkBackToTheDesktop(left: Bool) throws {
     #expect(game.snapshot.occupation == .idle && game.pet.canPet)
 }
 
+@Test func shortFinalPauseKeepsTheTailOutUntilTheOriginalExitTime() throws {
+    var game = Game()
+    let remaining = try game.peek()
+    game.send(.animationFinished(.idleClip("peekEars")), after: 2)
+    game.send(.animationFinished(.idleClip("peek")), after: 8)
+    let tail = game.send(.animationFinished(.idleClip("retreat")), after: 1)
+    guard case .schedule(.after(let pause)) = tail.last else {
+        Issue.record("Нет следующей паузы")
+        return
+    }
+    // Запоздалый таймер оставил всего секунду на сценку.
+    #expect(pause < remaining - 12)
+    #expect(game.send(.idlePauseFinished, after: remaining - 12) == [.schedule(.after(1))])
+    #expect(game.snapshot.animation == .pose(.hide))
+    #expect(game.send(.idlePauseFinished, after: 1).contains(.play(stand)))
+}
+
+@Test func skipsAPeekThatWouldBeCutShortByTheEndOfHidingOrANap() throws {
+    var rng = TestRandom()
+    let temperament = Temperament(firstPeek: 5...5)
+    let short = Hiding(seconds: 19, reason: .game, temperament: temperament, using: &rng)
+    let long = Hiding(seconds: 21, reason: .game, temperament: temperament, using: &rng)
+    #expect(short.delay() == 19)
+    #expect(long.delay() == 5)
+    var nap = Game(at: utc(14, 20))
+    nap.send(.status, after: nap.pet.timeUntilTransition - 10)
+    #expect(try nap.hide() == 10)
+    #expect(nap.send(.idlePauseFinished, after: 10).contains(.play(stand)))
+}
+
 @Test func hideTimerIsShortenedForSleepAndLunch() throws {
     var nap = Game(at: utc(14, 20))
     nap.send(.status, after: nap.pet.timeUntilTransition - 30)
@@ -287,9 +317,9 @@ func senecaDucksOnceAndReachesOnlyIfTheCursorStayedNearby(reply: String, height:
     for reason in [BehaviorSnapshot.HidingReason.solitude, .overstimulated, .game] {
         let hiding = Hiding(seconds: 180, reason: reason, temperament: Temperament(), using: &rng)
         if reason == .game {
-            #expect((4...7).contains(hiding.delay))
+            #expect((4...7).contains(hiding.delay()))
         } else {
-            #expect(hiding.delay == 180)
+            #expect(hiding.delay() == 180)
         }
         #expect(!hiding.watchesCursor)
     }

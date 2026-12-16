@@ -286,7 +286,8 @@ public struct PetSimulation {
             if sleep.isSleeping || crossedPhase { break }
             if startLunchHintIfDue(userIdle: userIdle, using: &rng) { break }
             motion.idlePauseFinished(
-                sleep: sleep, localHour: localTime.hour, lunch: expectsLunch, using: &rng)
+                sleep: sleep, localHour: localTime.hour, lunch: expectsLunch,
+                untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }
 
         if hasStarted && !isSuspended {

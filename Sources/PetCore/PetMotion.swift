@@ -220,7 +220,7 @@ struct PetMotion {
             switch activity.step {
             case .walk: .frame
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
-            case .hide(let shelter): .after(min(untilPhaseChange, shelter.delay))
+            case .hide(let shelter): .after(shelter.delay(untilPhaseChange: untilPhaseChange))
             default: .none
             }
         case .held, .landing, .curlingUp, .wakingUp: .none
@@ -516,15 +516,16 @@ struct PetMotion {
 
     mutating func idlePauseFinished(
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
+        untilPhaseChange: Double = .infinity,
         using rng: inout some RandomNumberGenerator
     ) {
-        if inShelter {
-            if let temperament = brain?.temperament,
-                shelter?.startPeekIfDue(temperament: temperament, using: &rng) == true
-            {
-                return
+        if let shelter {
+            if shelter.isOver {
+                comeBack()
+            } else if let temperament = brain?.temperament {
+                self.shelter?.startPeekIfDue(
+                    untilPhaseChange: untilPhaseChange, temperament: temperament, using: &rng)
             }
-            comeBack()
             return
         }
         if case .loaf = step {

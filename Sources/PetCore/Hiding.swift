@@ -5,6 +5,7 @@ struct Hiding {
     }
 
     private var remaining: Double
+    private let peekWindow: Double
     private var untilPeek = Double.infinity
     private var clip: Clip?
     private var reach: Clip?
@@ -15,12 +16,22 @@ struct Hiding {
         using rng: inout some RandomNumberGenerator
     ) {
         remaining = seconds
+        peekWindow = temperament.peekWindow
         if reason == .game || reason == nil {
             untilPeek = Double.random(in: temperament.firstPeek, using: &rng)
         }
     }
 
-    var delay: Double { clip == nil ? min(remaining, untilPeek) : remaining }
+    var isOver: Bool { remaining == 0 }
+
+    private func canPeek(before deadline: Double) -> Bool {
+        clip == nil && untilPeek + peekWindow <= min(remaining, deadline)
+    }
+
+    func delay(untilPhaseChange: Double = .infinity) -> Double {
+        canPeek(before: untilPhaseChange) ? untilPeek : min(remaining, untilPhaseChange)
+    }
+
     var animation: PetCommand.Animation { clip.map { .idleClip($0.rawValue) } ?? .pose(.hide) }
     var watchesCursor: Bool { clip == .peekEars || clip == .peek || clip == .duck }
 
@@ -31,14 +42,15 @@ struct Hiding {
     }
 
     mutating func startPeekIfDue(
-        temperament: Temperament, using rng: inout some RandomNumberGenerator
-    ) -> Bool {
-        guard clip == nil, untilPeek < remaining else { return false }
+        untilPhaseChange: Double, temperament: Temperament,
+        using rng: inout some RandomNumberGenerator
+    ) {
+        // Таймер мог опоздать. Если сценка уже не помещается, дожидаемся выхода с хвостом.
+        guard canPeek(before: untilPhaseChange) else { return }
         untilPeek = Double.random(in: temperament.peekInterval, using: &rng)
         lastDistanceSquared = nil
         reach = nil
         clip = .peekEars
-        return true
     }
 
     /// Расстояние от своего края и высота над полом в пикселях спрайта.
