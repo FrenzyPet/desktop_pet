@@ -182,7 +182,9 @@ public struct PetSimulation {
     private mutating func startLunchHintIfDue(
         userIdle: Double, using rng: inout some RandomNumberGenerator
     ) -> Bool {
-        guard expectsLunch, let temperament = motion.brain?.temperament,
+        guard let lunch = pendingLunch, lunch.contains(localTime.date),
+            let temperament = motion.brain?.temperament,
+            lunch.upperBound.timeIntervalSince(localTime.date) >= temperament.lunchHintWindow,
             lunchWait >= temperament.lunchPatience, sleep.lunchHintRemaining == nil,
             sleep.needs.satiety <= Mood.hungryThreshold, (0..<120).contains(userIdle),
             motion.hintAtLunch()

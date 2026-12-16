@@ -16,6 +16,7 @@ struct Temperament {
     var extraWalkChance = 0.08
     var lunchPatience = 5.0 * 60
     var lunchHintInterval = (20.0 * 60)...(30.0 * 60)
+    var lunchHintWindow = 15.0  // На сценку с миской и ответ хозяина.
 
     func allowsExtraWalk(energy: Double, mood: Mood, localHour: Int) -> Bool {
         guard activeHours.contains(localHour), energy >= extraWalkEnergy else { return false }

@@ -107,6 +107,18 @@ func hungrySenecaWaitsQuietlyUntilOwnerReturns(idle: Double) throws {
     }
 }
 
+@Test(arguments: [0.7, 14.99, 15.0])
+func lunchHintLeavesTimeToFeedBeforeTheBreakEnds(secondsLeft: Double) throws {
+    var scene = LunchScene(satiety: 0.1)
+    scene.send(.start(walkingTo: nil))
+    try scene.arrive()
+    let end = try #require(scene.pet.sleep.lunch?.upperBound)
+    let wait = end.timeIntervalSince(scene.pet.localTime.date) - secondsLeft
+    let commands = scene.pause(after: wait)
+    #expect(commands.contains(.play(hint)) == (secondsLeft >= 15))
+    #expect((scene.pet.sleep.lunchHintRemaining != nil) == (secondsLeft >= 15))
+}
+
 @Test func lunchHintDoesNotResumeOrOutliveTheBowl() throws {
     var scene = LunchScene(satiety: 0.1)
     scene.send(.start(walkingTo: nil))
