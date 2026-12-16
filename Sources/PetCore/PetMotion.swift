@@ -1,5 +1,7 @@
 /// Координаты точки опоры и движение питомца. Ось Y направлена вверх.
 struct PetMotion {
+    private static let lunchHintClip = "bowlTap"
+
     private enum State {
         case sitting
         case curlingUp
@@ -107,7 +109,7 @@ struct PetMotion {
     /// При запуске и после паузы сразу показываем актуальную позу.
     /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
     mutating func syncRoutine(sleeping: Bool, lunch: Bool, immediately: Bool) {
-        if immediately && animation == .idleClip("bowlTap") { state = .sitting }
+        if immediately && animation == .idleClip(Self.lunchHintClip) { state = .sitting }
         if isWaitingForLunch && !lunch {
             meal = nil
             // После паузы не доигрываем подход к исчезнувшей миске.
@@ -362,7 +364,7 @@ struct PetMotion {
 
     mutating func hintAtLunch() -> Bool {
         guard isAtEmptyBowl, case .sitting = state else { return false }
-        state = .acting(Activity(.quiet, .idleClip("bowlTap")))
+        state = .acting(Activity(.quiet, .idleClip(Self.lunchHintClip)))
         return true
     }
 

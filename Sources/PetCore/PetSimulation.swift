@@ -186,7 +186,8 @@ public struct PetSimulation {
             let temperament = motion.brain?.temperament,
             lunch.upperBound.timeIntervalSince(localTime.date) >= temperament.lunchHintWindow,
             lunchWait >= temperament.lunchPatience, sleep.lunchHintRemaining == nil,
-            sleep.needs.satiety <= Mood.hungryThreshold, (0..<120).contains(userIdle),
+            sleep.needs.satiety <= Mood.hungryThreshold,
+            (0..<temperament.ownerAwayAfter).contains(userIdle),
             motion.hintAtLunch()
         else { return false }
         sleep.postponeLunchHint(for: Double.random(in: temperament.lunchHintInterval, using: &rng))
