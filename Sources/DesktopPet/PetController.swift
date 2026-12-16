@@ -102,7 +102,7 @@ final class PetController {
         }
     }
 
-    func place(in visible: CGRect) {
+    func place(in visible: CGRect, screenWidth: CGFloat? = nil) {
         stroke = nil
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
@@ -114,10 +114,17 @@ final class PetController {
         }
         let floor = Double(visible.minY)
         let ceiling = max(floor, Double(visible.maxY - pet.frame.height))
+        // Оставляем на экране первые 16 столбцов кадра с кончиком хвоста.
+        // За боковым Dock хвоста не видно, поэтому такой край исключаем.
+        let overhang = tail - 16 * abs(pet.xScale)
+        let screenRight = screenWidth ?? visible.maxX
+        let hiding = HidingSpots(
+            left: visible.minX == 0 ? -overhang : nil,
+            right: visible.maxX == screenRight ? screenRight + overhang : nil)
         send(
             .place(
                 facingLeft: range(nose, tail), facingRight: range(tail, nose),
-                vertical: floor...ceiling, center: visible.midX))
+                vertical: floor...ceiling, center: visible.midX, hiding: hiding))
     }
 
     func start(walkingTo target: Double?) {

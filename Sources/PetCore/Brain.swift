@@ -18,6 +18,11 @@ struct Temperament {
     var lunchHintInterval = (20.0 * 60)...(30.0 * 60)
     var lunchHintWindow = 15.0  // На сценку с миской и ответ хозяина.
     var ownerAwayAfter = 2.0 * 60
+    var hidingDuration = (2.0 * 60)...(4.0 * 60)
+    var hidingBreak = 20.0 * 60
+    var repeatPettingWindow = 3.0 * 60
+    var gameChance = 0.015
+    var solitudeChance = 0.04
 
     func allowsExtraWalk(energy: Double, mood: Mood, localHour: Int) -> Bool {
         guard activeHours.contains(localHour), energy >= extraWalkEnergy else { return false }
@@ -38,6 +43,8 @@ struct Brain {
     private var remainingClips: Int?
     private var recent: Recent?
     private var mayContinueWalk = false
+    private var hidingCooldown = 0.0
+    private var pettingWarning = 0.0
 
     init(temperament: Temperament = Temperament()) {
         self.temperament = temperament
@@ -52,6 +59,46 @@ struct Brain {
     mutating func reset(after event: Recent?) {
         reset()
         recent = event
+    }
+
+    mutating func advance(by seconds: Double) {
+        guard seconds.isFinite, seconds > 0 else { return }
+        hidingCooldown = max(0, hidingCooldown - seconds)
+        pettingWarning = max(0, pettingWarning - seconds)
+    }
+
+    mutating func warnAboutPetting() -> Bool {
+        let repeated = pettingWarning > 0
+        pettingWarning = temperament.repeatPettingWindow
+        return repeated
+    }
+
+    /// Один шанс вместо очередной прогулки, только после полной паузы.
+    func hidingReason(
+        needs: Needs, mood: Mood, localHour: Int, using rng: inout some RandomNumberGenerator
+    ) -> BehaviorSnapshot.HidingReason? {
+        guard remainingClips == 0, recent != .meal, hidingCooldown == 0,
+            temperament.activeHours.contains(localHour),
+            needs.satiety > Mood.hungryThreshold, needs.energy > Mood.sleepyThreshold
+        else { return nil }
+        switch mood {
+        case .aloof:
+            return Double.random(in: 0..<1, using: &rng) < temperament.solitudeChance
+                ? .solitude : nil
+        case .serene, .content, .bored:
+            return Double.random(in: 0..<1, using: &rng) < temperament.gameChance ? .game : nil
+        case .hungry, .sleepy: return nil
+        }
+    }
+
+    mutating func hide(
+        reason: BehaviorSnapshot.HidingReason?, using rng: inout some RandomNumberGenerator
+    ) -> Double {
+        reset(after: nil)
+        lastDecision = reason.map(BehaviorSnapshot.Decision.hiding) ?? .manual(.hide)
+        pettingWarning = 0
+        hidingCooldown = temperament.hidingBreak
+        return Double.random(in: temperament.hidingDuration, using: &rng)
     }
 
     /// Обе прогулки заканчиваются на новом месте. Уставший и недавно поевший

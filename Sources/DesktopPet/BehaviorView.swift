@@ -27,6 +27,7 @@ struct BehaviorView: View {
                 Text("Оценки до случайной поправки").font(.headline)
                 candidate(.walk, score: snapshot.scores?.walk)
                 candidate(.settle, score: snapshot.scores?.settle)
+                candidate(.hide, score: nil)
                 Text(availability).foregroundStyle(.secondary).font(.callout)
             }
             Divider()
@@ -47,7 +48,7 @@ struct BehaviorView: View {
             Spacer()
             Text(score.map(number) ?? "—").monospacedDigit().fontWeight(.medium)
             Button("Запустить") { run(choice) }
-                .disabled(snapshot.blocker != nil)
+                .disabled(choice == .hide ? !snapshot.canHide : snapshot.blocker != nil)
                 .accessibilityLabel("Запустить · \(choice.title)")
         }
     }
@@ -68,6 +69,7 @@ struct BehaviorView: View {
         switch snapshot.lastDecision {
         case nil: "Выбора ещё не было"
         case .manual(let choice): "\(choice.title) · вручную"
+        case .hiding: "Прятки · самостоятельно"
         case .automatic(let choice, _, _): "\(choice.title) · самостоятельно"
         }
     }
@@ -76,6 +78,9 @@ struct BehaviorView: View {
         switch snapshot.lastDecision {
         case nil: return "Случайная поправка меняет оценку буханки"
         case .manual: return "Сравнение оценок пропущено"
+        case .hiding(.game): return "Захотел поиграть"
+        case .hiding(.solitude): return "Захотел побыть один"
+        case .hiding(.overstimulated): return "Снова перегладили"
         case .automatic(_, let scores, let variation):
             let sign = variation < 0 ? "−" : "+"
             return
@@ -93,6 +98,7 @@ extension BehaviorSnapshot.Candidate {
         switch self {
         case .walk: "Пройтись и сесть"
         case .settle: "Пройтись и лечь буханкой"
+        case .hide: "Спрятаться за краем"
         }
     }
 }
@@ -110,6 +116,7 @@ extension BehaviorSnapshot.Occupation {
         case .pickup: "Перенос"
         case .play: "Игра"
         case .hunt: "Охота"
+        case .hiding: "Прятки"
         }
     }
 }
@@ -120,6 +127,7 @@ extension PetCommand.Animation {
         case .pose(.sit): "Сидит"
         case .pose(.walk): "Идёт"
         case .pose(.loaf): "Лежит буханкой"
+        case .pose(.hide): "Торчит только хвост"
         case .pose(.held): "На руках"
         case .pose(.fall): "Падает"
         case .pose(.sleep): "Спит"

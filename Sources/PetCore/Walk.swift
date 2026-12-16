@@ -13,7 +13,14 @@ public struct Walk {
     public func advance(from x: Double, by seconds: Double, within bounds: ClosedRange<Double>)
         -> (x: Double, arrived: Bool)
     {
-        let destination = min(max(target, bounds.lowerBound), bounds.upperBound)
+        advance(
+            from: x, by: seconds, toward: min(max(target, bounds.lowerBound), bounds.upperBound))
+    }
+
+    /// Цель за краем движется вместе с экраном при смене разрешения.
+    func advance(from x: Double, by seconds: Double, toward destination: Double)
+        -> (x: Double, arrived: Bool)
+    {
         let step = Self.speed * max(0, seconds)
         let next = facesLeft ? max(destination, x - step) : min(destination, x + step)
         return (next, next == destination)
