@@ -285,7 +285,14 @@ final class PetController {
         do {
             if let animation {
                 try pet.play(clip) { [weak self] in
-                    self?.send(.animationFinished(animation))
+                    guard let self else { return }
+                    // При перетаскивании в другом окне mouseMoved не приходит.
+                    if simulation.watchesCursor, let scene = pet.scene as? OverlayScene,
+                        let point = scene.cursorPosition
+                    {
+                        moveCursor(at: point, in: scene.frame)
+                    }
+                    send(.animationFinished(animation))
                 }
             } else {
                 try pet.play(clip)

@@ -98,8 +98,10 @@ func hidingUsesTheEdgeOppositeTheDockAndKeepsTheTailClickable(left: Bool) throws
 }
 
 @MainActor
-@Test(arguments: [false, true])
-func approachingThroughEmptySpaceDoesNotCaptureClicksUntilThePawArrives(left: Bool) throws {
+@Test(arguments: [(false, false), (true, false), (true, true)])
+func approachingThroughEmptySpaceDoesNotCaptureClicksUntilThePawArrives(
+    left: Bool, draggedAway: Bool
+) throws {
     _ = NSApplication.shared
     let panel = TestPanel(
         contentRect: CGRect(x: 0, y: 0, width: 360, height: 200),
@@ -161,8 +163,15 @@ func approachingThroughEmptySpaceDoesNotCaptureClicksUntilThePawArrives(left: Bo
     #expect(scene.hitsPet(at: point(3, 24)))
     try move(point(500, 60))
     try move(paw)
+    // При перетаскивании в другом окне положение меняется без mouseMoved.
+    if draggedAway { panel.cursor = point(220, 100) }
     let duck = try #require(pet.manifest.clips["duck"])
     for _ in 4..<duck.frames.count { try advanceFrame() }
+    if draggedAway {
+        #expect(controller.currentBehavior().animation == .idleClip("peekAgain"))
+        #expect(panel.ignoresMouseEvents)
+        return
+    }
     let reach = left ? "reachHigh" : "reachLow"
     try #require(controller.currentBehavior().animation == .idleClip(reach))
     #expect(panel.ignoresMouseEvents)

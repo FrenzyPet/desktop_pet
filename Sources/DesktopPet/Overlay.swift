@@ -375,17 +375,19 @@ final class OverlayScene: SKScene {
         controller?.update(at: currentTime)
     }
 
+    var cursorPosition: CGPoint? {
+        guard let view, let window = view.window else { return nil }
+        return convertPoint(
+            fromView: view.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+
     private func localPoint(_ event: NSEvent) -> CGPoint? {
         guard let view, let window = view.window else { return nil }
-        let point: CGPoint
-        if event.window === window {
-            point = event.locationInWindow
-        } else {
+        guard event.window === window else {
             // У глобального события нет координат в нашей панели. Чужие клики не ловим.
-            guard event.type == .mouseMoved else { return nil }
-            point = window.mouseLocationOutsideOfEventStream
+            return event.type == .mouseMoved ? cursorPosition : nil
         }
-        return convertPoint(fromView: view.convert(point, from: nil))
+        return convertPoint(fromView: view.convert(event.locationInWindow, from: nil))
     }
 
     func hitsPet(at point: CGPoint) -> Bool {
@@ -436,9 +438,10 @@ final class OverlayScene: SKScene {
 
     func updateMouseTarget() {
         // Сохраняем получателя до отпускания последней кнопки, даже если кот ушёл.
-        guard heldButtons.isEmpty, let view, let window = view.window else { return }
-        let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        let ignore = !hitsPet(at: convertPoint(fromView: point))
+        guard heldButtons.isEmpty, let window = view?.window, let point = cursorPosition else {
+            return
+        }
+        let ignore = !hitsPet(at: point)
         if window.ignoresMouseEvents != ignore { window.ignoresMouseEvents = ignore }
     }
 
