@@ -300,7 +300,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         window.setFrame(screen.frame, display: true)
         let visible = screen.visibleFrame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
         if let controller = scene.controller {
-            controller.place(in: visible)
+            controller.place(in: visible, screenWidth: screen.frame.width)
         } else {
             scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
         }
@@ -388,13 +388,17 @@ final class OverlayScene: SKScene {
         return convertPoint(fromView: view.convert(point, from: nil))
     }
 
+    func hitsPet(at point: CGPoint) -> Bool {
+        frame.contains(point) && pet.hits(pet.convert(point, from: self))
+    }
+
     func handleMouseEvent(_ event: NSEvent) {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             controller?.endStroke()
             heldButtons.insert(event.buttonNumber)
             if event.type == .leftMouseDown, let point = localPoint(event),
-                pet.hits(pet.convert(point, from: self))
+                hitsPet(at: point)
             {
                 controller?.pickUp(at: point)
             }
@@ -411,7 +415,7 @@ final class OverlayScene: SKScene {
         case .mouseMoved:
             // После системного перетаскивания монитор может пропустить mouseUp.
             cancelMouseInteraction()
-            if let point = localPoint(event), pet.hits(pet.convert(point, from: self)) {
+            if let point = localPoint(event), hitsPet(at: point) {
                 controller?.movePointer(over: point, at: event.timestamp)
             } else {
                 controller?.endStroke()
@@ -432,7 +436,7 @@ final class OverlayScene: SKScene {
         // Сохраняем получателя до отпускания последней кнопки, даже если кот ушёл.
         guard heldButtons.isEmpty, let view, let window = view.window else { return }
         let point = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-        let ignore = !pet.hits(pet.convert(convertPoint(fromView: point), from: self))
+        let ignore = !hitsPet(at: convertPoint(fromView: point))
         if window.ignoresMouseEvents != ignore { window.ignoresMouseEvents = ignore }
     }
 

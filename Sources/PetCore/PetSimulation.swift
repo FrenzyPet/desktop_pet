@@ -4,7 +4,7 @@ import Foundation
 public enum WorldEvent: Equatable, Sendable {
     case place(
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
-        vertical: ClosedRange<Double>, center: Double)
+        vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init())
     case start(walkingTo: Double?)
     case manualWalk(BehaviorSnapshot.Candidate)
     case feed
@@ -25,7 +25,7 @@ public enum WorldEvent: Equatable, Sendable {
 /// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
 public enum PetCommand: Equatable, Sendable {
     public enum Pose: String, Sendable {
-        case sit, loaf, sleep, walk, held, fall
+        case sit, loaf, sleep, walk, held, fall, hide
     }
 
     public enum Animation: Equatable, Sendable {
@@ -117,7 +117,8 @@ public struct PetSimulation {
             occupation: visible.occupation, animation: visible.animation,
             scores: visible.brain?.scores(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour),
-            lastDecision: visible.brain?.lastDecision, blocker: manualWalkBlocker)
+            lastDecision: visible.brain?.lastDecision, blocker: manualWalkBlocker,
+            canHide: manualWalkBlocker == nil && visible.hasHidingSpot && !expectsLunch)
     }
 
     public var isWaitingForLunch: Bool { !isSuspended && motion.isWaitingForLunch }
@@ -208,6 +209,7 @@ public struct PetSimulation {
             to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
         // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
         if crossedPhase { motion.sleepPhaseChanged(wasSleeping: wasSleeping) }
+        motion.advanceMemory(by: elapsed)
         if !motion.isAtEmptyBowl || isSuspended || crossedPhase || event == .systemWake {
             lunchWait = 0
         } else if elapsed.isFinite {
@@ -232,8 +234,10 @@ public struct PetSimulation {
         case .resume:
             guard isSuspended else { return [] }
             isSuspended = false
-        case .place(let left, let right, let vertical, let center):
-            motion.place(facingLeft: left, facingRight: right, vertical: vertical, center: center)
+        case .place(let left, let right, let vertical, let center, let hiding):
+            motion.place(
+                facingLeft: left, facingRight: right, vertical: vertical, center: center,
+                hiding: hiding)
         case .animationFinished(let animation):
             // Завершение уже проигранного клипа может прийти во время скрытия.
             switch motion.animationFinished(animation, sleeping: sleep.isSleeping) {
@@ -247,7 +251,9 @@ public struct PetSimulation {
             hasStarted = true
             motion.start(walkingTo: target)
         case .manualWalk(let candidate):
-            if manualWalkBlocker == nil { motion.manualWalk(candidate, using: &rng) }
+            if manualWalkBlocker == nil && !expectsLunch {
+                motion.manualWalk(candidate, using: &rng)
+            }
         case .feed:
             guard hasStarted else { return [] }
             motion.feed(lunchDay.map(Portion.lunch) ?? .snack)
@@ -255,7 +261,10 @@ public struct PetSimulation {
             // Ласка, которая будит Сенеку, всегда начинает новую серию.
             if previousAnimation == .pose(.sleep) { consecutivePets = 0 }
             let tooMuch = consecutivePets >= Self.pettingLimit
-            guard hasStarted, motion.pet(tooMuch: tooMuch) else { return [] }
+            guard hasStarted,
+                motion.pet(
+                    tooMuch: tooMuch, allowHiding: !sleep.isSleeping && !expectsLunch, using: &rng)
+            else { return [] }
             timeSincePet = 0
             if !tooMuch { consecutivePets += 1 }
             sleep.pet(tooMuch: tooMuch)
@@ -290,7 +299,7 @@ public struct PetSimulation {
         // Таймер Dispatch не отсчитывает сон Mac, поэтому после пробуждения сверяем срок.
         let resting: Bool
         switch motion.animation {
-        case .pose(.sit), .pose(.sleep), .pose(.loaf): resting = true
+        case .pose(.sit), .pose(.sleep), .pose(.loaf), .pose(.hide): resting = true
         default: resting = false
         }
         let refresh =

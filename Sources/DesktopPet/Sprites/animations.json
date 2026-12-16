@@ -73,7 +73,7 @@
       }
     }
   ],
-  "poses": ["sit", "loaf", "sleep", "walk", "held", "fall"],
+  "poses": ["sit", "loaf", "sleep", "walk", "held", "fall", "hide"],
   "transitions": {
     "sit": { "loaf": "lieDown", "walk": "standUp", "sleep": "curlUp" },
     "sleep": { "sit": "wakeUp" },
@@ -401,6 +401,23 @@
         { "index": 29, "ms": 80 },
         { "index": 28, "ms": 70 },
         { "index": 0, "ms": 60 }
+      ]
+    },
+    "hide": {
+      "loop": true,
+      "frames": [
+        { "index": 0, "ms": 12500 },
+        { "index": 6, "ms": 100 },
+        { "index": 7, "ms": 110 },
+        { "index": 8, "ms": 170 },
+        { "index": 7, "ms": 120 },
+        { "index": 6, "ms": 110 },
+        { "index": 0, "ms": 21000 },
+        { "index": 9, "ms": 130 },
+        { "index": 0, "ms": 430 },
+        { "index": 6, "ms": 90 },
+        { "index": 7, "ms": 130 },
+        { "index": 6, "ms": 100 }
       ]
     },
     "tailTwitch": {

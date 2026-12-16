@@ -102,7 +102,7 @@ final class PetController {
         }
     }
 
-    func place(in visible: CGRect) {
+    func place(in visible: CGRect, screenWidth: CGFloat? = nil) {
         stroke = nil
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
@@ -114,10 +114,17 @@ final class PetController {
         }
         let floor = Double(visible.minY)
         let ceiling = max(floor, Double(visible.maxY - pet.frame.height))
+        // Оставляем на экране первые 16 столбцов кадра с кончиком хвоста.
+        // За боковым Dock хвоста не видно, поэтому такой край исключаем.
+        let overhang = tail - 16 * abs(pet.xScale)
+        let screenRight = screenWidth ?? visible.maxX
+        let hiding = HidingSpots(
+            left: visible.minX == 0 ? -overhang : nil,
+            right: visible.maxX == screenRight ? screenRight + overhang : nil)
         send(
             .place(
                 facingLeft: range(nose, tail), facingRight: range(tail, nose),
-                vertical: floor...ceiling, center: visible.midX))
+                vertical: floor...ceiling, center: visible.midX, hiding: hiding))
     }
 
     func start(walkingTo target: Double?) {
@@ -210,10 +217,14 @@ final class PetController {
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
         if !simulation.canPet { stroke = nil }
+        var turned = false
         for command in commands {
             switch command {
             case .position(let x, let y, let facesLeft):
-                if (pet.xScale < 0) != facesLeft { pet.xScale *= -1 }
+                if (pet.xScale < 0) != facesLeft {
+                    pet.xScale *= -1
+                    turned = true
+                }
                 pet.position = CGPoint(x: x, y: y)
                 (pet.scene as? OverlayScene)?.requestFrame()
             case .bowl(let placement):
@@ -234,8 +245,8 @@ final class PetController {
             }
         }
         onStatusChange?(PetStatus(self))
-        // Координаты меняются каждый кадр, а занятие — только по прибытии.
-        if case .frame = event, needsUpdate { return }
+        // При развороте из пряток занятие меняется без остановки и смены клипа.
+        if case .frame = event, needsUpdate, !turned { return }
         onBehaviorChange?(simulation.behavior(localHour: simulation.localTime.hour))
     }
 

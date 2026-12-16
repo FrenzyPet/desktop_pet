@@ -14,6 +14,7 @@ struct Activity {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
         case loaf(seconds: Double)
+        case hide(seconds: Double)
         case idleClip(String)
         case wake(WakeGesture)
         case purr
@@ -24,6 +25,7 @@ struct Activity {
             case .transition(let from, let to): .transition(from: from, to: to)
             case .walk: .pose(.walk)
             case .loaf: .pose(.loaf)
+            case .hide: .pose(.hide)
             case .idleClip(let name): .idleClip(name)
             case .wake(let gesture): .idleClip(gesture.rawValue)
             case .purr: .idleClip("purr")
@@ -47,12 +49,17 @@ struct Activity {
         return Activity(priority, first, then: remaining.dropFirst())
     }
 
+    var isHiding: Bool {
+        if case .hide = remaining.last ?? step { return true }
+        return false
+    }
+
     func canBeInterrupted(by request: Priority) -> Bool {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
         case .idleClip, .wake, .loaf, .purr: return true
-        case .transition(from: .sit, to: .walk), .walk:
+        case .transition(from: .sit, to: .walk), .walk, .hide:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
             return request == .meal
         case .transition, .eat: return false
@@ -72,6 +79,17 @@ struct Activity {
             ]
         }
         return Activity(.quiet, .transition(from: .sit, to: .walk), then: steps[...])
+    }
+
+    static func hide(
+        _ path: Walk, for seconds: Double, from pose: PetCommand.Pose, priority: Priority
+    ) -> Activity {
+        let stand = Step.transition(from: .sit, to: .walk)
+        var steps: [Step] = [
+            stand, .walk(path), .transition(from: .walk, to: .sit), .hide(seconds: seconds),
+        ]
+        if pose == .loaf { steps.insert(.transition(from: .loaf, to: .sit), at: 0) }
+        return Activity(priority, steps[0], then: steps.dropFirst())
     }
 
     enum Care {

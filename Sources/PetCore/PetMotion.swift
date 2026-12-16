@@ -1,3 +1,15 @@
+/// Положения лап за физическими краями экрана. nil означает, что край занят.
+public struct HidingSpots: Equatable, Sendable {
+    let left, right: Double?
+
+    public init(left: Double? = nil, right: Double? = nil) {
+        self.left = left
+        self.right = right
+    }
+
+    func target(facingLeft: Bool) -> Double? { facingLeft ? left : right }
+}
+
 /// Координаты точки опоры и движение питомца. Ось Y направлена вверх.
 struct PetMotion {
     private static let lunchHintClip = "bowlTap"
@@ -23,6 +35,7 @@ struct PetMotion {
     private var right = 0.0...0.0
     private var vertical = 0.0...0.0
     private var placed = false
+    private var hiding = HidingSpots()
     // У пустой миски есть цель, но ещё нет порции.
     private var meal: (target: Double, portion: Portion?)?
     private var wokeOnPickup = false
@@ -52,7 +65,21 @@ struct PetMotion {
         return activity.step
     }
 
+    private var isHiding: Bool {
+        guard case .acting(let activity) = state else { return false }
+        return activity.isHiding
+    }
+
+    var hasHidingSpot: Bool {
+        walkSpace != nil && (hiding.left != nil || hiding.right != nil)
+    }
+
+    mutating func advanceMemory(by seconds: Double) {
+        brain?.advance(by: seconds)
+    }
+
     var occupation: BehaviorSnapshot.Occupation {
+        if isHiding { return .hiding }
         if isWaitingForLunch { return .lunch }
         switch state {
         case .sitting: return .idle
@@ -88,6 +115,10 @@ struct PetMotion {
     mutating func manualWalk(
         _ candidate: BehaviorSnapshot.Candidate, using rng: inout some RandomNumberGenerator
     ) {
+        if candidate == .hide {
+            hide(reason: nil, using: &rng)
+            return
+        }
         guard let space = walkSpace,
             let plan = brain?.manualWalk(candidate, in: space, using: &rng)
         else { return }
@@ -109,6 +140,14 @@ struct PetMotion {
     /// При запуске и после паузы сразу показываем актуальную позу.
     /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
     mutating func syncRoutine(sleeping: Bool, lunch: Bool, immediately: Bool) {
+        if isHiding && (sleeping || lunch || immediately) {
+            if immediately {
+                state = .sitting
+                clampPosition()
+            } else {
+                comeBack()
+            }
+        }
         if immediately && animation == .idleClip(Self.lunchHintClip) { state = .sitting }
         if isWaitingForLunch && !lunch {
             meal = nil
@@ -159,7 +198,7 @@ struct PetMotion {
         case .acting(let activity):
             switch activity.step {
             case .walk: .frame
-            case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
+            case .loaf(let seconds), .hide(let seconds): .after(min(untilPhaseChange, seconds))
             default: .none
             }
         case .held, .landing, .curlingUp, .wakingUp: .none
@@ -187,12 +226,18 @@ struct PetMotion {
     var canPet: Bool { placed && canStart(.petting) }
     var canFeed: Bool { placed && canStart(.meal) }
 
-    mutating func pet(tooMuch: Bool) -> Bool {
+    mutating func pet(
+        tooMuch: Bool, allowHiding: Bool, using rng: inout some RandomNumberGenerator
+    ) -> Bool {
         guard canPet else { return false }
         brain?.reset()
         if tooMuch {
             meal = nil
-            walkAway()
+            if brain?.warnAboutPetting() == true, allowHiding, hasHidingSpot {
+                hide(reason: .overstimulated, using: &rng)
+            } else {
+                walkAway()
+            }
         } else {
             state = .acting(.care(.purr, from: carePose))
         }
@@ -209,6 +254,54 @@ struct PetMotion {
             return
         }
         state = .acting(.care(.walkAway(Walk(from: x, to: target)), from: carePose))
+    }
+
+    private mutating func hide(
+        reason: BehaviorSnapshot.HidingReason?, using rng: inout some RandomNumberGenerator
+    ) {
+        guard hasHidingSpot else { return }
+        let leftDistance = hiding.left.map { x - $0 } ?? .infinity
+        let rightDistance = hiding.right.map { $0 - x } ?? .infinity
+        let goLeft = leftDistance == rightDistance ? facesLeft : leftDistance < rightDistance
+        guard let target = hiding.target(facingLeft: goLeft),
+            let seconds = brain?.hide(reason: reason, using: &rng)
+        else { return }
+        facesLeft = goLeft
+        clampPosition()
+        let priority: Activity.Priority = reason == .overstimulated ? .petting : .play
+        state = .acting(
+            .hide(Walk(from: x, to: target), for: seconds, from: carePose, priority: priority))
+    }
+
+    /// При развороте сохраняем видимую ширину кадра. Точка опоры у спрайта не по центру.
+    private mutating func comeBack(portion: Portion? = nil) {
+        let wasWalking = animation == .pose(.walk)
+        if horizontal.contains(x) {
+            state =
+                wasWalking
+                ? .acting(Activity(.quiet, .transition(from: .walk, to: .sit))) : .sitting
+            return
+        }
+        if isHiding {
+            let shift = right.lowerBound - left.lowerBound
+            x += facesLeft ? shift : -shift
+            facesLeft.toggle()
+        }
+        let distance = portion == nil ? 96.0 : 120.0
+        let target =
+            facesLeft
+            ? max(horizontal.lowerBound, horizontal.upperBound - distance)
+            : min(horizontal.upperBound, horizontal.lowerBound + distance)
+        let path = Walk(from: x, to: target)
+        if let portion {
+            meal = (target, portion)
+            state = .acting(.care(.meal(path), from: carePose))
+        } else if wasWalking {
+            state = .acting(
+                Activity(.quiet, .walk(path), then: [.transition(from: .walk, to: .sit)]))
+        } else {
+            state = .acting(.stroll(path))
+        }
     }
 
     var bowl: PetCommand.Bowl? {
@@ -232,6 +325,10 @@ struct PetMotion {
     mutating func feed(_ portion: Portion) {
         guard canFeed else { return }
         brain?.reset()
+        if !horizontal.contains(x) {
+            comeBack(portion: portion)
+            return
+        }
         let target = bowl?.x ?? turnAndTarget(distance: 120)
         meal = (target, portion)
         let path = target == x ? nil : Walk(from: x, to: target)
@@ -241,8 +338,12 @@ struct PetMotion {
     /// Оболочка рассчитывает допустимые координаты лап для обоих направлений.
     mutating func place(
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
-        vertical: ClosedRange<Double>, center: Double
+        vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init()
     ) {
+        let sameBounds =
+            placed && left == facingLeft && right == facingRight && self.hiding == hiding
+        let oldTarget = self.hiding.target(facingLeft: facesLeft)
+        self.hiding = hiding
         left = facingLeft
         right = facingRight
         self.vertical = vertical
@@ -253,6 +354,22 @@ struct PetMotion {
         switch state {
         case .held, .falling: break
         default: y = vertical.lowerBound
+        }
+        // Смена Space с теми же границами не должна сдвинуть кота на обратном пути.
+        if sameBounds && !horizontal.contains(x) { return }
+        if isHiding {
+            if hasHidingSpot, let target = hiding.target(facingLeft: facesLeft) {
+                if x == oldTarget {
+                    x = target
+                } else {
+                    x = min(
+                        max(x, min(target, horizontal.lowerBound)),
+                        max(target, horizontal.upperBound))
+                }
+                return
+            }
+            // Dock занял наше укрытие или рабочая область стала слишком узкой.
+            state = .sitting
         }
         let atBowl = meal?.target == x
         clampPosition()
@@ -288,6 +405,7 @@ struct PetMotion {
         if case .sleeping = state { wokeOnPickup = true }
         meal = nil
         brain?.reset()
+        clampPosition()
         state = .held(offsetX: cursorX - x, offsetY: cursorY - y)
     }
 
@@ -307,7 +425,12 @@ struct PetMotion {
         switch state {
         case .acting:
             guard case .walk(let walk) = step else { return }
-            let movement = walk.advance(from: x, by: seconds, within: horizontal)
+            let movement: (x: Double, arrived: Bool)
+            if isHiding, let target = hiding.target(facingLeft: facesLeft) {
+                movement = walk.advance(from: x, by: seconds, toward: target)
+            } else {
+                movement = walk.advance(from: x, by: seconds, within: horizontal)
+            }
             x = movement.x
             if movement.arrived {
                 // Новые границы экрана могли сократить путь. Оставляем миску у лап.
@@ -345,14 +468,14 @@ struct PetMotion {
             state = .sitting
         case .acting(let activity):
             switch activity.step {
-            case .walk, .loaf: break
+            case .walk, .loaf, .hide: break
             case .eat:
                 guard let portion = meal?.portion else { return nil }
                 meal = nil
                 brain?.reset(after: .meal)
                 finishStep()
                 return .finishedMeal(portion)
-            case .transition(from: .walk, to: .sit) where sleeping:
+            case .transition(from: .walk, to: .sit) where sleeping && !isHiding:
                 // Пока шли, пришло время сна. Из посадки сразу сворачиваемся клубком.
                 state = .sitting
             default: finishStep()
@@ -372,11 +495,22 @@ struct PetMotion {
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
         using rng: inout some RandomNumberGenerator
     ) {
+        if case .hide = step {
+            comeBack()
+            return
+        }
         if case .loaf = step {
             finishStep()
             return
         }
         guard canStart(.quiet), !lunch || isWaitingForLunch else { return }
+        if !isWaitingForLunch, hasHidingSpot,
+            let reason = brain?.hidingReason(
+                needs: sleep.needs, mood: sleep.mood, localHour: localHour, using: &rng)
+        {
+            hide(reason: reason, using: &rng)
+            return
+        }
         if !isWaitingForLunch,
             let plan = brain?.choose(
                 from: x, facingLeft: left, facingRight: right, needs: sleep.needs, mood: sleep.mood,
