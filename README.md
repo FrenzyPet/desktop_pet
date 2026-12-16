@@ -101,6 +101,12 @@ make format  # отформатировать код
 и заканчивается между 13:50 и 14:10 по местному времени. Пока Сенека ждёт,
 он моргает, шевелит ушами и даёт себя погладить.
 
+Если сытость упала до 30% или ниже, после пяти минут у миски Сенека напомнит
+об обеде. Сначала посмотрит на тебя, потом стукнет лапой по краю миски,
+выждет паузу и стукнет ещё два раза. Миска чуть сдвинется. Звука нет.
+До следующей просьбы пройдёт 20–30 минут. Если ты две минуты не трогал
+мышь, трекпад или клавиатуру, Сенека подождёт молча.
+
 Выбери «Покормить Сенеку» в меню 🐾. Можно наполнить миску ещё по дороге.
 Если миски нет, она появится перед Сенекой. Он подойдёт к ней, наклонится,
 съест корм в два приёма, сядет и оближется. Только тогда увеличится сытость.
@@ -271,6 +277,7 @@ open dist/DesktopPet.app --args -OverlayClip blink       # моргнуть
 open dist/DesktopPet.app --args -OverlayClip tailTwitch  # дёрнуть кончиком хвоста
 open dist/DesktopPet.app --args -OverlayClip earTwitch   # дёрнуть одним ухом
 open dist/DesktopPet.app --args -OverlayClip hungry_stare  # молча попросить еды
+open dist/DesktopPet.app --args -OverlayClip bowlTap -OverlayMood hungry  # постучать по миске
 open dist/DesktopPet.app --args -OverlayClip aloof       # обиженно отвернуться
 open dist/DesktopPet.app --args -OverlayClip walk        # шагать на месте
 open dist/DesktopPet.app --args -OverlayClip eat         # еда и облизывание без миски

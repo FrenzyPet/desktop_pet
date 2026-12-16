@@ -24,6 +24,7 @@ struct AnimationManifest: Decodable {
         struct Frame: Decodable {
             let index, ms: Int
             var overlay: String?
+            var bowlOffset: Int?
         }
 
         let loop: Bool
@@ -68,6 +69,7 @@ final class PetSprite: SKSpriteNode {
     }
 
     let manifest: AnimationManifest
+    let bowl = FoodBowl()
     private(set) var coat: String?
     private(set) var eyes: String?
     private let textures: [SKTexture]
@@ -254,6 +256,7 @@ final class PetSprite: SKSpriteNode {
     func show(_ frame: AnimationManifest.Clip.Frame) {
         baseIndex = frame.index
         updateTexture()
+        bowl?.shift(by: frame.bowlOffset ?? 0)
         // Декор следует за спрайтом, но не попадает в маску кликов.
         let overlay = frame.overlay.flatMap { overlays[$0] }
         if activeOverlay !== overlay {

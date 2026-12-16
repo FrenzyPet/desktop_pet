@@ -135,6 +135,7 @@ extension PetCommand.Animation {
         case .idleClip("tailTwitch"): "Шевелит хвостом"
         case .idleClip("purr"): "Мурчит"
         case .idleClip("hungry_stare"): "Смотрит голодным взглядом"
+        case .idleClip("bowlTap"): "Стучит лапой по миске"
         case .idleClip("aloof"): "Отворачивается"
         case .idleClip("yawn"): "Зевает"
         case .idleClip("stretch"): "Потягивается"

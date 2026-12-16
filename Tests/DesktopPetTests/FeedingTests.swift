@@ -7,6 +7,60 @@ import Testing
 
 @MainActor
 @Test(arguments: [false, true])
+func lunchTapMovesTheEmptyBowlAndStopsAtTheFirstBite(left: Bool) throws {
+    _ = NSApplication.shared
+    let view = SKView(frame: CGRect(x: 0, y: 0, width: 128, height: 140))
+    let pet = try PetSprite()
+    if left { pet.xScale *= -1 }
+    let scene = OverlayScene(pet: pet)
+    scene.size = view.frame.size
+    view.presentScene(scene)
+    defer { view.presentScene(nil) }
+    var time = 5400.0
+    let saved = PetState(
+        sleep: SleepCycle(needs: Needs(satiety: 0.1)),
+        savedAt: PetController.EventTime(total: time, awake: time).local.date)
+    let store = PetStore(
+        url: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    var timer: DispatchWorkItem?
+    let controller = PetController(
+        pet: pet, session: .init(store: store, saved: saved),
+        schedule: { delay, work in if delay < 60 { timer = work } },
+        now: { .init(total: time, awake: time) })
+    var reads = 0
+    controller.userIdle = {
+        reads += 1
+        return 1
+    }
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    let bowl = try #require(scene.children.last as? SKSpriteNode)
+    let rest = bowl.frame
+    #expect(reads == 0)
+    time += 300
+    try #require(timer).perform()
+    #expect(reads == 1)
+    #expect(controller.currentBehavior().animation == .idleClip("bowlTap"))
+    let frames = try #require(pet.manifest.clips["bowlTap"]?.frames)
+    let hit = try #require(frames.firstIndex { $0.bowlOffset != nil })
+    for _ in 0..<hit {
+        let tick = try #require(pet.pendingFrame)
+        tick.perform()
+        tick.cancel()
+    }
+    #expect(left ? bowl.frame.midX < rest.midX : bowl.frame.midX > rest.midX)
+    #expect(scene.frame.contains(bowl.frame))
+    let pending = try #require(pet.pendingFrame)
+    controller.feed()
+    #expect(pending.isCancelled && pet.pendingFrame == nil)
+    pending.perform()
+    #expect(bowl.frame == rest && bowl.hasActions())
+    #expect(controller.currentBehavior().animation == .eat && reads == 1)
+}
+
+@MainActor
+@Test(arguments: [false, true])
 func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     _ = NSApplication.shared
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

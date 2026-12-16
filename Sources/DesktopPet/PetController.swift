@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import PetCore
 
@@ -17,7 +18,12 @@ final class PetController {
     }
 
     private let pet: PetSprite
-    private let bowl = FoodBowl()
+    private var bowl: FoodBowl? { pet.bowl }
+    // kCGAnyInputEventType из CGEventTypes.h. Содержимое событий не читаем.
+    var userIdle: () -> TimeInterval = {
+        guard let anyInput = CGEventType(rawValue: .max) else { return .infinity }
+        return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+    }
     private(set) var simulation: PetSimulation
     private let store: PetStore?
     private let now: () -> EventTime
@@ -197,8 +203,10 @@ final class PetController {
 
     private func send(_ event: WorldEvent) {
         let interval = timeSinceLastEvent()
+        let checkPresence = event == .idlePauseFinished && simulation.isWaitingForLunch
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep,
+            userIdle: checkPresence ? userIdle() : .infinity,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
         if !simulation.canPet { stroke = nil }
@@ -215,13 +223,10 @@ final class PetController {
                     continue
                 }
                 bowl.show(empty: placement.isEmpty)
-                let node = bowl.node
-                node.setScale(abs(pet.xScale))
-                // Миска стоит перед лапами, под мордочкой, в пределах кадра кота.
-                let offset = node.frame.width / 4
-                node.position = CGPoint(
-                    x: placement.x + (placement.facesLeft ? -offset : offset), y: placement.y)
-                if node.parent == nil { pet.scene?.addChild(node) }
+                bowl.place(
+                    at: CGPoint(x: placement.x, y: placement.y),
+                    scale: placement.facesLeft ? -abs(pet.xScale) : abs(pet.xScale))
+                if bowl.node.parent == nil { pet.scene?.addChild(bowl.node) }
             case .play(let animation):
                 play(animation)
             case .schedule(let tick):

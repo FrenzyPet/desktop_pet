@@ -20,6 +20,7 @@ public struct SleepCycle: Codable, Sendable {
     private var elapsed: TimeInterval = 0
     private(set) var lunch: Range<Date>?
     private(set) var lastLunchDay: Int?
+    private(set) var lunchHintRemaining: TimeInterval?
     private var satietyChange: Needs.Change
     // После поглаживания только шкала настроения получает новую точку отсчёта.
     private var moodChange: Needs.Change?
@@ -33,7 +34,7 @@ public struct SleepCycle: Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case schedule, zone, isSleeping, phaseStart, elapsed, satietyChange, moodChange,
-            upsetRemaining, lastLunchDay
+            upsetRemaining, lastLunchDay, lunchHintRemaining
         case baseMood = "mood"
     }
 
@@ -49,6 +50,11 @@ public struct SleepCycle: Codable, Sendable {
         phaseStart = try values.decode(Needs.self, forKey: .phaseStart)
         elapsed = try values.decode(TimeInterval.self, forKey: .elapsed)
         lastLunchDay = try? values.decode(Int.self, forKey: .lastLunchDay)
+        if let seconds = try? values.decode(TimeInterval.self, forKey: .lunchHintRemaining),
+            seconds > 0, seconds <= Temperament().lunchHintInterval.upperBound
+        {
+            lunchHintRemaining = seconds
+        }
         moodChange = try values.decodeIfPresent(Needs.Change.self, forKey: .moodChange)
         // План можно выбрать заново. В первых сборках с расписанием пояс ещё не сохраняли.
         let savedZone = try? values.decode(TimeZone.self, forKey: .zone)
@@ -137,6 +143,10 @@ public struct SleepCycle: Codable, Sendable {
         return current
     }
 
+    mutating func postponeLunchHint(for seconds: TimeInterval) {
+        lunchHintRemaining = seconds
+    }
+
     mutating func finishMeal(_ portion: Portion) {
         switch portion {
         case .snack:
@@ -144,6 +154,7 @@ public struct SleepCycle: Codable, Sendable {
         case .lunch(let day):
             satietyChange = .init(at: elapsed, level: 1)
             lastLunchDay = day
+            lunchHintRemaining = nil
         }
         baseMood.update(for: baseNeeds)
     }
@@ -159,6 +170,9 @@ public struct SleepCycle: Codable, Sendable {
         guard seconds.isFinite, seconds > 0 else { return }
         if let left = upsetRemaining {
             upsetRemaining = seconds >= left ? nil : left - seconds
+        }
+        if let left = lunchHintRemaining {
+            lunchHintRemaining = seconds >= left ? nil : left - seconds
         }
         let end = elapsed + seconds
         // Во сне энергия растёт, а сытость и настроение падают. Все три шкалы могут

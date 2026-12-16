@@ -67,6 +67,7 @@ public struct PetSimulation {
     private static let pettingBreak = 15.0
     private var consecutivePets = 0
     private var timeSincePet = 0.0
+    private var lunchWait = 0.0
     private var motion: PetMotion
     public private(set) var isSuspended = false
     private var hasStarted = false
@@ -178,10 +179,24 @@ public struct PetSimulation {
         .position(x: motion.x, y: motion.y, facesLeft: motion.facesLeft)
     }
 
+    private mutating func startLunchHintIfDue(
+        userIdle: Double, using rng: inout some RandomNumberGenerator
+    ) -> Bool {
+        guard expectsLunch, let temperament = motion.brain?.temperament,
+            lunchWait >= temperament.lunchPatience, sleep.lunchHintRemaining == nil,
+            sleep.needs.satiety <= Mood.hungryThreshold, (0..<120).contains(userIdle),
+            motion.hintAtLunch()
+        else { return false }
+        sleep.postponeLunchHint(for: Double.random(in: temperament.lunchHintInterval, using: &rng))
+        return true
+    }
+
     /// elapsed — время с предыдущего события, в том числе systemSleep секунд сна Mac.
+    /// userIdle — секунды с последнего ввода на момент окончания паузы у миски.
     /// Только кадры двигают кота, по отдельной дельте SpriteKit.
     public mutating func handle(
-        _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0, at time: LocalTime,
+        _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0,
+        userIdle: Double = .infinity, at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
         let previousDeadline = nextDeadline
@@ -190,6 +205,11 @@ public struct PetSimulation {
             to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
         // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
         if crossedPhase { motion.sleepPhaseChanged(wasSleeping: wasSleeping) }
+        if !motion.isAtEmptyBowl || isSuspended || crossedPhase || event == .systemWake {
+            lunchWait = 0
+        } else if elapsed.isFinite {
+            lunchWait += max(0, elapsed - systemSleep)
+        }
         if consecutivePets > 0, elapsed.isFinite, elapsed > 0 {
             timeSincePet += elapsed
             if timeSincePet >= Self.pettingBreak { consecutivePets = 0 }
@@ -247,10 +267,10 @@ public struct PetSimulation {
             motion.advance(by: delta)
         case .idlePauseFinished:
             timerFired = true
-            if !sleep.isSleeping && !crossedPhase {
-                motion.idlePauseFinished(
-                    sleep: sleep, localHour: localTime.hour, lunch: expectsLunch, using: &rng)
-            }
+            if sleep.isSleeping || crossedPhase { break }
+            if startLunchHintIfDue(userIdle: userIdle, using: &rng) { break }
+            motion.idlePauseFinished(
+                sleep: sleep, localHour: localTime.hour, lunch: expectsLunch, using: &rng)
         }
 
         if hasStarted && !isSuspended {
