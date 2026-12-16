@@ -9,6 +9,7 @@ public enum WorldEvent: Equatable, Sendable {
     case manualWalk(BehaviorSnapshot.Candidate)
     case feed
     case pet
+    case cursorAtEdge(inset: Double, height: Double)
     case pickUp(x: Double, y: Double)
     case drag(x: Double, y: Double)
     case release
@@ -73,6 +74,7 @@ public struct PetSimulation {
     private var hasStarted = false
     public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
+    public var watchesCursor: Bool { !isSuspended && motion.watchesCursor }
     public private(set) var sleep: SleepCycle
 
     private var manualWalkBlocker: BehaviorSnapshot.Blocker? {
@@ -270,6 +272,8 @@ public struct PetSimulation {
             sleep.pet(tooMuch: tooMuch)
         case .pickUp(let x, let y):
             motion.pickUp(atX: x, y: y)
+        case .cursorAtEdge(let inset, let height):
+            motion.moveCursor(inset: inset, height: height)
         case .drag(let x, let y):
             motion.drag(toX: x, y: y)
         case .release:
@@ -282,7 +286,8 @@ public struct PetSimulation {
             if sleep.isSleeping || crossedPhase { break }
             if startLunchHintIfDue(userIdle: userIdle, using: &rng) { break }
             motion.idlePauseFinished(
-                sleep: sleep, localHour: localTime.hour, lunch: expectsLunch, using: &rng)
+                sleep: sleep, localHour: localTime.hour, lunch: expectsLunch,
+                untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }
 
         if hasStarted && !isSuspended {
@@ -299,8 +304,8 @@ public struct PetSimulation {
         // Таймер Dispatch не отсчитывает сон Mac, поэтому после пробуждения сверяем срок.
         let resting: Bool
         switch motion.animation {
-        case .pose(.sit), .pose(.sleep), .pose(.loaf), .pose(.hide): resting = true
-        default: resting = false
+        case .pose(.sit), .pose(.sleep), .pose(.loaf): resting = true
+        default: resting = motion.inShelter
         }
         let refresh =
             resting && hasStarted

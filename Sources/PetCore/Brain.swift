@@ -23,6 +23,10 @@ struct Temperament {
     var repeatPettingWindow = 3.0 * 60
     var gameChance = 0.015
     var solitudeChance = 0.04
+    var firstPeek = 4.0...7.0
+    var peekInterval = 22.0...38.0
+    var peekWindow = 15.0  // До 14 секунд, если подвести курсор в самом конце взгляда.
+    var peekRadius = 48.0  // В пикселях спрайта от края на высоте морды.
 
     func allowsExtraWalk(energy: Double, mood: Mood, localHour: Int) -> Bool {
         guard activeHours.contains(localHour), energy >= extraWalkEnergy else { return false }
@@ -93,12 +97,13 @@ struct Brain {
 
     mutating func hide(
         reason: BehaviorSnapshot.HidingReason?, using rng: inout some RandomNumberGenerator
-    ) -> Double {
+    ) -> Hiding {
         reset(after: nil)
         lastDecision = reason.map(BehaviorSnapshot.Decision.hiding) ?? .manual(.hide)
         pettingWarning = 0
         hidingCooldown = temperament.hidingBreak
-        return Double.random(in: temperament.hidingDuration, using: &rng)
+        let seconds = Double.random(in: temperament.hidingDuration, using: &rng)
+        return Hiding(seconds: seconds, reason: reason, temperament: temperament, using: &rng)
     }
 
     /// Обе прогулки заканчиваются на новом месте. Уставший и недавно поевший

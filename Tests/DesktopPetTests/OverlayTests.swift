@@ -4,7 +4,7 @@ import Testing
 
 @testable import DesktopPet
 
-private final class TestPanel: NSPanel {
+final class TestPanel: NSPanel {
     var cursor = NSPoint(x: 50, y: 50)
     override var mouseLocationOutsideOfEventStream: NSPoint { cursor }
 }
