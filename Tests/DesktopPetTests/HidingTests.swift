@@ -6,6 +6,34 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+@Test func behaviorPanelSeesTheTurnBackForSleepBeforeSenecaSitsDown() throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    scene.size = CGSize(width: 600, height: 300)
+    renderer.scene = scene
+    var time = 2.25 * 3600  // 14:15, перед первой дремотой.
+    let controller = PetController(
+        pet: pet, schedule: { _, _ in }, now: { .init(total: time, awake: time) })
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    var updates: [BehaviorSnapshot] = []
+    controller.onBehaviorChange = { updates.append($0) }
+    controller.startWalk(.hide)
+    for i in 0...420 { renderer.update(atTime: 1 + Double(i) / 60) }
+    try #require(pet.frame.maxX > scene.frame.maxX && pet.xScale > 0)
+    try #require(updates.last?.occupation == .hiding)
+    updates.removeAll()
+    time += controller.simulation.timeUntilTransition
+    for i in 421...430 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(pet.xScale < 0 && controller.needsUpdate)
+    #expect(updates.map(\.occupation) == [.stroll])
+    #expect(updates.last?.animation == .pose(.walk))
+}
+
+@MainActor
 @Test(arguments: [false, true])
 func hidingUsesTheEdgeOppositeTheDockAndKeepsTheTailClickable(left: Bool) throws {
     _ = NSApplication.shared
