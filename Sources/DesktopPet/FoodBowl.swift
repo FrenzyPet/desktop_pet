@@ -6,6 +6,8 @@ final class FoodBowl {
     let node: SKSpriteNode
     private let frames: [SKTexture]
     private var isEmpty = false
+    private var restingX: CGFloat = 0
+    private var pixel: CGFloat = 1
 
     init?() {
         guard
@@ -29,6 +31,21 @@ final class FoodBowl {
         guard empty != isEmpty else { return }
         isEmpty = empty
         node.texture = empty ? frames.last : frames.first
+    }
+
+    func place(at paws: CGPoint, scale: CGFloat) {
+        node.setScale(abs(scale))
+        pixel = scale
+        let offset = node.frame.width / 4
+        restingX = paws.x + (scale < 0 ? -offset : offset)
+        node.position = CGPoint(x: restingX, y: paws.y)
+    }
+
+    /// Смещение от удара задано в пикселях кадра. Точка кормления остаётся на месте.
+    func shift(by pixels: Int) {
+        guard isEmpty else { return }
+        let x = restingX + CGFloat(pixels) * pixel
+        if node.position.x != x { node.position.x = x }
     }
 
     func empty(over duration: TimeInterval) {

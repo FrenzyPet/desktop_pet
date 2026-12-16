@@ -10,7 +10,7 @@ private let idleClips = Set(
     })
 
 @MainActor
-@Test(arguments: idleClips.sorted() + ["yawn", "stretch", "wash", "sulk"])
+@Test(arguments: idleClips.sorted() + ["yawn", "stretch", "wash", "sulk", "bowlTap"])
 func idleMotionReturnsToSit(_ name: String) throws {
     let pet = try PetSprite()
     let sit = try #require(pet.manifest.clips["sit"]?.frames.first?.index)
@@ -119,7 +119,7 @@ private func manifest(
 }
 
 @MainActor
-@Test(arguments: ["hungry_stare", "aloof", "sulk"])
+@Test(arguments: ["hungry_stare", "aloof", "sulk", "bowlTap"])
 func gazePausesRenderingResumesAndFinishesOnce(_ name: String) throws {
     _ = NSApplication.shared
     let view = SKView(frame: CGRect(x: 0, y: 0, width: 400, height: 200))

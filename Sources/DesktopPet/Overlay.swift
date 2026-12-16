@@ -39,6 +39,11 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         )
         if flip { pet.xScale *= -1 }
         if previewClip != nil, let previewMood { pet.tail = previewMood.tail }
+        if previewClip == "bowlTap", let bowl = pet.bowl {
+            bowl.show(empty: true)
+            bowl.place(at: .zero, scale: 1)
+            pet.addChild(bowl.node)
+        }
         try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet, fps: fps)
         if simulate {

@@ -1,5 +1,7 @@
 /// Координаты точки опоры и движение питомца. Ось Y направлена вверх.
 struct PetMotion {
+    private static let lunchHintClip = "bowlTap"
+
     private enum State {
         case sitting
         case curlingUp
@@ -26,6 +28,7 @@ struct PetMotion {
     private var wokeOnPickup = false
 
     var isWaitingForLunch: Bool { meal != nil && meal?.portion == nil }
+    var isAtEmptyBowl: Bool { isWaitingForLunch && meal?.target == x }
 
     init(facesLeft: Bool = false) {
         self.facesLeft = facesLeft
@@ -106,6 +109,7 @@ struct PetMotion {
     /// При запуске и после паузы сразу показываем актуальную позу.
     /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
     mutating func syncRoutine(sleeping: Bool, lunch: Bool, immediately: Bool) {
+        if immediately && animation == .idleClip(Self.lunchHintClip) { state = .sitting }
         if isWaitingForLunch && !lunch {
             meal = nil
             // После паузы не доигрываем подход к исчезнувшей миске.
@@ -358,6 +362,12 @@ struct PetMotion {
         return nil
     }
 
+    mutating func hintAtLunch() -> Bool {
+        guard isAtEmptyBowl, case .sitting = state else { return false }
+        state = .acting(Activity(.quiet, .idleClip(Self.lunchHintClip)))
+        return true
+    }
+
     mutating func idlePauseFinished(
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
         using rng: inout some RandomNumberGenerator
@@ -374,7 +384,9 @@ struct PetMotion {
         {
             walk(to: plan.target, loafFor: plan.loafFor)
         } else {
-            state = .acting(Activity(.quiet, .idleClip(idle.nextClip(for: sleep.mood))))
+            // У миски голодный взгляд — часть редкой просьбы, а не каждого цикла.
+            let mood = isWaitingForLunch && sleep.mood == .hungry ? Mood.content : sleep.mood
+            state = .acting(Activity(.quiet, .idleClip(idle.nextClip(for: mood))))
         }
     }
 }

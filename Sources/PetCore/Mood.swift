@@ -17,6 +17,7 @@ public enum Mood: String, Codable, Sendable {
         }
     }
 
+    static let hungryThreshold = 0.30
     static let sleepyThreshold = 0.30
     static let sereneThreshold = 0.80
 
@@ -30,7 +31,7 @@ public enum Mood: String, Codable, Sendable {
         // Более важное состояние может прервать текущее даже до достижения порога выхода.
         if isLow(needs.mood, for: .aloof, enter: 0.15, exit: 0.25) {
             self = .aloof
-        } else if isLow(needs.satiety, for: .hungry, enter: 0.30, exit: 0.40) {
+        } else if isLow(needs.satiety, for: .hungry, enter: Self.hungryThreshold, exit: 0.40) {
             self = .hungry
         } else if isLow(needs.energy, for: .sleepy, enter: Self.sleepyThreshold, exit: 0.40) {
             self = .sleepy
