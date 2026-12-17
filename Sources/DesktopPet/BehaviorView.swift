@@ -42,6 +42,18 @@ struct BehaviorView: View {
                         action(.zoomies)
                     }
                 }
+                Text("Мудрец").font(.headline).padding(.top, 4)
+                Grid(horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        action(.sage(.contemplate))
+                        action(.sage(.slowBlink))
+                    }
+                    GridRow {
+                        action(.sage(.longLook))
+                        action(.sage(.observe))
+                    }
+                    action(.sage(.request)).gridCellColumns(2)
+                }
                 Text(availability).foregroundStyle(.secondary).font(.callout)
             }
             Divider()
@@ -103,6 +115,8 @@ struct BehaviorView: View {
         case nil: return "Случайная поправка меняет оценку буханки"
         case .manual: return "Сравнение оценок пропущено"
         case .spontaneous(.zoomies): return "Много энергии и есть где разбежаться"
+        case .spontaneous(.sage(.request)): return "Проголодался или соскучился"
+        case .spontaneous(.sage(.observe)): return "Устроился рядом с курсором"
         case .spontaneous: return "Остался на месте вместо прогулки"
         case .hiding(.game): return "Захотел поиграть"
         case .hiding(.solitude): return "Захотел побыть один"
@@ -130,6 +144,11 @@ extension BehaviorSnapshot.Candidate {
         case .habit(.yawn): "Зевнуть"
         case .habit(.scratch): "Почесать за ухом"
         case .zoomies: "Тыгыдык"
+        case .sage(.contemplate): "Созерцать"
+        case .sage(.slowBlink): "Медленно моргнуть"
+        case .sage(.longLook): "Долгий взгляд"
+        case .sage(.observe): "Понаблюдать"
+        case .sage(.request): "Стоическая просьба"
         }
     }
 }
@@ -140,6 +159,7 @@ extension BehaviorSnapshot.Occupation {
         case .idle: "Покой"
         case .stroll: "Прогулка"
         case .habit: "Кошачий быт"
+        case .sage: "Мудрец"
         case .zoomies: "Тыгыдык"
         case .sleep: "Сон"
         case .waking: "Пробуждение"
@@ -175,6 +195,11 @@ extension PetCommand.Animation {
         case .transition: "Садится"
         case .eat: "Ест"
         case .idleClip("blink"): "Моргает"
+        case .idleClip("slowBlink"), .idleClip("loafBlink"): "Медленно моргает"
+        case .idleClip("contemplate"): "Смотрит вдаль"
+        case .idleClip("longLook"): "Смотрит на тебя"
+        case .idleClip("observe"): "Наблюдает за работой"
+        case .idleClip("request"): "Молча просит внимания"
         case .idleClip("earTwitch"): "Шевелит ухом"
         case .idleClip("tailTwitch"): "Шевелит хвостом"
         case .idleClip("purr"): "Мурчит"

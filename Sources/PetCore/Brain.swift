@@ -18,6 +18,14 @@ struct Temperament {
     var habitBreak = 2.0 * 60
     var zoomiesChance = 0.04
     var zoomiesBreak = 30.0 * 60
+    var contemplationChance = 0.22
+    var longLookChance = 0.12
+    var observationChance = 0.12
+    var sageWindow = 24.0  // Созерцание с укладыванием и подъёмом занимает около 22 секунд.
+    var sageBreak = 90.0
+    var visitBreak = 10.0 * 60
+    var requestBreak = 25.0 * 60
+    var blinkBreak = 8.0
     var lunchPatience = 5.0 * 60
     var lunchHintInterval = (20.0 * 60)...(30.0 * 60)
     var lunchHintWindow = 15.0  // На сценку с миской и ответ хозяина.
@@ -49,17 +57,23 @@ struct Brain {
     let temperament: Temperament
     private(set) var lastDecision: BehaviorSnapshot.Decision?
     private var remainingClips: Int?
+    var readyToChoose: Bool { remainingClips == 0 }
     private var recent: Recent?
     private var mayContinueWalk = false
     private var lastHabit: BehaviorSnapshot.Habit?
     private var habitCooldown: Double
     private var zoomiesCooldown = 0.0
+    private var sageCooldown: Double
+    private var visitCooldown = 0.0
+    private var requestCooldown = 0.0
+    private var blinkCooldown = 0.0
     private var hidingCooldown = 0.0
     private var pettingWarning = 0.0
 
     init(temperament: Temperament = Temperament()) {
         self.temperament = temperament
         habitCooldown = temperament.habitBreak
+        sageCooldown = temperament.sageBreak
     }
 
     /// Начинаем паузу заново, сохраняя память о еде или отдыхе.
@@ -78,6 +92,10 @@ struct Brain {
         hidingCooldown = max(0, hidingCooldown - seconds)
         habitCooldown = max(0, habitCooldown - seconds)
         zoomiesCooldown = max(0, zoomiesCooldown - seconds)
+        sageCooldown = max(0, sageCooldown - seconds)
+        visitCooldown = max(0, visitCooldown - seconds)
+        requestCooldown = max(0, requestCooldown - seconds)
+        blinkCooldown = max(0, blinkCooldown - seconds)
         pettingWarning = max(0, pettingWarning - seconds)
     }
 
@@ -98,7 +116,7 @@ struct Brain {
         needs: Needs, mood: Mood, localHour: Int, space: WalkSpace?, untilPhaseChange: Double,
         using rng: inout some RandomNumberGenerator
     ) -> BehaviorSnapshot.Candidate? {
-        guard remainingClips == 0, habitCooldown == 0, untilPhaseChange >= 5,
+        guard readyToChoose, habitCooldown == 0, untilPhaseChange >= 5,
             temperament.activeHours.contains(localHour), mood != .aloof, mood != .hungry
         else { return nil }
         if zoomiesCooldown == 0, recent != .meal, let space, space.canRunAcross,
@@ -122,11 +140,55 @@ struct Brain {
         if choice == .zoomies { zoomiesCooldown = temperament.zoomiesBreak }
     }
 
+    func sageChoice(
+        needs: Needs, mood: Mood, localHour: Int, userIdle: Double,
+        distance: Double?, untilPhaseChange: Double, using rng: inout some RandomNumberGenerator
+    ) -> BehaviorSnapshot.Sage? {
+        guard readyToChoose, temperament.activeHours.contains(localHour),
+            untilPhaseChange >= temperament.sageWindow
+        else { return nil }
+        let present = (0..<temperament.ownerAwayAfter).contains(userIdle)
+        let canVisit =
+            present && visitCooldown == 0
+            && distance.map { untilPhaseChange >= temperament.sageWindow + $0 / Walk.speed } == true
+        // Ласка и еда зависят от хозяина. Отдыхом Сенека распоряжается сам.
+        // Запущенный кот уже не просит, а держится в стороне.
+        if needs.satiety <= Mood.hungryThreshold || needs.mood <= Mood.boredThreshold {
+            return canVisit && requestCooldown == 0 && recent != .meal && mood != .aloof
+                ? .request : nil
+        }
+        guard sageCooldown == 0, mood != .aloof, mood != .hungry else { return nil }
+        if canVisit && Double.random(in: 0..<1, using: &rng) < temperament.observationChance {
+            return .observe
+        }
+        if Double.random(in: 0..<1, using: &rng) < temperament.longLookChance { return .longLook }
+        return Double.random(in: 0..<1, using: &rng) < temperament.contemplationChance
+            ? .contemplate : nil
+    }
+
+    mutating func beginSage(_ scene: BehaviorSnapshot.Sage, manual: Bool) {
+        reset()
+        lastDecision = manual ? .manual(.sage(scene)) : .spontaneous(.sage(scene))
+        if scene == .slowBlink {
+            blinkCooldown = temperament.blinkBreak
+            return
+        }
+        sageCooldown = temperament.sageBreak
+        if scene.approachesCursor { visitCooldown = temperament.visitBreak }
+        if scene == .request { requestCooldown = temperament.requestBreak }
+    }
+
+    mutating func respondToHover() -> Bool {
+        guard blinkCooldown == 0 else { return false }
+        blinkCooldown = temperament.blinkBreak
+        return true
+    }
+
     /// Один шанс вместо очередной прогулки, только после полной паузы.
     func hidingReason(
         needs: Needs, mood: Mood, localHour: Int, using rng: inout some RandomNumberGenerator
     ) -> BehaviorSnapshot.HidingReason? {
-        guard remainingClips == 0, recent != .meal, hidingCooldown == 0,
+        guard readyToChoose, recent != .meal, hidingCooldown == 0,
             temperament.activeHours.contains(localHour),
             needs.satiety > Mood.hungryThreshold, needs.energy > Mood.sleepyThreshold
         else { return nil }

@@ -13,6 +13,7 @@ private let moods: [Mood] = [.serene, .content, .bored, .hungry, .sleepy, .aloof
     let names = [
         "sit", "walk", "standUp", "sitDown", "blink", "tailTwitch", "earTwitch", "hide",
         "hungry_stare", "aloof", "purr", "eat", "yawn", "stretch", "wash", "lieDown",
+        "slowBlink", "longLook", "observe", "request",
     ]
     func silhouette(_ columns: Range<Int>) -> [Bool] {
         columns.flatMap { x in

@@ -4,9 +4,16 @@ public struct BehaviorSnapshot: Equatable, Sendable {
         case wash, stretch, yawn, scratch
     }
 
+    public enum Sage: String, CaseIterable, Sendable {
+        case contemplate, slowBlink, longLook, observe, request
+
+        var approachesCursor: Bool { self == .observe || self == .request }
+    }
+
     public enum Candidate: Equatable, Sendable {
         case walk, settle, hide
         case habit(Habit)
+        case sage(Sage)
         case zoomies
     }
 
@@ -27,7 +34,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
 
     public enum Occupation: Equatable, Sendable {
         case idle, stroll, sleep, waking, lunch, meal, petting, pickup, play, hunt, hiding
-        case habit, zoomies
+        case habit, zoomies, sage
     }
 
     public enum Blocker: Equatable, Sendable {
@@ -44,7 +51,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
 
     public func canStart(_ choice: Candidate) -> Bool {
         switch choice {
-        case .habit: blocker == nil || blocker == .noRoom
+        case .habit, .sage: blocker == nil || blocker == .noRoom
         case .zoomies: canRun
         case .hide: canHide
         case .walk, .settle: blocker == nil
