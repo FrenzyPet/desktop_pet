@@ -1,0 +1,105 @@
+import SpriteKit
+
+/// Полосатый мячик. Физика работает только от отпускания до остановки на полу.
+@MainActor
+final class Ball {
+    let node: SKSpriteNode
+    private var radius: CGFloat { node.size.width / 2 }
+    private var area: CGRect
+    private var grabOffset: CGVector?
+    private var samples: [(point: CGPoint, time: TimeInterval)] = []
+
+    var isHeld: Bool { grabOffset != nil }
+    var isMoving: Bool { node.physicsBody != nil }
+
+    init?(in area: CGRect, near pet: CGPoint) {
+        guard
+            let url = Bundle.module.url(
+                forResource: "ball", withExtension: "png", subdirectory: "Sprites"),
+            let image = NSImage(contentsOf: url)
+        else { return nil }
+        let texture = SKTexture(image: image)
+        texture.filteringMode = .nearest
+        node = SKSpriteNode(texture: texture)
+        node.size = CGSize(width: texture.size().width * 2, height: texture.size().height * 2)
+        node.zPosition = 2
+        self.area = area
+        let x = pet.x <= area.midX ? pet.x + 108 : pet.x - 108
+        node.position = confined(CGPoint(x: x, y: area.minY + 120))
+        launch(.zero)
+    }
+
+    private func confined(_ point: CGPoint) -> CGPoint {
+        CGPoint(
+            x: area.width < 2 * radius
+                ? area.midX : min(area.maxX - radius, max(area.minX + radius, point.x)),
+            y: area.height < 2 * radius
+                ? area.midY : min(area.maxY - radius, max(area.minY + radius, point.y)))
+    }
+
+    func resize(to area: CGRect) {
+        self.area = area
+        var position = node.position
+        if !isHeld && !isMoving { position.y = area.minY + radius }
+        node.position = confined(position)
+        samples.removeAll()
+    }
+
+    func hits(_ point: CGPoint) -> Bool {
+        hypot(point.x - node.position.x, point.y - node.position.y) <= radius
+    }
+
+    func pickUp(at point: CGPoint, time: TimeInterval) {
+        node.physicsBody = nil
+        grabOffset = CGVector(dx: node.position.x - point.x, dy: node.position.y - point.y)
+        samples = [(node.position, time)]
+    }
+
+    func drag(to point: CGPoint, time: TimeInterval) {
+        guard let grabOffset else { return }
+        node.position = confined(CGPoint(x: point.x + grabOffset.dx, y: point.y + grabOffset.dy))
+        // Только конец жеста определяет бросок. После паузы мяч просто падает.
+        samples.removeAll { time - $0.time > 0.09 }
+        samples.append((node.position, time))
+    }
+
+    private var throwVelocity: CGVector {
+        guard let start = samples.first, let end = samples.last, end.time > start.time
+        else { return .zero }
+        let dx = end.point.x - start.point.x
+        let dy = end.point.y - start.point.y
+        let distance = hypot(dx, dy)
+        guard distance > 2 else { return .zero }
+        let speed = min(1600, distance / (end.time - start.time))
+        return CGVector(dx: speed * dx / distance, dy: speed * dy / distance)
+    }
+
+    func release(at point: CGPoint? = nil, time: TimeInterval = 0) {
+        guard isHeld else { return }
+        if let point { drag(to: point, time: time) }
+        launch(point == nil ? .zero : throwVelocity)
+        grabOffset = nil
+        samples.removeAll()
+    }
+
+    private func launch(_ velocity: CGVector) {
+        let body = SKPhysicsBody(circleOfRadius: radius)
+        body.usesPreciseCollisionDetection = true
+        body.restitution = 0.62
+        body.friction = 0.6
+        body.linearDamping = 0.5
+        body.angularDamping = 1.35
+        node.physicsBody = body
+        body.velocity = velocity
+        body.angularVelocity = -velocity.dx / radius
+    }
+
+    func settleIfNeeded() {
+        // Упругий контакт с полом даёт микроподскоки даже при нулевой скорости по X.
+        guard let body = node.physicsBody, node.position.y <= area.minY + radius + 2.5,
+            abs(body.velocity.dy) < 55, abs(body.velocity.dx) < 14
+        else { return }
+        node.physicsBody = nil
+        node.position = confined(CGPoint(x: node.position.x, y: area.minY + radius))
+    }
+}

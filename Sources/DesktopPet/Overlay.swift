@@ -63,6 +63,9 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
                 withTitle: "Покормить Сенеку", action: #selector(feed), keyEquivalent: ""
             ).target = self
             menu.addItem(
+                withTitle: "Достать мячик", action: #selector(toggleBall(_:)), keyEquivalent: ""
+            ).target = self
+            menu.addItem(
                 withTitle: "Отладка Сенеки", action: #selector(showBehavior), keyEquivalent: ""
             ).target = self
             menu.addItem(.separator())
@@ -103,7 +106,13 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(feed) { return scene.controller?.canFeed == true }
+        if menuItem.action == #selector(toggleBall(_:)) { return view.scene != nil }
         return true
+    }
+
+    @objc private func toggleBall(_ sender: NSMenuItem) {
+        scene.toggleBall()
+        sender.title = scene.ball == nil ? "Достать мячик" : "Убрать мячик"
     }
 
     @objc private func feed() {
@@ -301,6 +310,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         let visible = screen.visibleFrame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
         if let controller = scene.controller {
             controller.place(in: visible, screenWidth: screen.frame.width)
+            scene.playArea = visible
         } else {
             scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
         }
@@ -320,6 +330,37 @@ final class OverlayScene: SKScene {
     private var receivedFrame = false
     private(set) var frameCheck: DispatchWorkItem?
     private var heldButtons: Set<Int> = []
+    private(set) var ball: Ball?
+    var playArea: CGRect = .zero {
+        didSet {
+            guard playArea != oldValue, let ball else { return }
+            ball.resize(to: playArea)
+            updateWalls()
+        }
+    }
+
+    private func updateWalls() {
+        physicsBody = ball == nil ? nil : SKPhysicsBody(edgeLoopFrom: playArea)
+        physicsBody?.restitution = 0.62
+        physicsBody?.friction = 0.6
+    }
+
+    func toggleBall() {
+        if let ball {
+            ball.node.removeFromParent()
+            self.ball = nil
+        } else if let toy = Ball(in: playArea, near: pet.position) {
+            ball = toy
+            addChild(toy.node)
+        }
+        updateWalls()
+        updateMouseTarget()
+        requestFrame()
+    }
+
+    override func didSimulatePhysics() {
+        ball?.settleIfNeeded()
+    }
 
     init(pet: PetSprite, fps: Int = 0) {
         self.pet = pet
@@ -390,8 +431,16 @@ final class OverlayScene: SKScene {
         return convertPoint(fromView: view.convert(event.locationInWindow, from: nil))
     }
 
+    private enum MouseTarget { case ball, pet }
+
+    private func target(at point: CGPoint) -> MouseTarget? {
+        guard frame.contains(point) else { return nil }
+        if ball?.hits(point) == true { return .ball }
+        return pet.hits(pet.convert(point, from: self)) ? .pet : nil
+    }
+
     func hitsPet(at point: CGPoint) -> Bool {
-        frame.contains(point) && pet.hits(pet.convert(point, from: self))
+        target(at: point) == .pet
     }
 
     func handleMouseEvent(_ event: NSEvent) {
@@ -399,20 +448,28 @@ final class OverlayScene: SKScene {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             controller?.endStroke()
             heldButtons.insert(event.buttonNumber)
-            if event.type == .leftMouseDown, let point = localPoint(event),
-                hitsPet(at: point)
-            {
-                controller?.pickUp(at: point)
+            if event.type == .leftMouseDown, let point = localPoint(event) {
+                switch target(at: point) {
+                case .ball: ball?.pickUp(at: point, time: event.timestamp)
+                case .pet: controller?.pickUp(at: point)
+                case nil: break
+                }
             }
             return
         case .leftMouseDragged:
-            if let point = localPoint(event) { controller?.drag(to: point) }
+            if let point = localPoint(event) {
+                if let ball, ball.isHeld {
+                    ball.drag(to: point, time: event.timestamp)
+                    requestFrame()
+                } else {
+                    controller?.drag(to: point)
+                }
+            }
             return
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
             heldButtons.remove(event.buttonNumber)
             if event.type == .leftMouseUp {
-                if let point = localPoint(event) { controller?.drag(to: point) }
-                controller?.release()
+                endDrag(at: localPoint(event), time: event.timestamp)
             }
         case .mouseMoved:
             // После системного перетаскивания монитор может пропустить mouseUp.
@@ -433,7 +490,17 @@ final class OverlayScene: SKScene {
     func cancelMouseInteraction() {
         guard !heldButtons.isEmpty else { return }
         heldButtons.removeAll()
-        controller?.release()
+        endDrag(at: nil, time: 0)
+    }
+
+    private func endDrag(at point: CGPoint?, time: TimeInterval) {
+        if let ball, ball.isHeld {
+            ball.release(at: point, time: time)
+            requestFrame()
+        } else {
+            if let point { controller?.drag(to: point) }
+            controller?.release()
+        }
     }
 
     func updateMouseTarget() {
@@ -441,7 +508,7 @@ final class OverlayScene: SKScene {
         guard heldButtons.isEmpty, let window = view?.window, let point = cursorPosition else {
             return
         }
-        let ignore = !hitsPet(at: point)
+        let ignore = target(at: point) == nil
         if window.ignoresMouseEvents != ignore { window.ignoresMouseEvents = ignore }
     }
 
@@ -454,7 +521,9 @@ final class OverlayScene: SKScene {
             firstUpdate = false
             return
         }
-        if fps <= 0 && !pet.hasActions() && controller?.needsUpdate != true {
+        if fps <= 0 && !pet.hasActions() && controller?.needsUpdate != true
+            && ball?.isMoving != true
+        {
             stopFrameCheck()
             view?.isPaused = true
         }
