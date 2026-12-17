@@ -106,6 +106,7 @@ struct BehaviorView: View {
         case .manual(let choice): "\(choice.title) · вручную"
         case .spontaneous(let choice): "\(choice.title) · самостоятельно"
         case .hiding: "Прятки · самостоятельно"
+        case .cursorDart: "Охота на курсор"
         case .automatic(let choice, _, _): "\(choice.title) · самостоятельно"
         }
     }
@@ -114,6 +115,7 @@ struct BehaviorView: View {
         switch snapshot.lastDecision {
         case nil: return "Случайная поправка меняет оценку буханки"
         case .manual: return "Сравнение оценок пропущено"
+        case .cursorDart: return "Курсор мелькнул рядом с мордочкой"
         case .spontaneous(.zoomies): return "Много энергии и есть где разбежаться"
         case .spontaneous(.sage(.request)): return "Проголодался или соскучился"
         case .spontaneous(.sage(.observe)): return "Устроился рядом с курсором"
@@ -180,6 +182,7 @@ extension PetCommand.Animation {
         case .pose(.sit): "Сидит"
         case .pose(.walk): "Идёт"
         case .pose(.run): "Мчится к краю экрана"
+        case .pose(.pounce): "Прыгает за курсором"
         case .pose(.loaf): "Лежит буханкой"
         case .pose(.hide): "Торчит только хвост"
         case .pose(.held): "На руках"
@@ -201,6 +204,12 @@ extension PetCommand.Animation {
         case .idleClip("observe"): "Наблюдает за работой"
         case .idleClip("request"): "Молча просит внимания"
         case .idleClip("earTwitch"): "Шевелит ухом"
+        case .idleClip("listen"), .idleClip("listenBack"), .idleClip("listenLoaf"),
+            .idleClip("listenLoafBack"):
+            "Прислушивается"
+        case .idleClip("stalk"), .idleClip("stalkLoaf"): "Следит за добычей"
+        case .idleClip("wiggle"): "Готовится к прыжку"
+        case .idleClip("miss"): "Промахнулся"
         case .idleClip("tailTwitch"): "Шевелит хвостом"
         case .idleClip("purr"): "Мурчит"
         case .idleClip("hungry_stare"): "Смотрит голодным взглядом"

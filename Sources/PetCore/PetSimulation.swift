@@ -10,6 +10,7 @@ public enum WorldEvent: Equatable, Sendable {
     case feed
     case pet
     case hover
+    case cursorDart(x: Double, direction: CursorAttention.Dart = .away)
     case cursorAtEdge(inset: Double, height: Double)
     case pickUp(x: Double, y: Double, lift: Double = 0)
     case drag(x: Double, y: Double)
@@ -27,7 +28,7 @@ public enum WorldEvent: Equatable, Sendable {
 /// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
 public enum PetCommand: Equatable, Sendable {
     public enum Pose: String, Sendable {
-        case sit, loaf, sleep, walk, run, held, fall, hide
+        case sit, loaf, sleep, walk, run, held, fall, hide, pounce
     }
 
     public enum Animation: Equatable, Sendable {
@@ -90,6 +91,10 @@ public struct PetSimulation {
         return restingPose
     }
 
+    public func hasRoomToPounce(toward cursorX: Double) -> Bool {
+        motion.pounce(toward: cursorX) != nil
+    }
+
     /// Между тиками проверяем пороги на копии, чтобы не слать событие на каждое движение мыши.
     public func needsAttentionRefresh(after seconds: Double, at time: LocalTime) -> Bool {
         if time.date >= nextDeadline || time.date < localTime.date || time.zone != localTime.zone {
@@ -104,6 +109,7 @@ public struct PetSimulation {
         switch event {
         case .idlePauseFinished: !isWaitingForLunch && motion.brain?.readyToChoose == true
         case .manualActivity(.sage(let scene)): scene.approachesCursor
+        case .animationFinished(.idleClip("wiggle")): true
         default: false
         }
     }
@@ -277,7 +283,8 @@ public struct PetSimulation {
                 hiding: hiding)
         case .animationFinished(let animation):
             // Завершение уже проигранного клипа может прийти во время скрытия.
-            switch motion.animationFinished(animation, sleeping: sleep.isSleeping) {
+            switch motion.animationFinished(animation, sleeping: sleep.isSleeping, cursorX: cursorX)
+            {
             case .finishedMeal(let portion): sleep.finishMeal(portion)
             case .upset: sleep.disturb()
             case nil: break
@@ -293,6 +300,12 @@ public struct PetSimulation {
             }
         case .hover:
             if hasStarted && !sleep.isSleeping && !expectsLunch { motion.hover(mood: sleep.mood) }
+        case .cursorDart(let x, let direction):
+            if let pose = attentivePose, sleep.mood != .sleepy, !expectsLunch,
+                nextDeadline.timeIntervalSince(localTime.date) >= 13
+            {
+                motion.hunt(from: pose, cursorX: x, direction: direction)
+            }
         case .feed:
             guard hasStarted else { return [] }
             motion.feed(lunchDay.map(Portion.lunch) ?? .snack)

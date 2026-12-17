@@ -18,6 +18,7 @@ struct Temperament {
     var habitBreak = 2.0 * 60
     var zoomiesChance = 0.04
     var zoomiesBreak = 30.0 * 60
+    var huntBreak = 2.0 * 60
     var contemplationChance = 0.22
     var longLookChance = 0.12
     var observationChance = 0.12
@@ -63,6 +64,7 @@ struct Brain {
     private var lastHabit: BehaviorSnapshot.Habit?
     private var habitCooldown: Double
     private var zoomiesCooldown = 0.0
+    private var huntCooldown = 0.0
     private var sageCooldown: Double
     private var visitCooldown = 0.0
     private var requestCooldown = 0.0
@@ -92,11 +94,20 @@ struct Brain {
         hidingCooldown = max(0, hidingCooldown - seconds)
         habitCooldown = max(0, habitCooldown - seconds)
         zoomiesCooldown = max(0, zoomiesCooldown - seconds)
+        huntCooldown = max(0, huntCooldown - seconds)
         sageCooldown = max(0, sageCooldown - seconds)
         visitCooldown = max(0, visitCooldown - seconds)
         requestCooldown = max(0, requestCooldown - seconds)
         blinkCooldown = max(0, blinkCooldown - seconds)
         pettingWarning = max(0, pettingWarning - seconds)
+    }
+
+    mutating func beginHunt() -> Bool {
+        guard huntCooldown == 0 else { return false }
+        reset()
+        huntCooldown = temperament.huntBreak
+        lastDecision = .cursorDart
+        return true
     }
 
     mutating func warnAboutPetting() -> Bool {

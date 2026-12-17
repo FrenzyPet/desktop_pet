@@ -208,6 +208,24 @@ struct PetMotion {
         }
     }
 
+    /// При развороте у края точка опоры сдвигается, чтобы хвост остался на экране.
+    func pounce(toward cursorX: Double) -> Pounce? {
+        let bounds = cursorX < x ? left : right
+        let start = min(max(x, bounds.lowerBound), bounds.upperBound)
+        return Pounce(
+            from: start, cursorX: cursorX, bounds: bounds, roomAbove: vertical.upperBound - y)
+    }
+
+    mutating func hunt(from pose: PetCommand.Pose, cursorX: Double, direction: CursorAttention.Dart)
+    {
+        guard canStart(.hunt), let jump = pounce(toward: cursorX),
+            brain?.beginHunt() == true
+        else { return }
+        facesLeft = cursorX < x
+        x = jump.start
+        state = .acting(.hunt(from: pose, direction: direction, jump: jump))
+    }
+
     /// Медленно моргает только кот, у которого всё в порядке.
     mutating func hover(mood: Mood) {
         guard mood != .aloof, mood != .hungry else { return }
@@ -254,6 +272,10 @@ struct PetMotion {
     /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
     mutating func syncRoutine(sleeping: Bool, lunch: Bool, immediately: Bool) {
         if immediately || sleeping || lunch, case .acting(let activity) = state {
+            if activity.priority == .hunt {
+                state = .sitting
+                y = vertical.lowerBound
+            }
             if case .habit = activity.step { state = .sitting }
             if activity.isZoomies { state = .sitting }
             if activity.isSage {
@@ -327,7 +349,7 @@ struct PetMotion {
         case .sleeping: .after(untilPhaseChange)
         case .acting(let activity):
             switch activity.step {
-            case .walk: .frame
+            case .walk, .pounce: .frame
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
             case .sage, .loafBlink: .after(untilPhaseChange)
             case .hide(let shelter): .after(shelter.delay(untilPhaseChange: untilPhaseChange))
@@ -340,8 +362,12 @@ struct PetMotion {
     private var horizontal: ClosedRange<Double> { facesLeft ? left : right }
 
     private var carePose: PetCommand.Pose {
-        if case .sage(.contemplate) = step { return .loaf }
-        if case .loafBlink = step { return .loaf }
+        switch step {
+        case .hunt(.listenLoaf), .hunt(.listenLoafBack), .hunt(.stalkLoaf), .sage(.contemplate),
+            .loafBlink:
+            return .loaf
+        default: break
+        }
         if animation == .pose(.run) { return .walk }
         if case .pose(let pose) = animation { return pose }
         return .sit
@@ -477,6 +503,10 @@ struct PetMotion {
     ) {
         let sameBounds =
             placed && left == facingLeft && right == facingRight && self.hiding == hiding
+        if case .acting(let activity) = state, activity.priority == .hunt {
+            if sameBounds && self.vertical == vertical { return }
+            state = .sitting
+        }
         let oldTarget = self.hiding.target(facingLeft: facesLeft)
         self.hiding = hiding
         left = facingLeft
@@ -560,7 +590,19 @@ struct PetMotion {
 
     mutating func advance(by seconds: Double) {
         switch state {
-        case .acting:
+        case .acting(var activity):
+            if case .pounce(var jump) = activity.step {
+                let movement = jump.advance(by: seconds)
+                x = movement.x
+                y = vertical.lowerBound + movement.lift
+                if movement.landed {
+                    finishStep()
+                } else {
+                    activity.step = .pounce(jump)
+                    state = .acting(activity)
+                }
+                return
+            }
             guard case .walk(let walk) = step else { return }
             let movement: (x: Double, arrived: Bool)
             if isHiding, let target = hiding.target(facingLeft: facesLeft) {
@@ -589,7 +631,9 @@ struct PetMotion {
     }
 
     @discardableResult
-    mutating func animationFinished(_ completed: PetCommand.Animation, sleeping: Bool = false)
+    mutating func animationFinished(
+        _ completed: PetCommand.Animation, sleeping: Bool = false, cursorX: Double? = nil
+    )
         -> Effect?
     {
         guard completed == animation else { return nil }
@@ -607,7 +651,20 @@ struct PetMotion {
             state = .sitting
         case .acting(let activity):
             switch activity.step {
-            case .walk, .loaf: break
+            case .walk, .loaf, .pounce: break
+            case .hunt(.wiggle):
+                finishStep()
+                // Если мышь уже за спиной или пропала, прыгаем к месту первого взмаха.
+                guard let cursorX, cursorX.isFinite, facesLeft ? cursorX <= x : cursorX >= x,
+                    case .acting(var flight) = state
+                else { break }
+                guard let jump = pounce(toward: cursorX) else {
+                    // Мышь приблизилась. Пропускаем полёт и замираем на месте.
+                    finishStep()
+                    break
+                }
+                flight.step = .pounce(jump)
+                state = .acting(flight)
             case .hide: shelter?.finishClip()
             case .eat:
                 guard let portion = meal?.portion else { return nil }
