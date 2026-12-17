@@ -78,6 +78,28 @@ public struct PetSimulation {
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
     public var watchesCursor: Bool { !isSuspended && motion.watchesCursor }
 
+    public var restingPose: PetCommand.Pose? {
+        guard canPet, motion.brain != nil, !sleep.isSleeping, !motion.isWaitingForLunch
+        else { return nil }
+        return motion.restingPose
+    }
+
+    public var attentivePose: PetCommand.Pose? {
+        guard case .pose = motion.animation, sleep.mood != .hungry, sleep.mood != .aloof
+        else { return nil }
+        return restingPose
+    }
+
+    /// Между тиками проверяем пороги на копии, чтобы не слать событие на каждое движение мыши.
+    public func needsAttentionRefresh(after seconds: Double, at time: LocalTime) -> Bool {
+        if time.date >= nextDeadline || time.date < localTime.date || time.zone != localTime.zone {
+            return true
+        }
+        var current = sleep
+        current.advance(by: seconds)
+        return current.mood != sleep.mood
+    }
+
     public func needsCursor(for event: WorldEvent) -> Bool {
         switch event {
         case .idlePauseFinished: !isWaitingForLunch && motion.brain?.readyToChoose == true

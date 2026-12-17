@@ -6,9 +6,12 @@ import Testing
 @MainActor
 @Test(arguments: ["sit", "loaf", "walk", "held", "fall", "land"])
 func coatAndEyesAreIndependent(clip: String) throws {
-    func pixels(coat: String? = nil, eyes: String? = nil) throws -> [UInt32] {
+    func pixels(coat: String? = nil, eyes: String? = nil, following: Bool = false) throws
+        -> [UInt32]
+    {
         let pet = try PetSprite(coat: coat, eyes: eyes)
         try pet.play(clip)
+        if following { pet.look = .init(x: -1, y: 1, ear: -1) }
         let frame = try #require(pet.texture?.cgImage())
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         var pixels = [UInt32](repeating: 0, count: frame.width * frame.height)
@@ -38,6 +41,12 @@ func coatAndEyesAreIndependent(clip: String) throws {
     for (coat, amber) in [("ginger", original), ("silver", silver)] {
         let green = try pixels(coat: coat, eyes: "green")
         #expect(green == amber.map { $0 == 0xFFCB_52FF ? 0x57E4_9DFF : $0 })
+    }
+    if clip == "sit" || clip == "loaf" {
+        let listening = try pixels(coat: "silver", eyes: "green", following: true)
+        // В каждом глазу 4×3 пикселя, из них 2×2 занимает зрачок с бликом.
+        #expect(listening.count { $0 == 0x57E4_9DFF } == 16)
+        #expect(!listening.contains(0xFFCB_52FF))
     }
 }
 

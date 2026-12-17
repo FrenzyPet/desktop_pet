@@ -33,6 +33,8 @@ final class PetController {
     private var pendingTick: DispatchWorkItem?
     private var pendingAutosave: DispatchWorkItem?
     private var stroke: PettingGesture?
+    private var attention = CursorAttention()
+    private var pendingAttention: (deadline: Double, work: DispatchWorkItem)?
     private(set) var pendingHover: DispatchWorkItem?
     private var rng = SystemRandomNumberGenerator()
 
@@ -105,6 +107,7 @@ final class PetController {
 
     func place(in visible: CGRect, screenWidth: CGFloat? = nil) {
         endStroke()
+        resetAttention()
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
         let tail = CGFloat(pet.manifest.pivot.x) * abs(pet.xScale)
@@ -181,12 +184,55 @@ final class PetController {
     }
 
     func moveCursor(at point: CGPoint, in screen: CGRect) {
+        if let pose = simulation.restingPose, let face = pet.manifest.faces?[pose.rawValue] {
+            guard screen.contains(point) else {
+                resetAttention()
+                return
+            }
+            let pivot = pet.manifest.pivot
+            let time = now()
+            if simulation.needsAttentionRefresh(after: time.total - lastEvent.total, at: time.local)
+            {
+                send(.status, at: time)
+                guard simulation.restingPose == pose else { return }
+            }
+            attention.move(
+                x: (point.x - pet.position.x) / pet.xScale - CGFloat(face.x - pivot.x),
+                y: (point.y - pet.position.y) / pet.yScale - CGFloat(face.y - pivot.y),
+                at: time.awake, canReact: simulation.attentivePose != nil)
+            displayAttention(at: time.awake)
+            return
+        }
         guard simulation.watchesCursor else { return }
         let inset = pet.xScale < 0 ? point.x - screen.minX : screen.maxX - point.x
         send(
             .cursorAtEdge(
                 inset: screen.contains(point) ? inset / abs(pet.xScale) : .infinity,
                 height: (point.y - pet.position.y) / pet.yScale))
+    }
+
+    private func resetAttention(keepingProximity: Bool = false) {
+        attention.reset(keepingProximity: keepingProximity)
+        pendingAttention?.work.cancel()
+        pendingAttention = nil
+        pet.look = nil
+    }
+
+    private func displayAttention(at time: Double) {
+        pet.look = attention.look
+        guard let deadline = attention.nextChange else { return }
+        // Пока мышь движется, оставляем ближайшую проверку и не создаём таймер на каждую точку.
+        if let pendingAttention, pendingAttention.deadline <= deadline { return }
+        pendingAttention?.work.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            pendingAttention = nil
+            let time = now().awake
+            attention.advance(to: time)
+            displayAttention(at: time)
+        }
+        pendingAttention = (deadline, work)
+        schedule(deadline - time, work)
     }
 
     func pickUp(at point: CGPoint) {
@@ -226,8 +272,9 @@ final class PetController {
         send(.frame(delta: time - lastUpdate))
     }
 
-    private func timeSinceLastEvent() -> (elapsed: TimeInterval, systemSleep: TimeInterval) {
-        let time = now()
+    private func timeSinceLastEvent(at time: EventTime) -> (
+        elapsed: TimeInterval, systemSleep: TimeInterval
+    ) {
         let elapsed = time.total - lastEvent.total
         let awake = time.awake - lastEvent.awake
         guard elapsed.isFinite, awake.isFinite, elapsed >= 0, awake >= 0 else { return (0, 0) }
@@ -235,8 +282,8 @@ final class PetController {
         return (elapsed, max(0, elapsed - awake))
     }
 
-    private func send(_ event: WorldEvent) {
-        let interval = timeSinceLastEvent()
+    private func send(_ event: WorldEvent, at time: EventTime? = nil) {
+        let interval = timeSinceLastEvent(at: time ?? now())
         let sampleCursor = simulation.needsCursor(for: event)
         let checkPresence =
             event == .idlePauseFinished && (simulation.isWaitingForLunch || sampleCursor)
@@ -252,6 +299,9 @@ final class PetController {
             cursorX: cursorX,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
+        if event == .systemWake || simulation.attentivePose == nil {
+            resetAttention(keepingProximity: event != .systemWake && simulation.restingPose != nil)
+        }
         if !simulation.canPet { endStroke() }
         if case .cursorAtEdge = event, commands.isEmpty { return }
         var turned = false

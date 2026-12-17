@@ -82,16 +82,21 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
     try send(16, 0.32, .rightMouseUp)
     try send(-4, 0.4)
     try send(16, 0.5)
-    #expect(view.isPaused && !first.isCancelled)
+    // Взгляд уже сменил кадр, но поглаживание ещё не началось.
+    #expect(pet.look != nil && !pet.hasActions() && !first.isCancelled)
+    let attention = try #require(ticks.last)
+    #expect(attention !== first && !attention.isCancelled)
+    view.isPaused = true
     try send(-4, 0.6)
     #expect(!view.isPaused && first.isCancelled)
+    #expect(pet.look == nil && attention.isCancelled)
     #expect(pet.hasActions() && !controller.simulation.canPet)
     #expect(pet.position == CGPoint(x: 300, y: 0))
     try send(-4, 0.7, .leftMouseDown)
     try send(36, 0.8, .leftMouseDragged)
     #expect(pet.position.x == (left ? 260 : 340))
     try send(36, 0.9, .leftMouseUp)
-    #expect(ticks.count == 1)
+    #expect(ticks.last === attention)
 }
 
 @MainActor
