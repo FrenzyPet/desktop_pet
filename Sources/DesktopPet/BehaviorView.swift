@@ -24,10 +24,24 @@ struct BehaviorView: View {
             }
             Divider()
             VStack(alignment: .leading, spacing: 10) {
-                Text("Оценки до случайной поправки").font(.headline)
+                Text("Прогулки · оценки до поправки").font(.headline)
                 candidate(.walk, score: snapshot.scores?.walk)
                 candidate(.settle, score: snapshot.scores?.settle)
-                candidate(.hide, score: nil)
+                Text("Другие занятия").font(.headline).padding(.top, 4)
+                Grid(horizontalSpacing: 10, verticalSpacing: 8) {
+                    GridRow {
+                        action(.habit(.wash))
+                        action(.habit(.stretch))
+                    }
+                    GridRow {
+                        action(.habit(.yawn))
+                        action(.habit(.scratch))
+                    }
+                    GridRow {
+                        action(.hide)
+                        action(.zoomies)
+                    }
+                }
                 Text(availability).foregroundStyle(.secondary).font(.callout)
             }
             Divider()
@@ -48,17 +62,26 @@ struct BehaviorView: View {
             Spacer()
             Text(score.map(number) ?? "—").monospacedDigit().fontWeight(.medium)
             Button("Запустить") { run(choice) }
-                .disabled(choice == .hide ? !snapshot.canHide : snapshot.blocker != nil)
+                .disabled(!snapshot.canStart(choice))
                 .accessibilityLabel("Запустить · \(choice.title)")
         }
     }
 
+    private func action(_ choice: BehaviorSnapshot.Candidate) -> some View {
+        Button {
+            run(choice)
+        } label: {
+            Text(choice.title).frame(maxWidth: .infinity)
+        }
+        .disabled(!snapshot.canStart(choice))
+    }
+
     private var availability: String {
         switch snapshot.blocker {
-        case nil: "Можно выбрать прогулку вручную"
+        case nil: "Можно выбрать занятие вручную"
         case .inactive: "Симуляция ещё не готова"
         case .hidden: "Для запуска покажи Сенеку"
-        case .scripted: "Прогулки отключены флагом -OverlayWalkTo"
+        case .scripted: "Занятия отключены флагом -OverlayWalkTo"
         case .asleep: "Дождись пробуждения Сенеки"
         case .busy: "Дождись окончания занятия"
         case .noRoom: "Недостаточно места для прогулки"
@@ -69,6 +92,7 @@ struct BehaviorView: View {
         switch snapshot.lastDecision {
         case nil: "Выбора ещё не было"
         case .manual(let choice): "\(choice.title) · вручную"
+        case .spontaneous(let choice): "\(choice.title) · самостоятельно"
         case .hiding: "Прятки · самостоятельно"
         case .automatic(let choice, _, _): "\(choice.title) · самостоятельно"
         }
@@ -78,6 +102,8 @@ struct BehaviorView: View {
         switch snapshot.lastDecision {
         case nil: return "Случайная поправка меняет оценку буханки"
         case .manual: return "Сравнение оценок пропущено"
+        case .spontaneous(.zoomies): return "Много энергии и есть где разбежаться"
+        case .spontaneous: return "Остался на месте вместо прогулки"
         case .hiding(.game): return "Захотел поиграть"
         case .hiding(.solitude): return "Захотел побыть один"
         case .hiding(.overstimulated): return "Снова перегладили"
@@ -98,7 +124,12 @@ extension BehaviorSnapshot.Candidate {
         switch self {
         case .walk: "Пройтись и сесть"
         case .settle: "Пройтись и лечь буханкой"
-        case .hide: "Спрятаться за краем"
+        case .hide: "Спрятаться"
+        case .habit(.wash): "Умыться"
+        case .habit(.stretch): "Потянуться"
+        case .habit(.yawn): "Зевнуть"
+        case .habit(.scratch): "Почесать за ухом"
+        case .zoomies: "Тыгыдык"
         }
     }
 }
@@ -108,6 +139,8 @@ extension BehaviorSnapshot.Occupation {
         switch self {
         case .idle: "Покой"
         case .stroll: "Прогулка"
+        case .habit: "Кошачий быт"
+        case .zoomies: "Тыгыдык"
         case .sleep: "Сон"
         case .waking: "Пробуждение"
         case .lunch: "Ждёт обеда"
@@ -126,6 +159,7 @@ extension PetCommand.Animation {
         switch self {
         case .pose(.sit): "Сидит"
         case .pose(.walk): "Идёт"
+        case .pose(.run): "Мчится к краю экрана"
         case .pose(.loaf): "Лежит буханкой"
         case .pose(.hide): "Торчит только хвост"
         case .pose(.held): "На руках"
@@ -134,6 +168,8 @@ extension PetCommand.Animation {
         case .transition(from: .fall, to: _): "Приземляется"
         case .transition(from: .sleep, to: _): "Просыпается"
         case .transition(_, .walk): "Встаёт на лапы"
+        case .transition(_, .run): "Готовится к рывку"
+        case .transition(.run, .sit): "Делает вид, что ничего не было"
         case .transition(_, .loaf): "Подбирает лапы"
         case .transition(_, .sleep): "Сворачивается клубком"
         case .transition: "Садится"
@@ -154,6 +190,7 @@ extension PetCommand.Animation {
         case .idleClip("yawn"): "Зевает"
         case .idleClip("stretch"): "Потягивается"
         case .idleClip("wash"): "Умывается"
+        case .idleClip("scratch"): "Чешет за ухом"
         case .idleClip("sulk"): "Обижается"
         case .idleClip(let name): name
         }

@@ -1,10 +1,12 @@
 /// Путь вдоль пола. Расстояния и скорость — в одной системе координат с целью.
 public struct Walk {
-    private static let speed = 48.0
+    static let runSpeed = 384.0
+    let running: Bool
     public let facesLeft: Bool
     private let target: Double
 
-    public init(from start: Double, to target: Double) {
+    public init(from start: Double, to target: Double, running: Bool = false) {
+        self.running = running
         facesLeft = target < start
         self.target = target
     }
@@ -13,15 +15,19 @@ public struct Walk {
     public func advance(from x: Double, by seconds: Double, within bounds: ClosedRange<Double>)
         -> (x: Double, arrived: Bool)
     {
-        advance(
-            from: x, by: seconds, toward: min(max(target, bounds.lowerBound), bounds.upperBound))
+        // Тыгыдык заканчивается у края, даже если на ходу изменилась ширина экрана.
+        let destination =
+            running
+            ? (facesLeft ? bounds.lowerBound : bounds.upperBound)
+            : min(max(target, bounds.lowerBound), bounds.upperBound)
+        return advance(from: x, by: seconds, toward: destination)
     }
 
     /// Цель за краем движется вместе с экраном при смене разрешения.
     func advance(from x: Double, by seconds: Double, toward destination: Double)
         -> (x: Double, arrived: Bool)
     {
-        let step = Self.speed * max(0, seconds)
+        let step = (running ? Self.runSpeed : 48) * max(0, seconds)
         let next = facesLeft ? max(destination, x - step) : min(destination, x + step)
         return (next, next == destination)
     }

@@ -28,7 +28,7 @@ private struct Game {
     @discardableResult
     mutating func hide() throws -> Double {
         try #require(snapshot.canHide)
-        try #require(send(.manualWalk(.hide)).contains(.play(stand)))
+        try #require(send(.manualActivity(.hide)).contains(.play(stand)))
         #expect(snapshot.lastDecision == .manual(.hide))
         #expect(send(.animationFinished(stand)).contains(.schedule(.frame)))
         #expect(send(.frame(delta: 10)).contains(.play(sit)))
@@ -64,7 +64,7 @@ func hidingEndsInOneWalkBackToTheDesktop(left: Bool) throws {
     #expect(game.snapshot.occupation == .hiding)
     #expect(!game.pet.isSuspended && !game.pet.canPet && game.pet.canFeed)
     #expect(game.send(.pet).isEmpty)
-    #expect(game.send(.manualWalk(.walk)).isEmpty)
+    #expect(game.send(.manualActivity(.walk)).isEmpty)
     #expect(game.send(.autosave, after: 60).isEmpty)
     #expect(game.send(area).isEmpty)
     #expect(
@@ -132,14 +132,14 @@ func hidingEndsInOneWalkBackToTheDesktop(left: Bool) throws {
         lunch.send(.animationFinished(sit)).contains(
             .bowl(.init(x: 304, y: 20, facesLeft: true, isEmpty: true))))
     #expect(lunch.pet.isWaitingForLunch && !lunch.snapshot.canHide)
-    #expect(lunch.send(.manualWalk(.hide)).isEmpty)
+    #expect(lunch.send(.manualActivity(.hide)).isEmpty)
 }
 
 @Test(arguments: [false, true])
 func callingToFoodReplacesHidingEvenOnTheWayOut(walking: Bool) throws {
     var game = Game()
     if walking {
-        game.send(.manualWalk(.hide))
+        game.send(.manualActivity(.hide))
         game.send(.animationFinished(stand))
         game.send(.frame(delta: 7))
     } else {
@@ -157,7 +157,7 @@ func callingToFoodReplacesHidingEvenOnTheWayOut(walking: Bool) throws {
 
 @Test func theRouteFollowsTheScreenAndSleepCanInterruptTheLastStep() throws {
     var game = Game(at: utc(14, 20))
-    game.send(.manualWalk(.hide))
+    game.send(.manualActivity(.hide))
     game.send(.animationFinished(stand))
     game.send(.frame(delta: 2))
     game.send(
@@ -194,7 +194,7 @@ func callingToFoodReplacesHidingEvenOnTheWayOut(walking: Bool) throws {
     #expect(commands.contains(.position(x: 682, y: 0, facesLeft: false)))
     #expect(commands.contains(.play(.pose(.sit))))
     #expect(game.snapshot.canHide)
-    #expect(game.send(.manualWalk(.hide)).contains(.position(x: 650, y: 0, facesLeft: true)))
+    #expect(game.send(.manualActivity(.hide)).contains(.position(x: 650, y: 0, facesLeft: true)))
 }
 
 @Test(arguments: [WorldEvent.resume, .systemWake])

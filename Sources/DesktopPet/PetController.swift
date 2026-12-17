@@ -44,8 +44,8 @@ final class PetController {
         return simulation.behavior(localHour: simulation.localTime.hour)
     }
 
-    func startWalk(_ candidate: BehaviorSnapshot.Candidate) {
-        send(.manualWalk(candidate))
+    func startActivity(_ candidate: BehaviorSnapshot.Candidate) {
+        send(.manualActivity(candidate))
     }
 
     func currentStatus() -> PetStatus {
@@ -173,7 +173,7 @@ final class PetController {
     }
 
     func pickUp(at point: CGPoint) {
-        send(.pickUp(x: point.x, y: point.y))
+        send(.pickUp(x: point.x, y: point.y, lift: pet.liftInPoints))
     }
 
     func drag(to point: CGPoint) {

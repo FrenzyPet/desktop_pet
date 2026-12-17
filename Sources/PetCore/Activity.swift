@@ -16,6 +16,7 @@ struct Activity {
         case loaf(seconds: Double)
         case hide(Hiding)
         case idleClip(String)
+        case habit(BehaviorSnapshot.Habit)
         case wake(WakeGesture)
         case purr
         case eat
@@ -23,10 +24,11 @@ struct Activity {
         var animation: PetCommand.Animation {
             switch self {
             case .transition(let from, let to): .transition(from: from, to: to)
-            case .walk: .pose(.walk)
+            case .walk(let path): .pose(path.running ? .run : .walk)
             case .loaf: .pose(.loaf)
             case .hide(let hiding): hiding.animation
             case .idleClip(let name): .idleClip(name)
+            case .habit(let gesture): .idleClip(gesture.rawValue)
             case .wake(let gesture): .idleClip(gesture.rawValue)
             case .purr: .idleClip("purr")
             case .eat: .eat
@@ -54,11 +56,16 @@ struct Activity {
         return false
     }
 
+    var isZoomies: Bool {
+        if case .transition(from: .run, to: .sit) = remaining.last ?? step { return true }
+        return false
+    }
+
     func canBeInterrupted(by request: Priority) -> Bool {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
-        case .idleClip, .wake, .loaf, .purr: return true
+        case .idleClip, .habit, .wake, .loaf, .purr: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
             return request == .meal
@@ -68,6 +75,14 @@ struct Activity {
 
     static var wakeUp: Activity {
         Activity(.quiet, .wake(.yawn), then: [.wake(.stretch), .wake(.wash)])
+    }
+
+    static func zoomies(from x: Double, to target: Double) -> Activity {
+        Activity(
+            .play, .transition(from: .sit, to: .run),
+            then: [
+                .walk(Walk(from: x, to: target, running: true)), .transition(from: .run, to: .sit),
+            ])
     }
 
     static func stroll(_ path: Walk, loafFor seconds: Double? = nil) -> Activity {

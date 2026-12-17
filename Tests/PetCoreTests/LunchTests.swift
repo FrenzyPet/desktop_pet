@@ -154,7 +154,7 @@ func lunchHintLeavesTimeToFeedBeforeTheBreakEnds(secondsLeft: Double) throws {
     #expect(scene.pet.sleep.needs.satiety == 1)
     #expect(scene.pet.isWaitingForLunch && scene.pet.canFeed && scene.pet.canPet)
     #expect(scene.pet.behavior(localHour: 13).blocker == .busy)
-    #expect(scene.send(.manualWalk(.walk)).isEmpty)
+    #expect(scene.send(.manualActivity(.walk)).isEmpty)
     // На обычной прогулке за столько пауз кот уже выбрал бы новую цель.
     for _ in 0..<12 {
         guard case .play(.idleClip(let name)) = scene.send(.idlePauseFinished, after: 5).first

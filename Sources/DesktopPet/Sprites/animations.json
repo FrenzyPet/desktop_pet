@@ -73,9 +73,10 @@
       }
     }
   ],
-  "poses": ["sit", "loaf", "sleep", "walk", "held", "fall", "hide"],
+  "poses": ["sit", "loaf", "sleep", "walk", "run", "held", "fall", "hide"],
   "transitions": {
-    "sit": { "loaf": "lieDown", "walk": "standUp", "sleep": "curlUp" },
+    "sit": { "loaf": "lieDown", "walk": "standUp", "run": "spring", "sleep": "curlUp" },
+    "run": { "sit": "compose" },
     "sleep": { "sit": "wakeUp" },
     "walk": { "sit": "sitDown" },
     "fall": { "sit": "land" },
@@ -196,6 +197,34 @@
         { "index": 0, "ms": 110 }
       ]
     },
+    "scratch": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 100 },
+        { "index": 4, "ms": 90 },
+        { "index": 5, "ms": 110 },
+        { "index": 62, "ms": 100 },
+        { "index": 65, "ms": 90 },
+        { "index": 66, "ms": 80 },
+        { "index": 67, "ms": 90 },
+        { "index": 68, "ms": 90 },
+        { "index": 67, "ms": 70 },
+        { "index": 68, "ms": 75 },
+        { "index": 67, "ms": 70 },
+        { "index": 68, "ms": 80 },
+        { "index": 67, "ms": 190 },
+        { "index": 68, "ms": 90 },
+        { "index": 67, "ms": 80 },
+        { "index": 68, "ms": 110 },
+        { "index": 67, "ms": 90 },
+        { "index": 69, "ms": 80 },
+        { "index": 65, "ms": 100 },
+        { "index": 62, "ms": 120 },
+        { "index": 5, "ms": 160 },
+        { "index": 4, "ms": 100 },
+        { "index": 0, "ms": 90 }
+      ]
+    },
     "sulk": {
       "loop": false,
       "frames": [
@@ -253,6 +282,60 @@
         { "index": 11, "ms": 80 },
         { "index": 12, "ms": 80 },
         { "index": 13, "ms": 100 }
+      ]
+    },
+    "spring": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 60 },
+        { "index": 10, "ms": 60 },
+        { "index": 11, "ms": 50 },
+        { "index": 12, "ms": 50 },
+        { "index": 100, "ms": 60 },
+        { "index": 101, "ms": 60 },
+        { "index": 102, "ms": 90 },
+        { "index": 103, "ms": 240 },
+        { "index": 104, "ms": 110 },
+        { "index": 105, "ms": 80 }
+      ]
+    },
+    "run": {
+      "loop": true,
+      "frames": [
+        { "index": 106, "ms": 40 },
+        { "index": 107, "ms": 40 },
+        { "index": 108, "ms": 40, "lift": 4 },
+        { "index": 109, "ms": 50, "lift": 8 },
+        { "index": 110, "ms": 50, "lift": 10 },
+        { "index": 111, "ms": 40, "lift": 6 },
+        { "index": 112, "ms": 40, "lift": 1 },
+        { "index": 113, "ms": 40 },
+        { "index": 114, "ms": 40, "lift": 2 },
+        { "index": 115, "ms": 40, "lift": 5 },
+        { "index": 116, "ms": 40, "lift": 6 },
+        { "index": 117, "ms": 40, "lift": 4 },
+        { "index": 118, "ms": 40, "lift": 1 }
+      ]
+    },
+    "compose": {
+      "loop": false,
+      "frames": [
+        { "index": 119, "ms": 70 },
+        { "index": 106, "ms": 60 },
+        { "index": 101, "ms": 70 },
+        { "index": 102, "ms": 80 },
+        { "index": 103, "ms": 210 },
+        { "index": 104, "ms": 100 },
+        { "index": 101, "ms": 70 },
+        { "index": 100, "ms": 70 },
+        { "index": 12, "ms": 70 },
+        { "index": 11, "ms": 80 },
+        { "index": 10, "ms": 90 },
+        { "index": 0, "ms": 200 },
+        { "index": 4, "ms": 100 },
+        { "index": 5, "ms": 150 },
+        { "index": 4, "ms": 100 },
+        { "index": 0, "ms": 100 }
       ]
     },
     "walk": {
