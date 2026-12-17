@@ -214,7 +214,8 @@ struct PetMotion {
             case .sage(.contemplate):
                 response = Activity(
                     .quiet, .loafBlink, then: [.transition(from: .loaf, to: .sit)], sage: true)
-            case .idleClip, .sage(.longLook), .sage(.observe), .sage(.request):
+            // Просьбу закрывают только еда, ласка или конец взгляда.
+            case .idleClip, .sage(.longLook), .sage(.observe):
                 response = .sage(.slowBlink)
             default: return
             }

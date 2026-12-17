@@ -127,8 +127,19 @@ func visitsStopBesideOriginalCursorAndYieldToCare(scene: BehaviorSnapshot.Sage, 
     let gaze = PetCommand.Animation.idleClip(scene.rawValue)
     #expect(game.send(.animationFinished(sit)).first == .play(gaze))
     #expect(game.snapshot.lastDecision == .manual(.sage(scene)))
-    #expect(game.send(.hover).first == .play(blink))
-    #expect(game.send(.animationFinished(gaze)).isEmpty)
+    if scene == .request {
+        // Голодный или заскучавший кот не отвлекается на взгляд и продолжает молча смотреть.
+        #expect(game.send(.hover).isEmpty)
+        var stroked = game
+        stroked.send(.pet)
+        #expect(stroked.snapshot.animation == .idleClip("purr"))
+        #expect(game.send(.animationFinished(gaze)).first == .play(.pose(.sit)))
+        // Моргание не было потрачено, после просьбы Сенека снова отвечает на наведение.
+        #expect(game.send(.hover).first == .play(blink))
+    } else {
+        #expect(game.send(.hover).first == .play(blink))
+        #expect(game.send(.animationFinished(gaze)).isEmpty)
+    }
     #expect(game.send(.pickUp(x: 96, y: 40)).first == .play(.pose(.held)))
 }
 
