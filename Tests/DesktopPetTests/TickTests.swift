@@ -109,7 +109,8 @@ func delayedTicksLeadToFrameTicksAndBackToRest(afterMeal: Bool) throws {
     let controller = PetController(
         pet: pet, schedule: { _, work in pending.append(work) }, now: PetController.EventTime.noon)
     scene.controller = controller
-    controller.place(in: scene.frame)
+    // Оставляем место для прогулки, но исключаем случайный уход за край в прятки.
+    controller.place(in: scene.frame.insetBy(dx: 1, dy: 0), screenWidth: scene.size.width)
     controller.start(walkingTo: nil)
     var frame = 0
     if afterMeal {
