@@ -102,6 +102,16 @@ struct PetMotion {
     var watchesCursor: Bool { shelter?.watchesCursor == true }
     var inShelter: Bool { shelter != nil }
 
+    /// Короткие вставки скрывают взгляд, но не заканчивают отдых на месте.
+    var restingPose: PetCommand.Pose? {
+        if case .sitting = state { return .sit }
+        switch step {
+        case .idleClip, .sage(.slowBlink): return .sit
+        case .loaf, .loafBlink: return .loaf
+        default: return nil
+        }
+    }
+
     mutating func moveCursor(inset: Double, height: Double) {
         guard let temperament = brain?.temperament else { return }
         shelter?.moveCursor(inset: inset, height: height, radius: temperament.peekRadius)

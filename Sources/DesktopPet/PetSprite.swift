@@ -40,6 +40,7 @@ struct AnimationManifest: Decodable {
     let transitions: [String: [String: String]]
     let clips: [String: Clip]
     var tails: [TailFrames]?
+    var faces: [String: Pivot]?
 
     func validate(sheetWidth: Int, sheetHeight: Int) throws {
         guard width > 0, height > 0, sheetWidth % width == 0, sheetHeight % height == 0,
@@ -79,17 +80,12 @@ final class PetSprite: SKSpriteNode {
     private(set) var eyes: String?
     private let textures: [SKTexture]
     private let variants: [Mood.Tail: [Int: Int]]
+    private let looks: [Int: [CursorAttention.Look: Int]]
     private var baseIndex = 0
     private var lift = 0
     var liftInPoints: CGFloat { CGFloat(lift) * abs(yScale) }
-    var tail: Mood.Tail? {
-        didSet {
-            guard tail != oldValue else { return }
-            let previous = index
-            updateTexture()
-            if previous != index { (scene as? OverlayScene)?.requestFrame() }
-        }
-    }
+    var tail: Mood.Tail? { didSet { if tail != oldValue { updateVariant() } } }
+    var look: CursorAttention.Look? { didSet { if look != oldValue { updateVariant() } } }
     private var overlays: [String: SKSpriteNode] = [:]
     private var activeOverlay: SKSpriteNode?
     private var timedClip: TimedClip?
@@ -146,7 +142,8 @@ final class PetSprite: SKSpriteNode {
         try manifest.validate(sheetWidth: image.width, sheetHeight: image.height)
         let columns = image.width / manifest.width
         let tails = manifest.tails ?? []
-        let extraFrames = tails.reduce(0) { $0 + $1.indices.count * $1.offsets.count }
+        let tailCount = tails.reduce(0) { $0 + $1.indices.count * $1.offsets.count }
+        let extraFrames = tailCount + manifest.lookCount
         let extraRows = (extraFrames + columns - 1) / columns
         let extraHeight = extraRows * manifest.height
 
@@ -165,6 +162,8 @@ final class PetSprite: SKSpriteNode {
         try SpritePalette.apply(colors, to: mask, rows: image.height)
         mask.clear(CGRect(x: 0, y: 0, width: image.width, height: extraHeight))
         variants = try manifest.appendTails(to: mask, originalHeight: image.height)
+        looks = try manifest.appendLooks(
+            to: mask, start: image.height / manifest.height * columns + tailCount, tails: variants)
         guard let sheet = mask.makeImage() else { throw SpriteError.invalidSheet(manifest.sheet) }
         self.mask = mask
 
@@ -277,8 +276,15 @@ final class PetSprite: SKSpriteNode {
         if timedClip?.clip.loop == true { timedClip?.index = 0 }
     }
 
+    private func updateVariant() {
+        let previous = index
+        updateTexture()
+        if previous != index { (scene as? OverlayScene)?.requestFrame() }
+    }
+
     private func updateTexture() {
-        let next = tail.flatMap { variants[$0]?[baseIndex] } ?? baseIndex
+        let body = tail.flatMap { variants[$0]?[baseIndex] } ?? baseIndex
+        let next = look.flatMap { looks[body]?[$0] } ?? body
         guard next != index else { return }
         index = next
         texture = textures[index]
