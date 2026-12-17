@@ -14,6 +14,10 @@ struct Temperament {
     var activeHours = 9..<23
     var extraWalkEnergy = 0.8
     var extraWalkChance = 0.08
+    var habitChance = 0.3
+    var habitBreak = 2.0 * 60
+    var zoomiesChance = 0.04
+    var zoomiesBreak = 30.0 * 60
     var lunchPatience = 5.0 * 60
     var lunchHintInterval = (20.0 * 60)...(30.0 * 60)
     var lunchHintWindow = 15.0  // На сценку с миской и ответ хозяина.
@@ -47,11 +51,15 @@ struct Brain {
     private var remainingClips: Int?
     private var recent: Recent?
     private var mayContinueWalk = false
+    private var lastHabit: BehaviorSnapshot.Habit?
+    private var habitCooldown: Double
+    private var zoomiesCooldown = 0.0
     private var hidingCooldown = 0.0
     private var pettingWarning = 0.0
 
     init(temperament: Temperament = Temperament()) {
         self.temperament = temperament
+        habitCooldown = temperament.habitBreak
     }
 
     /// Начинаем паузу заново, сохраняя память о еде или отдыхе.
@@ -68,6 +76,8 @@ struct Brain {
     mutating func advance(by seconds: Double) {
         guard seconds.isFinite, seconds > 0 else { return }
         hidingCooldown = max(0, hidingCooldown - seconds)
+        habitCooldown = max(0, habitCooldown - seconds)
+        zoomiesCooldown = max(0, zoomiesCooldown - seconds)
         pettingWarning = max(0, pettingWarning - seconds)
     }
 
@@ -75,6 +85,41 @@ struct Brain {
         let repeated = pettingWarning > 0
         pettingWarning = temperament.repeatPettingWindow
         return repeated
+    }
+
+    /// После пробуждения не повторяем только что показанные жесты.
+    mutating func wokeUp() {
+        lastHabit = .wash
+        habitCooldown = temperament.habitBreak
+    }
+
+    /// После полной паузы можно пропустить прогулку ради одного занятия.
+    func daytimeChoice(
+        needs: Needs, mood: Mood, localHour: Int, space: WalkSpace?, untilPhaseChange: Double,
+        using rng: inout some RandomNumberGenerator
+    ) -> BehaviorSnapshot.Candidate? {
+        guard remainingClips == 0, habitCooldown == 0, untilPhaseChange >= 5,
+            temperament.activeHours.contains(localHour), mood != .aloof, mood != .hungry
+        else { return nil }
+        if zoomiesCooldown == 0, recent != .meal, let space, space.canRunAcross,
+            untilPhaseChange >= space.runDistance / Walk.runSpeed + 3,
+            temperament.allowsExtraWalk(energy: needs.energy, mood: mood, localHour: localHour),
+            Double.random(in: 0..<1, using: &rng) < temperament.zoomiesChance
+        {
+            return .zoomies
+        }
+        guard Double.random(in: 0..<1, using: &rng) < temperament.habitChance else { return nil }
+        let choices = BehaviorSnapshot.Habit.allCases.filter { $0 != lastHabit }
+        return choices.randomElement(using: &rng).map { .habit($0) }
+    }
+
+    mutating func beginDaytimeActivity(_ choice: BehaviorSnapshot.Candidate, manual: Bool) {
+        // Сохраняем влияние еды или буханки на следующую прогулку.
+        reset()
+        lastDecision = manual ? .manual(choice) : .spontaneous(choice)
+        habitCooldown = temperament.habitBreak
+        if case .habit(let gesture) = choice { lastHabit = gesture }
+        if choice == .zoomies { zoomiesCooldown = temperament.zoomiesBreak }
     }
 
     /// Один шанс вместо очередной прогулки, только после полной паузы.
@@ -170,6 +215,15 @@ struct Brain {
 struct WalkSpace {
     private let leftStart, rightStart, leftRoom, rightRoom: Double
     private let minimum = 96.0
+
+    var runDistance: Double { max(leftRoom, rightRoom) }
+    var runTarget: Double? {
+        guard runDistance >= 288 else { return nil }
+        return leftRoom > rightRoom ? leftStart - leftRoom : rightStart + rightRoom
+    }
+
+    // Сам бежит только из крайней четверти экрана. В отладке можно начать и из центра.
+    var canRunAcross: Bool { runTarget != nil && runDistance >= 3 * min(leftRoom, rightRoom) }
 
     init?(from x: Double, left: ClosedRange<Double>, right: ClosedRange<Double>) {
         // У края при повороте лапы могут сместиться, чтобы хвост остался на экране.

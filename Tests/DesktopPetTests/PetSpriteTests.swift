@@ -10,7 +10,7 @@ private let idleClips = Set(
     })
 
 @MainActor
-@Test(arguments: idleClips.sorted() + ["yawn", "stretch", "wash", "sulk", "bowlTap"])
+@Test(arguments: idleClips.sorted() + ["yawn", "stretch", "wash", "scratch", "sulk", "bowlTap"])
 func idleMotionReturnsToSit(_ name: String) throws {
     let pet = try PetSprite()
     let sit = try #require(pet.manifest.clips["sit"]?.frames.first?.index)
@@ -19,6 +19,53 @@ func idleMotionReturnsToSit(_ name: String) throws {
     #expect(clip.frames.first?.index == sit)
     #expect(clip.frames.contains { $0.index != sit })
     #expect(clip.frames.last?.index == sit)
+}
+
+@MainActor
+@Test func runningLiftsBothTheSpriteAndItsClickMask() throws {
+    let pet = try PetSprite(coat: "silver", eyes: "green")
+    let manifest = pet.manifest
+    let takeoff = try #require(manifest.transitions["sit"]?["run"])
+    let landing = try #require(manifest.transitions["run"]?["sit"])
+    let sit = manifest.clips["sit"]?.frames.first?.index
+    #expect(manifest.clips[takeoff]?.frames.first?.index == sit)
+    #expect(manifest.clips[landing]?.frames.last?.index == sit)
+    let run = try #require(manifest.clips["run"])
+    #expect(run.loop && run.frames.contains { ($0.lift ?? 0) > 0 })
+    let walk = try #require(manifest.clips["walk"])
+    #expect(Set(run.frames.map(\.index)).isDisjoint(with: walk.frames.map(\.index)))
+    try pet.play("run")
+    for frame in run.frames {
+        let lift = frame.lift ?? 0
+        func silhouette(above floor: Int) -> [Bool] {
+            (0..<manifest.height).flatMap { y in
+                (0..<manifest.width).map { x in
+                    pet.hits(CGPoint(x: x - manifest.pivot.x, y: y + floor))
+                }
+            }
+        }
+        // Верх дуги спины выше ушей и в толчке, и в полёте.
+        pet.show(.init(index: frame.index, ms: frame.ms))
+        func top(_ columns: Range<Int>) -> Int? {
+            (0..<manifest.height).reversed().first { y in
+                columns.contains { x in
+                    pet.hits(CGPoint(x: x - manifest.pivot.x, y: y))
+                }
+            }
+        }
+        let back = try #require(top(22..<38))
+        let ears = try #require(top(40..<manifest.width))
+        #expect(back > ears)
+        let original = silhouette(above: 0)
+        pet.show(frame)
+        #expect(pet.frame.minY == CGFloat(lift) * pet.yScale)
+        #expect(silhouette(above: lift) == original)
+        try pet.play(landing)
+        #expect(pet.frame.minY == CGFloat(lift) * pet.yScale)
+        if lift > 0 { #expect(silhouette(above: lift) == original) }
+        try pet.play("held")
+        #expect(pet.frame.minY == 0)
+    }
 }
 
 @MainActor

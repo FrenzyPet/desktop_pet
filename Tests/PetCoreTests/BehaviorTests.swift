@@ -29,7 +29,7 @@ func manualWalkRunsTheChosenScenarioAndReturnsToIdle(choice: BehaviorSnapshot.Ca
     scene.start()
     #expect(scene.snapshot.blocker == nil)
     #expect(scene.snapshot.lastDecision == nil)
-    #expect(scene.send(.manualWalk(choice)).contains(.play(stand)))
+    #expect(scene.send(.manualActivity(choice)).contains(.play(stand)))
     #expect(scene.snapshot.occupation == .stroll)
     #expect(scene.snapshot.lastDecision == .manual(choice))
     #expect(scene.snapshot.blocker == .busy)
@@ -96,7 +96,7 @@ func manualWalkRunsTheChosenScenarioAndReturnsToIdle(choice: BehaviorSnapshot.Ca
         let before = scene.snapshot
         let seed = scene.rng.state
         #expect(before.blocker == blocker)
-        #expect(scene.send(.manualWalk(.settle)).isEmpty)
+        #expect(scene.send(.manualActivity(.settle)).isEmpty)
         #expect(scene.snapshot == before)
         #expect(scene.rng.state == seed)
     }
@@ -135,7 +135,7 @@ func manualWalkRunsTheChosenScenarioAndReturnsToIdle(choice: BehaviorSnapshot.Ca
     var scene = Scene()
     scene.start()
     #expect(scene.snapshot.blocker == nil)
-    scene.send(.manualWalk(.walk), after: 1200)
+    scene.send(.manualActivity(.walk), after: 1200)
     #expect(scene.snapshot.occupation == .sleep)
     #expect(scene.snapshot.blocker == .asleep)
     #expect(scene.snapshot.lastDecision == nil)

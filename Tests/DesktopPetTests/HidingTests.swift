@@ -21,7 +21,7 @@ import Testing
     controller.start(walkingTo: nil)
     var updates: [BehaviorSnapshot] = []
     controller.onBehaviorChange = { updates.append($0) }
-    controller.startWalk(.hide)
+    controller.startActivity(.hide)
     for i in 0...420 { renderer.update(atTime: 1 + Double(i) / 60) }
     try #require(pet.frame.maxX > scene.frame.maxX && pet.xScale > 0)
     try #require(updates.last?.occupation == .hiding)
@@ -53,7 +53,7 @@ func hidingUsesTheEdgeOppositeTheDockAndKeepsTheTailClickable(left: Bool) throws
     controller.place(in: area, screenWidth: scene.size.width)
     controller.start(walkingTo: nil)
     try #require(controller.currentBehavior().canHide)
-    controller.startWalk(.hide)
+    controller.startActivity(.hide)
     #expect(controller.currentBehavior().occupation == .hiding)
     for i in 0...600 { renderer.update(atTime: 1 + Double(i) / 60) }
     try #require(controller.currentBehavior().animation == .pose(.hide))
@@ -121,7 +121,7 @@ func approachingThroughEmptySpaceDoesNotCaptureClicksUntilThePawArrives(
     scene.controller = controller
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
-    controller.startWalk(.hide)
+    controller.startActivity(.hide)
     for i in 0...420 { renderer.update(atTime: 1 + Double(i) / 60) }
     try #require(controller.currentBehavior().animation == .pose(.hide))
     try #require(timer).perform()

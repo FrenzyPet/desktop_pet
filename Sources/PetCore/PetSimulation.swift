@@ -6,11 +6,11 @@ public enum WorldEvent: Equatable, Sendable {
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
         vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init())
     case start(walkingTo: Double?)
-    case manualWalk(BehaviorSnapshot.Candidate)
+    case manualActivity(BehaviorSnapshot.Candidate)
     case feed
     case pet
     case cursorAtEdge(inset: Double, height: Double)
-    case pickUp(x: Double, y: Double)
+    case pickUp(x: Double, y: Double, lift: Double = 0)
     case drag(x: Double, y: Double)
     case release
     case frame(delta: Double)
@@ -26,7 +26,7 @@ public enum WorldEvent: Equatable, Sendable {
 /// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
 public enum PetCommand: Equatable, Sendable {
     public enum Pose: String, Sendable {
-        case sit, loaf, sleep, walk, held, fall, hide
+        case sit, loaf, sleep, walk, run, held, fall, hide
     }
 
     public enum Animation: Equatable, Sendable {
@@ -77,11 +77,12 @@ public struct PetSimulation {
     public var watchesCursor: Bool { !isSuspended && motion.watchesCursor }
     public private(set) var sleep: SleepCycle
 
-    private var manualWalkBlocker: BehaviorSnapshot.Blocker? {
+    private var manualActivityBlocker: BehaviorSnapshot.Blocker? {
         guard hasStarted else { return .inactive }
         guard !isSuspended else { return .hidden }
         guard !sleep.isSleeping else { return .asleep }
-        return motion.manualWalkBlocker
+        guard !expectsLunch else { return .busy }
+        return motion.manualActivityBlocker
     }
 
     private var lunchDay: Int? {
@@ -115,12 +116,14 @@ public struct PetSimulation {
 
     public func behavior(localHour: Int) -> BehaviorSnapshot {
         let visible = visibleMotion
+        let blocker = manualActivityBlocker
         return BehaviorSnapshot(
             occupation: visible.occupation, animation: visible.animation,
             scores: visible.brain?.scores(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour),
-            lastDecision: visible.brain?.lastDecision, blocker: manualWalkBlocker,
-            canHide: manualWalkBlocker == nil && visible.hasHidingSpot && !expectsLunch)
+            lastDecision: visible.brain?.lastDecision, blocker: blocker,
+            canHide: blocker == nil && visible.hasHidingSpot,
+            canRun: blocker == nil && visible.hasRoomToRun)
     }
 
     public var isWaitingForLunch: Bool { !isSuspended && motion.isWaitingForLunch }
@@ -252,9 +255,9 @@ public struct PetSimulation {
         case .start(let target):
             hasStarted = true
             motion.start(walkingTo: target)
-        case .manualWalk(let candidate):
-            if manualWalkBlocker == nil && !expectsLunch {
-                motion.manualWalk(candidate, using: &rng)
+        case .manualActivity(let candidate):
+            if behavior(localHour: localTime.hour).canStart(candidate) {
+                motion.startActivity(candidate, manual: true, using: &rng)
             }
         case .feed:
             guard hasStarted else { return [] }
@@ -270,8 +273,8 @@ public struct PetSimulation {
             timeSincePet = 0
             if !tooMuch { consecutivePets += 1 }
             sleep.pet(tooMuch: tooMuch)
-        case .pickUp(let x, let y):
-            motion.pickUp(atX: x, y: y)
+        case .pickUp(let x, let y, let lift):
+            motion.pickUp(atX: x, y: y, lift: lift)
         case .cursorAtEdge(let inset, let height):
             motion.moveCursor(inset: inset, height: height)
         case .drag(let x, let y):

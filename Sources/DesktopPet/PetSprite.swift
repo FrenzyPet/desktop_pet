@@ -25,10 +25,11 @@ struct AnimationManifest: Decodable {
             let index, ms: Int
             var overlay: String?
             var bowlOffset: Int?
+            var lift: Int?
         }
 
         let loop: Bool
-        let frames: [Frame]
+        var frames: [Frame]
         var pivotX: Int?
     }
 
@@ -48,7 +49,10 @@ struct AnimationManifest: Decodable {
         let count = (sheetWidth / width) * (sheetHeight / height)
         for (name, clip) in clips {
             guard !clip.frames.isEmpty, (0...width).contains(clip.pivotX ?? pivot.x),
-                clip.frames.allSatisfy({ (0..<count).contains($0.index) && $0.ms > 0 })
+                clip.frames.allSatisfy({
+                    (0..<count).contains($0.index) && $0.ms > 0
+                        && (0..<height).contains($0.lift ?? 0)
+                })
             else { throw SpriteError.invalidClip(name) }
         }
         guard poses.contains("sit") else { throw SpriteError.invalidPose("sit") }
@@ -76,6 +80,8 @@ final class PetSprite: SKSpriteNode {
     private let textures: [SKTexture]
     private let variants: [Mood.Tail: [Int: Int]]
     private var baseIndex = 0
+    private var lift = 0
+    var liftInPoints: CGFloat { CGFloat(lift) * abs(yScale) }
     var tail: Mood.Tail? {
         didSet {
             guard tail != oldValue else { return }
@@ -189,7 +195,15 @@ final class PetSprite: SKSpriteNode {
     }
 
     func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
-        guard let clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
+        guard var clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
+        // У края движение по X уже закончилось. Доигрываем только текущий подскок до касания пола.
+        if lift > 0, name == manifest.transitions["run"]?["sit"],
+            let run = manifest.clips["run"]?.frames,
+            let current = run.firstIndex(where: { $0.index == baseIndex })
+        {
+            let airborne = run[current...].prefix { ($0.lift ?? 0) > 0 }
+            clip.frames.insert(contentsOf: airborne, at: 0)
+        }
         removeAction(forKey: "clip")
         pauseTimedClip()
         timedClip = nil
@@ -257,6 +271,9 @@ final class PetSprite: SKSpriteNode {
     }
 
     func show(_ frame: AnimationManifest.Clip.Frame) {
+        // Лапы отрываются от пола. Координата на сцене остаётся у основания прыжка.
+        lift = frame.lift ?? 0
+        anchorPoint.y = CGFloat(manifest.pivot.y - lift) / CGFloat(manifest.height)
         baseIndex = frame.index
         updateTexture()
         bowl?.shift(by: frame.bowlOffset ?? 0)
@@ -273,7 +290,7 @@ final class PetSprite: SKSpriteNode {
         let w = manifest.width
         let h = manifest.height
         let x = point.x + anchorPoint.x * CGFloat(w)
-        let y = point.y + CGFloat(manifest.pivot.y)
+        let y = point.y + CGFloat(manifest.pivot.y - lift)
         guard x >= 0, x < CGFloat(w), y >= 0, y < CGFloat(h) else { return false }
         // Строки PNG идут сверху вниз, локальная ось Y спрайта направлена вверх.
         let columns = mask.width / w

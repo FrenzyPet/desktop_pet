@@ -119,7 +119,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             return
         }
         let host = NSHostingController(
-            rootView: BehaviorView(snapshot: snapshot, run: controller.startWalk))
+            rootView: BehaviorView(snapshot: snapshot, run: controller.startActivity))
         host.view.setFrameSize(host.view.fittingSize)
         let panel = NSPanel(
             contentRect: host.view.bounds,
