@@ -66,7 +66,7 @@ public enum PetCommand: Equatable, Sendable {
 
     case position(x: Double, y: Double, facesLeft: Bool)
     case bowl(Bowl?)
-    case ball(Ball)
+    case ball(Ball?)
     case play(Animation)
     case schedule(Tick)
 }
@@ -364,8 +364,8 @@ public struct PetSimulation {
         if motion.ballAction != previousBall {
             if let action = motion.ballAction {
                 commands.append(.ball(action))
-            } else if previousBall == .carry, ball != .held, ball != .stashed {
-                commands.append(.ball(.drop))
+            } else if previousBall == .carry, let command = motion.interruptCarry() {
+                commands.append(command)
             }
         }
         if motion.bowl != previousBowl { commands.append(.bowl(motion.bowl)) }

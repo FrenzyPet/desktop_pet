@@ -4,6 +4,13 @@ public enum BallState: Equatable, Sendable {
     case held
     case moving(x: Double)
     case resting(x: Double)
+
+    var x: Double? {
+        switch self {
+        case .moving(let x), .resting(let x): x
+        case .held, .stashed: nil
+        }
+    }
 }
 
 /// Два толчка с погоней. До первого нужно найти мяч и встать так, чтобы было куда бежать.

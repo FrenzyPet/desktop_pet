@@ -157,13 +157,19 @@ private struct Game {
         let commands = carrying.send(.status)
         #expect(commands.contains(.play(.pose(.sit))))
         #expect(!commands.contains(.ball(.drop)))
+        #expect(!commands.contains(.ball(nil)))
         #expect(carrying.send(.frame(delta: 5)).isEmpty)
     }
 }
 
-@Test func soloPlayDropsTheBallOnInterruptionsAndPreservesItAcrossSpaces() throws {
+@Test(arguments: [2.0, 45.2, 115.9, 116.0, 140.0])
+func soloPlayKeepsTheBallInReachOnInterruptions(ballX: Double) throws {
     var game = Game()
     try game.fetch()
+    game.send(.frame(delta: (ballX - 2) / Walk.speed))
+    game.ball = .moving(x: ballX)
+    // У левой стены нужны 80 точек для хвоста и ещё 36 от лап до мячика.
+    let expected = PetCommand.ball(ballX < 116 ? nil : .drop)
     #expect(game.send(area).isEmpty)
     for event in [
         WorldEvent.feed, .pickUp(x: 10, y: 40), .systemWake,
@@ -172,15 +178,16 @@ private struct Game {
             hiding: .init(left: -48, right: 848)),
     ] {
         var interrupted = game
-        #expect(interrupted.send(event).contains(.ball(.drop)))
+        #expect(interrupted.send(event).contains(expected))
         #expect(interrupted.snapshot.occupation != .play)
         #expect(interrupted.send(.status).isEmpty)
     }
     var hidden = game
     hidden.send(.suspend)
-    #expect(hidden.send(.resume).contains(.ball(.drop)))
+    #expect(hidden.send(.resume).contains(expected))
     #expect(hidden.snapshot.occupation == .idle)
-    #expect(game.send(.status, after: 1200).contains(.ball(.drop)))
+    if ballX < 116 { #expect(hidden.snapshot.canPlayBall) }
+    #expect(game.send(.status, after: 1200).contains(expected))
     #expect(game.snapshot.occupation == .sleep)
 }
 

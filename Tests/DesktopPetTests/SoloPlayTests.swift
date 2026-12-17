@@ -70,6 +70,47 @@ func soloPlayFollowsTheRealBallAndCatchesItTwice(fps: Int, left: Bool) throws {
 }
 
 @MainActor
+@Test(arguments: [false, true], [45, 116])
+func soloPlayCanRestartAfterHidingOnTheWayOutOfTheStash(left: Bool, distance: Int) throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 1280, height: 360)
+    scene.playArea = scene.frame
+    renderer.scene = scene
+    if left { scene.pet.xScale *= -1 }
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, _ in }, now: PetController.EventTime.noon)
+    scene.controller = controller
+    controller.place(in: scene.playArea)
+    controller.start(walkingTo: nil)
+    controller.startActivity(.ball)
+    for tick in 0...1200 {
+        renderer.update(atTime: 1 + Double(tick) / 60)
+        guard let ball = scene.ball, ball.isCarried else { continue }
+        let inset = left ? ball.node.position.x : scene.frame.maxX - ball.node.position.x
+        guard inset >= CGFloat(distance) else { continue }
+        controller.suspend()
+        controller.resume()
+        if distance == 45 {
+            #expect(scene.ball == nil && ball.node.parent == nil && scene.physicsBody == nil)
+        } else {
+            try #require(scene.ball === ball && ball.isMoving)
+            for frame in 1...180 {
+                renderer.update(atTime: 1 + Double(tick + frame) / 60)
+                if !ball.isMoving { break }
+            }
+            #expect(!ball.isMoving && ball.node.position.y == 14)
+        }
+        #expect(controller.currentBehavior().canPlayBall)
+        controller.startActivity(.ball)
+        #expect(controller.currentBehavior().occupation == .play)
+        return
+    }
+    Issue.record("Сенека не вышел из тайника с мячиком")
+}
+
+@MainActor
 @Test func soloPlayLetsTheOwnerTakeTheBallFromSenecasMouth() throws {
     _ = NSApplication.shared
     let overlay = try Overlay(now: PetController.EventTime.noon)

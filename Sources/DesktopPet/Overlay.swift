@@ -350,10 +350,14 @@ final class OverlayScene: SKScene {
         physicsBody?.friction = Ball.friction
     }
 
-    func apply(_ action: PetCommand.Ball) {
-        if action == .carry, ball == nil { addBall() }
-        ball?.apply(action)
-        followMouth()
+    func apply(_ action: PetCommand.Ball?) {
+        if let action {
+            if action == .carry, ball == nil { addBall() }
+            ball?.apply(action)
+            followMouth()
+        } else {
+            removeBall()
+        }
         requestFrame()
     }
 
@@ -373,11 +377,15 @@ final class OverlayScene: SKScene {
         updateWalls()
     }
 
+    private func removeBall() {
+        ball?.node.removeFromParent()
+        ball = nil
+        updateWalls()
+    }
+
     func toggleBall() {
-        if let ball {
-            ball.node.removeFromParent()
-            self.ball = nil
-            updateWalls()
+        if ball != nil {
+            removeBall()
         } else {
             addBall()
         }

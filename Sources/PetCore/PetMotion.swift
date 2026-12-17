@@ -180,6 +180,17 @@ struct PetMotion {
         return step.action(at: x, facesLeft: facesLeft, bounds: horizontal)
     }
 
+    mutating func interruptCarry() -> PetCommand? {
+        guard let ballX = ball.x else { return nil }
+        // Если за упавшим мячиком не встать для следующей игры, оставляем его в тайнике.
+        if SoloPlay(ball: .resting(x: ballX), stash: nil, from: x, left: left, right: right) != nil
+        {
+            return .ball(.drop)
+        }
+        ball = .stashed
+        return .ball(nil)
+    }
+
     var hasRoomToRun: Bool { walkSpace?.runTarget != nil }
 
     /// Садимся со своей стороны от курсора. Если он уже рядом, остаёмся на месте.
@@ -660,11 +671,7 @@ struct PetMotion {
                 movement = walk.advance(from: x, by: seconds, within: horizontal)
             case .ball(.chase):
                 // Цель пересчитываем по настоящему положению мячика после отскоков.
-                let ballX: Double
-                switch ball {
-                case .moving(let value), .resting(let value): ballX = value
-                default: return
-                }
+                guard let ballX = ball.x else { return }
                 let target = ballX + (facesLeft ? SoloPlay.reach : -SoloPlay.reach)
                 let end = min(max(target, horizontal.lowerBound), horizontal.upperBound)
                 movement = Walk(from: x, to: end, running: true).advance(
