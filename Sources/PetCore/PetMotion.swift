@@ -170,8 +170,7 @@ struct PetMotion {
         guard case .acting(let activity) = state, activity.isBallGame else { return }
         // Хозяин достал или убрал игрушку из меню либо перехватил её мышью.
         if sample == .held || (sample == .stashed) != activity.seekingBall {
-            state = .sitting
-            clampPosition()
+            comeBack()
         }
     }
 
@@ -323,10 +322,17 @@ struct PetMotion {
     /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
     mutating func syncRoutine(sleeping: Bool, lunch: Bool, immediately: Bool) {
         if immediately || sleeping || lunch, case .acting(let activity) = state {
-            if activity.priority == .hunt || activity.isBallGame {
+            if activity.priority == .hunt {
                 state = .sitting
                 y = vertical.lowerBound
-                clampPosition()
+            }
+            if activity.isHiding || activity.isBallGame {
+                if immediately {
+                    state = .sitting
+                    clampPosition()
+                } else {
+                    comeBack()
+                }
             }
             if case .habit = activity.step { state = .sitting }
             if activity.isZoomies { state = .sitting }
@@ -342,14 +348,6 @@ struct PetMotion {
                 } else if case .sage = activity.step {
                     state = .sitting
                 }
-            }
-        }
-        if isHiding && (sleeping || lunch || immediately) {
-            if immediately {
-                state = .sitting
-                clampPosition()
-            } else {
-                comeBack()
             }
         }
         if immediately && animation == .idleClip(Self.lunchHintClip) { state = .sitting }

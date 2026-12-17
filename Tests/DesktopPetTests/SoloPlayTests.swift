@@ -111,9 +111,10 @@ func soloPlayCanRestartAfterHidingOnTheWayOutOfTheStash(left: Bool, distance: In
 }
 
 @MainActor
-@Test func soloPlayLetsTheOwnerTakeTheBallFromSenecasMouth() throws {
+@Test(arguments: [false, true])
+func soloPlayLetsTheOwnerTakeTheBallFromSenecasMouth(left: Bool) throws {
     _ = NSApplication.shared
-    let overlay = try Overlay(now: PetController.EventTime.noon)
+    let overlay = try Overlay(flip: left, now: PetController.EventTime.noon)
     let scene = overlay.scene
     let menu = overlay.makeMenu()
     let item = try #require(menu.item(withTitle: "Достать мячик"))
@@ -125,19 +126,21 @@ func soloPlayCanRestartAfterHidingOnTheWayOutOfTheStash(left: Bool, distance: In
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
     controller.startActivity(.ball)
+    var time = 1.0
     for tick in 0...900 {
-        renderer.update(atTime: 1 + Double(tick) / 60)
+        time = 1 + Double(tick) / 60
+        renderer.update(atTime: time)
         if let ball = scene.ball, ball.isCarried, scene.frame.contains(ball.node.frame) { break }
     }
     let ball = try #require(scene.ball)
     try #require(ball.isCarried)
+    let position = scene.pet.position
     renderer.scene = nil
     let panel = TestPanel(
         contentRect: scene.frame, styleMask: .borderless, backing: .buffered, defer: false)
     let view = SKView(frame: scene.frame)
     panel.contentView = view
     view.presentScene(scene)
-    defer { view.presentScene(nil) }
     menu.update()
     #expect(item.title == "Убрать мячик")
     func send(_ type: NSEvent.EventType, at point: CGPoint) throws {
@@ -150,7 +153,8 @@ func soloPlayCanRestartAfterHidingOnTheWayOutOfTheStash(left: Bool, distance: In
     }
     try send(.leftMouseDown, at: ball.node.position)
     #expect(ball.isHeld && !ball.isCarried && !ball.isMoving)
-    #expect(controller.currentBehavior().occupation == .idle)
+    #expect(scene.pet.position == position)
+    #expect(controller.currentBehavior().occupation == .stroll && controller.needsUpdate)
     let target = CGPoint(x: 350, y: 170)
     try send(.leftMouseDragged, at: target)
     scene.didEvaluateActions()
@@ -158,5 +162,17 @@ func soloPlayCanRestartAfterHidingOnTheWayOutOfTheStash(left: Bool, distance: In
     try send(.leftMouseUp, at: target)
     #expect(ball.isMoving && !controller.currentBehavior().canPlayBall)
     scene.toggleBall()
-    #expect(scene.ball == nil && controller.currentBehavior().canPlayBall)
+    #expect(scene.ball == nil && !controller.currentBehavior().canPlayBall)
+
+    view.presentScene(nil)
+    renderer.scene = scene
+    for tick in 1...360 {
+        renderer.update(atTime: time + Double(tick) / 60)
+        if tick == 60 {
+            let distance = (scene.pet.position.x - position.x) * (left ? 1 : -1)
+            #expect(abs(distance - 48) < 1)
+        }
+    }
+    #expect(scene.frame.contains(scene.pet.frame))
+    #expect(controller.currentBehavior().canPlayBall)
 }

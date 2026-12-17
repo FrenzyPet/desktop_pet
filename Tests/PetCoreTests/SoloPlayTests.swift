@@ -7,6 +7,7 @@ private let area = WorldEvent.place(
     facingLeft: 48...720, facingRight: 80...752, vertical: 20...400, center: 310,
     hiding: .init(left: -48, right: 848))
 private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
+private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
 private let search = PetCommand.Animation.idleClip("searchBall")
 private let play = WorldEvent.manualActivity(.ball)
 
@@ -28,13 +29,17 @@ private struct Game {
             event, elapsed: seconds, ball: ball, at: pet.localTime.adding(seconds), using: &rng)
     }
 
-    mutating func fetch() throws {
+    mutating func reachStash() throws {
         try #require(send(play).contains(.play(stand)))
         #expect(snapshot.lastDecision == .manual(.ball) && snapshot.occupation == .play)
         send(.animationFinished(stand))
         let arrival = send(.frame(delta: 10))
         #expect(arrival.contains(.position(x: -48, y: 20, facesLeft: true)))
         try #require(arrival.contains(.play(search)))
+    }
+
+    mutating func fetch() throws {
+        try reachStash()
         let turn = send(.animationFinished(search))
         #expect(turn.contains(.position(x: -16, y: 20, facesLeft: false)))
         try #require(turn.contains(.ball(.carry)))
@@ -144,22 +149,43 @@ private struct Game {
 
 @Test func soloPlayStopsWhenTheOwnerTakesOrRemovesTheBall() throws {
     var game = Game()
-    game.send(play)
-    game.send(.animationFinished(stand))
-    game.send(.frame(delta: 10))
+    try game.reachStash()
     game.ball = .moving(x: 120)
-    #expect(game.send(.status).contains(.position(x: 48, y: 20, facesLeft: true)))
+    #expect(
+        game.send(.status) == [
+            .position(x: -16, y: 20, facesLeft: false), .play(stand), .schedule(.none),
+        ])
     #expect(game.send(.animationFinished(search)).isEmpty)
+    #expect(game.send(.animationFinished(stand)).contains(.schedule(.frame)))
+    #expect(game.send(.frame(delta: 1)) == [.position(x: 32, y: 20, facesLeft: false)])
+    #expect(game.send(.frame(delta: 3)).contains(.play(sit)))
+    game.send(.animationFinished(sit))
+    #expect(game.snapshot.occupation == .idle)
+
     for sample in [BallState.held, .stashed] {
         var carrying = Game()
         try carrying.fetch()
         carrying.ball = sample
-        let commands = carrying.send(.status)
-        #expect(commands.contains(.play(.pose(.sit))))
-        #expect(!commands.contains(.ball(.drop)))
-        #expect(!commands.contains(.ball(nil)))
-        #expect(carrying.send(.frame(delta: 5)).isEmpty)
+        // На обратном пути сохраняем шаг и направление, не трогаем мячик хозяина.
+        #expect(carrying.send(.status).isEmpty)
+        #expect(carrying.snapshot.occupation == .stroll)
+        #expect(carrying.send(.frame(delta: 1)) == [.position(x: 32, y: 20, facesLeft: false)])
+        #expect(carrying.send(.frame(delta: 3)).contains(.play(sit)))
     }
+}
+
+@Test func soloPlayWalksOutOfTheStashBeforeLunch() throws {
+    var game = Game(at: utc(12))
+    let lunch = try #require(game.pet.sleep.lunch?.lowerBound)
+    try game.reachStash()
+    let turn = game.send(.status, after: lunch.timeIntervalSince(game.pet.localTime.date))
+    #expect(turn.contains(.position(x: -16, y: 20, facesLeft: false)))
+    #expect(!game.pet.isWaitingForLunch)
+    game.send(.animationFinished(stand))
+    #expect(game.send(.frame(delta: 1)) == [.position(x: 32, y: 20, facesLeft: false)])
+    #expect(game.send(.frame(delta: 3)).contains(.play(sit)))
+    game.send(.animationFinished(sit))
+    #expect(game.pet.isWaitingForLunch)
 }
 
 @Test(arguments: [2.0, 45.2, 115.9, 116.0, 140.0])
@@ -188,6 +214,13 @@ func soloPlayKeepsTheBallInReachOnInterruptions(ballX: Double) throws {
     #expect(hidden.snapshot.occupation == .idle)
     if ballX < 116 { #expect(hidden.snapshot.canPlayBall) }
     #expect(game.send(.status, after: 1200).contains(expected))
+    // В зубах мячик на 18 точек впереди лап. Пока хвост снаружи, сначала выходим.
+    if ballX - 18 < 80 {
+        #expect(game.snapshot.animation == .pose(.walk))
+        #expect(game.send(.frame(delta: 4)).contains(.play(sit)))
+    }
+    #expect(game.snapshot.animation == sit)
+    game.send(.animationFinished(sit))
     #expect(game.snapshot.occupation == .sleep)
 }
 
