@@ -3,6 +3,9 @@ import SpriteKit
 /// Полосатый мячик. Физика работает только от отпускания до остановки на полу.
 @MainActor
 final class Ball {
+    static let restitution: CGFloat = 0.62
+    static let friction: CGFloat = 0.6
+
     let node: SKSpriteNode
     private var radius: CGFloat { node.size.width / 2 }
     private var area: CGRect
@@ -89,7 +92,7 @@ final class Ball {
         return CGVector(dx: speed * dx / distance, dy: speed * dy / distance)
     }
 
-    func release(at point: CGPoint? = nil, time: TimeInterval = 0) {
+    func release(at point: CGPoint?, time: TimeInterval) {
         guard isHeld else { return }
         if let point { drag(to: point, time: time) }
         launch(point == nil ? .zero : throwVelocity)
@@ -100,8 +103,8 @@ final class Ball {
     private func launch(_ velocity: CGVector) {
         let body = SKPhysicsBody(circleOfRadius: radius)
         body.usesPreciseCollisionDetection = true
-        body.restitution = 0.62
-        body.friction = 0.6
+        body.restitution = Self.restitution
+        body.friction = Self.friction
         body.linearDamping = 0.5
         body.angularDamping = 1.35
         node.physicsBody = body

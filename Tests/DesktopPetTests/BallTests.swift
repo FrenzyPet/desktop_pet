@@ -67,7 +67,7 @@ func ballBouncesRollsAndStops(fps: Int) throws {
     ball.pickUp(at: point, time: 3)
     ball.drag(to: .zero, time: 3.01)
     #expect(ball.node.position == CGPoint(x: 34, y: 54))
-    ball.release()
+    ball.release(at: nil, time: 0)
     #expect(ball.node.physicsBody?.velocity == .zero)
 }
 
@@ -221,6 +221,38 @@ func ballCapturesDragOverPetAndWakesScene(missedUp: Bool) throws {
     #expect(item.isEnabled && scene.ball === ball && ball.node.position == position)
     menu.performActionForItem(at: menu.index(of: item))
     #expect(item.title == "Достать мячик" && scene.ball == nil && ball.node.scene == nil)
+}
+
+@MainActor
+@Test func ballResumesFlightWithoutCatchingUpAfterHiding() throws {
+    _ = NSApplication.shared
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 720, height: 480)
+    scene.playArea = scene.frame
+    scene.toggleBall()
+    let ball = try #require(scene.ball)
+    let start = ball.node.position
+    ball.pickUp(at: start, time: 0)
+    ball.release(at: CGPoint(x: start.x + 40, y: start.y + 20), time: 0.05)
+
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    renderer.scene = scene
+    for frame in 0...6 { renderer.update(atTime: 1 + Double(frame) / 60) }
+    let before = ball.node.position
+    try #require(before.x > start.x + 40 && before.y > start.y)
+
+    // SKRenderer задаёт время кадров. Переподключение через SKView, как в меню,
+    // сбрасывает отсчёт физики. Одна лишь смена renderer.scene его не сбрасывает.
+    renderer.scene = nil
+    let view = SKView(frame: scene.frame)
+    view.presentScene(scene)
+    view.presentScene(nil)
+    renderer.scene = scene
+    renderer.update(atTime: 3601.1)
+    let resumed = ball.node.position
+    #expect(abs(resumed.x - before.x) < 20 && abs(resumed.y - before.y) < 10)
+    renderer.update(atTime: 3601.1 + 1.0 / 60)
+    #expect(ball.node.position.x > resumed.x && ball.isMoving)
 }
 
 @MainActor

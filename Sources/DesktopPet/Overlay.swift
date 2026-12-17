@@ -341,8 +341,8 @@ final class OverlayScene: SKScene {
 
     private func updateWalls() {
         physicsBody = ball == nil ? nil : SKPhysicsBody(edgeLoopFrom: playArea)
-        physicsBody?.restitution = 0.62
-        physicsBody?.friction = 0.6
+        physicsBody?.restitution = Ball.restitution
+        physicsBody?.friction = Ball.friction
     }
 
     func toggleBall() {
