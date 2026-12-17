@@ -107,7 +107,6 @@ final class PetController {
 
     func place(in visible: CGRect, screenWidth: CGFloat? = nil) {
         endStroke()
-        resetAttention()
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
         let tail = CGFloat(pet.manifest.pivot.x) * abs(pet.xScale)
@@ -186,7 +185,8 @@ final class PetController {
     func moveCursor(at point: CGPoint, in screen: CGRect) {
         if let pose = simulation.restingPose, let face = pet.manifest.faces?[pose.rawValue] {
             guard screen.contains(point) else {
-                resetAttention()
+                attention.reset()
+                clearAttention()
                 return
             }
             let pivot = pet.manifest.pivot
@@ -211,8 +211,7 @@ final class PetController {
                 height: (point.y - pet.position.y) / pet.yScale))
     }
 
-    private func resetAttention(keepingProximity: Bool = false) {
-        attention.reset(keepingProximity: keepingProximity)
+    private func clearAttention() {
         pendingAttention?.work.cancel()
         pendingAttention = nil
         pet.look = nil
@@ -299,9 +298,7 @@ final class PetController {
             cursorX: cursorX,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
-        if event == .systemWake || simulation.attentivePose == nil {
-            resetAttention(keepingProximity: event != .systemWake && simulation.restingPose != nil)
-        }
+        if attention.sync(after: event, in: simulation) { clearAttention() }
         if !simulation.canPet { endStroke() }
         if case .cursorAtEdge = event, commands.isEmpty { return }
         var turned = false

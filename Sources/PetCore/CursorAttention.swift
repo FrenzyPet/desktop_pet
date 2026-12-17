@@ -24,9 +24,23 @@ public struct CursorAttention {
         return look.ear == 0 ? relaxAt : min(lowerEarAt, relaxAt)
     }
 
-    public mutating func reset(keepingProximity: Bool = false) {
+    public mutating func reset() {
         look = nil
-        if !keepingProximity { nearby = false }
+        nearby = false
+    }
+
+    /// Возвращает true, когда пора снять взгляд и отменить его таймер.
+    public mutating func sync(after event: WorldEvent, in simulation: PetSimulation) -> Bool {
+        switch event {
+        case .place, .systemWake:
+            reset()
+        default:
+            guard simulation.attentivePose == nil else { return false }
+            // Во время короткой вставки Сенека помнит, что мышь осталась рядом.
+            look = nil
+            if simulation.restingPose == nil { nearby = false }
+        }
+        return true
     }
 
     public mutating func advance(to time: Double) {

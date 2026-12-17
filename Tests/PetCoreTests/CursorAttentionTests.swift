@@ -28,6 +28,34 @@ import Testing
     #expect(attention.look?.ear == 1)
 }
 
+@Test func blinkKeepsCursorProximityButWakeAndLeavingRestForgetIt() {
+    var attention = CursorAttention()
+    var pet = PetSimulation()
+    var rng = TestRandom()
+    func send(_ event: WorldEvent) -> Bool {
+        _ = pet.handle(event, elapsed: 0, using: &rng)
+        return attention.sync(after: event, in: pet)
+    }
+    _ = send(.place(facingLeft: 48...920, facingRight: 80...952, vertical: 0...400, center: 500))
+    _ = send(.start(walkingTo: nil))
+    attention.move(x: 40, y: 0, at: 0)
+    #expect(!send(.status))
+    #expect(attention.look?.ear == 1)
+    #expect(send(.idlePauseFinished))
+    #expect(attention.look == nil && attention.nextChange == nil)
+    #expect(!send(.animationFinished(.idleClip("blink"))))
+    attention.move(x: 40, y: 0, at: 9)
+    #expect(attention.look?.ear == 0)
+    #expect(send(.systemWake))
+    #expect(attention.look == nil)
+    attention.move(x: 40, y: 0, at: 10)
+    #expect(attention.look?.ear == 1)
+    #expect(send(.suspend))
+    #expect(!send(.resume))
+    attention.move(x: 40, y: 0, at: 19)
+    #expect(attention.look?.ear == 1)
+}
+
 @Test func gazeHasAQuietCenterAndDoesNotFlickerAtSectorBoundaries() {
     var attention = CursorAttention()
     attention.move(x: 0, y: 0, at: 0)
