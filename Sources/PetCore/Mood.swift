@@ -18,6 +18,7 @@ public enum Mood: String, Codable, Sendable {
     }
 
     static let hungryThreshold = 0.30
+    static let boredThreshold = 0.40
     static let sleepyThreshold = 0.30
     static let sereneThreshold = 0.80
 
@@ -35,7 +36,7 @@ public enum Mood: String, Codable, Sendable {
             self = .hungry
         } else if isLow(needs.energy, for: .sleepy, enter: Self.sleepyThreshold, exit: 0.40) {
             self = .sleepy
-        } else if isLow(needs.mood, for: .bored, enter: 0.40, exit: 0.50) {
+        } else if isLow(needs.mood, for: .bored, enter: Self.boredThreshold, exit: 0.50) {
             self = .bored
         } else {
             let lowest = min(needs.satiety, needs.energy, needs.mood)

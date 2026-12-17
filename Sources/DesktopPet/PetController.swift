@@ -33,6 +33,7 @@ final class PetController {
     private var pendingTick: DispatchWorkItem?
     private var pendingAutosave: DispatchWorkItem?
     private var stroke: PettingGesture?
+    private(set) var pendingHover: DispatchWorkItem?
     private var rng = SystemRandomNumberGenerator()
 
     private(set) var needsUpdate = false
@@ -103,7 +104,7 @@ final class PetController {
     }
 
     func place(in visible: CGRect, screenWidth: CGFloat? = nil) {
-        stroke = nil
+        endStroke()
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
         let tail = CGFloat(pet.manifest.pivot.x) * abs(pet.xScale)
@@ -146,7 +147,7 @@ final class PetController {
 
     func strokePet() {
         guard canPet else { return }
-        stroke = nil
+        endStroke()
         send(.pet)
     }
 
@@ -154,12 +155,28 @@ final class PetController {
         guard canPet else { return }
         if stroke == nil {
             stroke = PettingGesture(x: point.x, y: point.y, time: time)
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                pendingHover = nil
+                if let scene = pet.scene as? OverlayScene, let point = scene.cursorPosition,
+                    !scene.hitsPet(at: point)
+                {
+                    endStroke()
+                    return
+                }
+                send(.hover)
+            }
+            pendingHover = work
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + PetSimulation.hoverDelay, execute: work)
         } else if stroke?.move(x: point.x, y: point.y, time: time) == true {
             strokePet()
         }
     }
 
     func endStroke() {
+        pendingHover?.cancel()
+        pendingHover = nil
         stroke = nil
     }
 
@@ -193,6 +210,7 @@ final class PetController {
     }
 
     func systemDidWake() {
+        endStroke()
         send(.systemWake)
     }
 
@@ -219,13 +237,22 @@ final class PetController {
 
     private func send(_ event: WorldEvent) {
         let interval = timeSinceLastEvent()
-        let checkPresence = event == .idlePauseFinished && simulation.isWaitingForLunch
+        let sampleCursor = simulation.needsCursor(for: event)
+        let checkPresence =
+            event == .idlePauseFinished && (simulation.isWaitingForLunch || sampleCursor)
+        var cursorX: Double?
+        if sampleCursor, let scene = pet.scene as? OverlayScene,
+            let point = scene.cursorPosition, scene.frame.contains(point)
+        {
+            cursorX = point.x
+        }
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep,
             userIdle: checkPresence ? userIdle() : .infinity,
+            cursorX: cursorX,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
-        if !simulation.canPet { stroke = nil }
+        if !simulation.canPet { endStroke() }
         if case .cursorAtEdge = event, commands.isEmpty { return }
         var turned = false
         for command in commands {

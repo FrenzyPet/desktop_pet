@@ -1,0 +1,228 @@
+import Testing
+
+@testable import PetCore
+
+private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
+private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
+private let lie = PetCommand.Animation.transition(from: .sit, to: .loaf)
+private let rise = PetCommand.Animation.transition(from: .loaf, to: .sit)
+private let blink = PetCommand.Animation.idleClip("slowBlink")
+private let loafBlink = PetCommand.Animation.idleClip("loafBlink")
+
+private struct Scene {
+    var pet: PetSimulation
+    var rng = TestRandom()
+    var snapshot: BehaviorSnapshot { pet.behavior(localHour: pet.localTime.hour) }
+
+    init(needs: Needs = Needs(), center: Double = 500) {
+        pet = PetSimulation(sleep: SleepCycle(needs: needs))
+        send(
+            .place(facingLeft: 48...920, facingRight: 80...952, vertical: 20...400, center: center))
+        send(.start(walkingTo: nil))
+    }
+
+    @discardableResult
+    mutating func send(
+        _ event: WorldEvent, after seconds: Double = 0, cursor: Double? = nil, idle: Double = 0
+    ) -> [PetCommand] {
+        pet.handle(
+            event, elapsed: seconds, userIdle: idle, cursorX: cursor,
+            at: pet.localTime.adding(seconds), using: &rng)
+    }
+
+    mutating func choose(cursor: Double?, idle: Double = 0) {
+        for _ in 0...8 {
+            let sampling = pet.needsCursor(for: .idlePauseFinished)
+            send(.idlePauseFinished, cursor: sampling ? cursor : nil, idle: idle)
+            if snapshot.lastDecision != nil {
+                #expect(sampling)
+                return
+            }
+            send(.animationFinished(snapshot.animation))
+        }
+        Issue.record("Сенека не выбрал занятие после восьми микродвижений")
+    }
+}
+
+@Test func hoverIsQuietAndNeverWakesOrInterruptsCare() {
+    var scene = Scene()
+    let needs = scene.pet.sleep.needs
+    #expect(scene.send(.hover).first == .play(blink))
+    #expect(scene.pet.sleep.needs == needs && scene.snapshot.lastDecision == nil)
+    #expect(scene.pet.canFeed && scene.pet.canPet)
+    #expect(scene.send(.hover).isEmpty)
+    scene.send(.animationFinished(blink), after: 3)
+    #expect(scene.send(.hover, after: 4).isEmpty)
+    #expect(scene.send(.hover, after: 1).first == .play(blink))
+    scene.send(.pet)
+    #expect(scene.send(.animationFinished(blink)).isEmpty)
+    #expect(scene.snapshot.animation == .idleClip("purr"))
+    #expect(scene.send(.hover, after: 9).isEmpty)
+    scene.send(.systemWake, after: 1200)
+    scene.send(.animationFinished(.idleClip("purr")))
+    scene.send(.animationFinished(.transition(from: .sit, to: .sleep)))
+    #expect(scene.pet.isNapping)
+    #expect(scene.send(.hover).isEmpty && scene.pet.isNapping)
+}
+
+@Test func contemplationAndItsBlinkKeepPawsTuckedUntilSitUp() {
+    var scene = Scene()
+    #expect(scene.send(.manualActivity(.sage(.contemplate))).first == .play(lie))
+    let far = PetCommand.Animation.idleClip("contemplate")
+    #expect(scene.send(.animationFinished(lie)).first == .play(far))
+    var calm = scene
+    #expect(calm.send(.animationFinished(far)).first == .play(rise))
+    #expect(calm.snapshot.occupation == .sage)
+    var hidden = calm
+    hidden.send(.suspend)
+    #expect(hidden.send(.resume, after: 1300).first == .play(.pose(.sleep)))
+    #expect(calm.send(.animationFinished(rise)).first == .play(.pose(.sit)))
+    #expect(scene.send(.hover).first == .play(loafBlink))
+    #expect(scene.send(.animationFinished(far)).isEmpty)
+    var fed = scene
+    #expect(fed.send(.feed).contains(.play(rise)))
+    #expect(fed.send(.animationFinished(rise)).first == .play(stand))
+    #expect(scene.send(.pet).first == .play(rise))
+    #expect(scene.send(.animationFinished(rise)).first == .play(.idleClip("purr")))
+}
+
+@Test func onlyVisibleTimeCountsTowardLoafRest() throws {
+    var scene = Scene()
+    scene.send(.manualActivity(.settle))
+    scene.send(.animationFinished(stand))
+    scene.send(.frame(delta: 7))
+    scene.send(.animationFinished(sit))
+    guard case .schedule(.after(let seconds)) = scene.send(.animationFinished(lie)).last else {
+        Issue.record("Нет таймера отдыха")
+        return
+    }
+    scene.send(.suspend, after: 1)
+    #expect(scene.send(.resume, after: 30).last == .schedule(.after(seconds - 1)))
+    let wake = scene.pet.handle(
+        .systemWake, elapsed: 601, systemSleep: 600, at: scene.pet.localTime.adding(601),
+        using: &scene.rng)
+    #expect(wake.last == .schedule(.after(seconds - 2)))
+    try #require(scene.send(.hover, after: 5).first == .play(loafBlink))
+    // Моргание в обычной буханке остаётся частью прогулки.
+    #expect(scene.snapshot.occupation == .stroll)
+    #expect(scene.send(.animationFinished(loafBlink)).last == .schedule(.after(seconds - 7)))
+    #expect(scene.send(.idlePauseFinished, after: seconds - 7).first == .play(rise))
+}
+
+@Test(arguments: [BehaviorSnapshot.Sage.observe, .request], [false, true])
+func visitsStopBesideOriginalCursorAndYieldToCare(scene: BehaviorSnapshot.Sage, left: Bool) {
+    var game = Scene()
+    let visit = WorldEvent.manualActivity(.sage(scene))
+    #expect(game.pet.needsCursor(for: visit))
+    #expect(game.send(visit, cursor: left ? 0 : 999).contains(.play(stand)))
+    #expect(game.snapshot.occupation == .sage)
+    game.send(.animationFinished(stand))
+    var hungry = game
+    hungry.send(.feed)
+    #expect(hungry.snapshot.occupation == .meal)
+    #expect(
+        game.send(.frame(delta: 12), cursor: 500) == [
+            .position(x: left ? 96 : 903, y: 20, facesLeft: left), .play(sit), .schedule(.none),
+        ])
+    let gaze = PetCommand.Animation.idleClip(scene.rawValue)
+    #expect(game.send(.animationFinished(sit)).first == .play(gaze))
+    #expect(game.snapshot.lastDecision == .manual(.sage(scene)))
+    #expect(game.send(.hover).first == .play(blink))
+    #expect(game.send(.animationFinished(gaze)).isEmpty)
+    #expect(game.send(.pickUp(x: 96, y: 40)).first == .play(.pose(.held)))
+}
+
+@Test func longLookYieldsToScheduleAndDoesNotReplay() {
+    var scene = Scene()
+    scene.send(.status, after: 1198)
+    let commands = scene.send(.manualActivity(.sage(.longLook)))
+    #expect(commands == [.play(.idleClip("longLook")), .schedule(.after(2))])
+    var hidden = scene
+    hidden.send(.suspend)
+    #expect(hidden.send(.resume).first == .play(.pose(.sit)))
+    #expect(
+        scene.send(.idlePauseFinished, after: 2).first == .play(.transition(from: .sit, to: .sleep))
+    )
+    #expect(scene.send(.animationFinished(.idleClip("longLook"))).isEmpty)
+}
+
+@Test(arguments: [Needs(satiety: 0.30), Needs(mood: 0.40)])
+func asksOnlyForAnActiveOwnerOnThisScreen(needs: Needs) {
+    var scene = Scene(needs: needs)
+    var away = scene
+    var elsewhere = scene
+    away.choose(cursor: 900, idle: 120)
+    elsewhere.choose(cursor: nil)
+    for game in [away, elsewhere] {
+        #expect(game.snapshot.lastDecision != .spontaneous(.sage(.request)))
+    }
+    scene.choose(cursor: 900)
+    #expect(scene.snapshot.lastDecision == .spontaneous(.sage(.request)))
+    #expect(scene.snapshot.animation == stand)
+}
+
+@Test func sageRespectsVisitAndRequestBreaksAndLeavesTimeForTheWalk() {
+    var rng = TestRandom()
+    var brain = Brain(temperament: Temperament(clipsBeforeWalk: 1...1, observationChance: 1))
+    func wait(_ seconds: Double) {
+        brain.advance(by: seconds)
+        _ = brain.choose(
+            from: 500, facingLeft: 48...920, facingRight: 80...952,
+            needs: Needs(), mood: .serene, localHour: 12, using: &rng)
+    }
+    func choice(_ needs: Needs, deadline: Double = 60) -> BehaviorSnapshot.Sage? {
+        brain.sageChoice(
+            needs: needs, mood: Mood(needs: needs), localHour: 12,
+            userIdle: 1, distance: 480, untilPhaseChange: deadline, using: &rng)
+    }
+    let hungry = Needs(satiety: 0.2)
+    wait(90)
+    #expect(choice(hungry, deadline: 33) == nil)
+    #expect(choice(hungry, deadline: 34) == .request)
+    brain.beginSage(.request, manual: false)
+    wait(599)
+    #expect(choice(Needs()) != .observe)
+    brain.advance(by: 1)
+    #expect(choice(Needs()) == .observe)
+    #expect(choice(hungry) == nil)
+    brain.advance(by: 900)
+    #expect(choice(hungry) == .request)
+}
+
+@Test func freeSenecaContemplatesLooksAndVisits() {
+    var seen = Set<BehaviorSnapshot.Sage>()
+    for seed in UInt64(1)...256 {
+        var scene = Scene()
+        scene.rng = TestRandom(state: seed)
+        scene.send(.status, after: 90)
+        scene.choose(cursor: 800)
+        if case .spontaneous(.sage(let action)) = scene.snapshot.lastDecision {
+            seen.insert(action)
+        }
+        if seen.count == 3 { break }
+    }
+    #expect(seen == [.contemplate, .longLook, .observe])
+}
+
+@Test func lunchCutsShortAVisitAndKeepsTheBowlInCharge() throws {
+    var rng = TestRandom()
+    var pet = PetSimulation(at: utc(12), using: &rng)
+    func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
+        pet.handle(
+            event, elapsed: seconds, cursorX: 900, at: pet.localTime.adding(seconds), using: &rng)
+    }
+    _ = send(.place(facingLeft: 48...920, facingRight: 80...952, vertical: 20...400, center: 200))
+    _ = send(.start(walkingTo: nil))
+    let lunch = try #require(pet.sleep.lunch?.lowerBound)
+    let delay = lunch.timeIntervalSince(pet.localTime.date)
+    _ = send(.manualActivity(.sage(.observe)), after: delay - 2)
+    _ = send(.animationFinished(stand))
+    #expect(send(.frame(delta: 2), after: 2).contains(.play(sit)))
+    #expect(send(.animationFinished(sit)).contains(.play(stand)))
+    #expect(pet.isWaitingForLunch)
+    _ = send(.animationFinished(stand))
+    _ = send(.frame(delta: 4))
+    _ = send(.animationFinished(sit))
+    #expect(send(.hover).isEmpty)
+    #expect(pet.behavior(localHour: 13).occupation == .lunch)
+}

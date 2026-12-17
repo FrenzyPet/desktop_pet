@@ -9,6 +9,7 @@ public enum WorldEvent: Equatable, Sendable {
     case manualActivity(BehaviorSnapshot.Candidate)
     case feed
     case pet
+    case hover
     case cursorAtEdge(inset: Double, height: Double)
     case pickUp(x: Double, y: Double, lift: Double = 0)
     case drag(x: Double, y: Double)
@@ -63,6 +64,7 @@ public enum PetCommand: Equatable, Sendable {
 
 /// Объединяет движение и потребности. Системные часы и генератор остаются в оболочке.
 public struct PetSimulation {
+    public static let hoverDelay = 0.35
     private static let offlineLimit = 6.0 * 3600
     private static let pettingLimit = 4
     private static let pettingBreak = 15.0
@@ -75,6 +77,14 @@ public struct PetSimulation {
     public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
     public var watchesCursor: Bool { !isSuspended && motion.watchesCursor }
+
+    public func needsCursor(for event: WorldEvent) -> Bool {
+        switch event {
+        case .idlePauseFinished: !isWaitingForLunch && motion.brain?.readyToChoose == true
+        case .manualActivity(.sage(let scene)): scene.approachesCursor
+        default: false
+        }
+    }
     public private(set) var sleep: SleepCycle
 
     private var manualActivityBlocker: BehaviorSnapshot.Blocker? {
@@ -201,11 +211,11 @@ public struct PetSimulation {
     }
 
     /// elapsed — время с предыдущего события, в том числе systemSleep секунд сна Mac.
-    /// userIdle — секунды с последнего ввода на момент окончания паузы у миски.
+    /// userIdle и cursorX — простой и положение курсора на экране Сенеки в момент выбора.
     /// Только кадры двигают кота, по отдельной дельте SpriteKit.
     public mutating func handle(
         _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0,
-        userIdle: Double = .infinity, at time: LocalTime,
+        userIdle: Double = .infinity, cursorX: Double? = nil, at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
         let previousDeadline = nextDeadline
@@ -214,7 +224,7 @@ public struct PetSimulation {
             to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
         // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
         if crossedPhase { motion.sleepPhaseChanged(wasSleeping: wasSleeping) }
-        motion.advanceMemory(by: elapsed)
+        motion.advanceMemory(by: elapsed, visible: isSuspended ? 0 : elapsed - systemSleep)
         if !motion.isAtEmptyBowl || isSuspended || crossedPhase || event == .systemWake {
             lunchWait = 0
         } else if elapsed.isFinite {
@@ -257,8 +267,10 @@ public struct PetSimulation {
             motion.start(walkingTo: target)
         case .manualActivity(let candidate):
             if behavior(localHour: localTime.hour).canStart(candidate) {
-                motion.startActivity(candidate, manual: true, using: &rng)
+                motion.startActivity(candidate, manual: true, cursorX: cursorX, using: &rng)
             }
+        case .hover:
+            if hasStarted && !sleep.isSleeping && !expectsLunch { motion.hover() }
         case .feed:
             guard hasStarted else { return [] }
             motion.feed(lunchDay.map(Portion.lunch) ?? .snack)
@@ -290,6 +302,7 @@ public struct PetSimulation {
             if startLunchHintIfDue(userIdle: userIdle, using: &rng) { break }
             motion.idlePauseFinished(
                 sleep: sleep, localHour: localTime.hour, lunch: expectsLunch,
+                cursorX: cursorX, userIdle: userIdle,
                 untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }
 

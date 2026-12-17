@@ -74,9 +74,17 @@ struct PetMotion {
         walkSpace != nil && (hiding.left != nil || hiding.right != nil)
     }
 
-    mutating func advanceMemory(by seconds: Double) {
+    /// visible — та часть seconds, когда кот был на виду, без скрытия и сна Mac.
+    mutating func advanceMemory(by seconds: Double, visible: Double) {
         brain?.advance(by: seconds)
         shelter?.advance(by: seconds)
+        // После ответного моргания или показа продолжаем только остаток видимого отдыха.
+        if case .acting(var activity) = state, case .loaf(let remaining) = activity.step,
+            visible.isFinite, visible > 0
+        {
+            activity.step = .loaf(seconds: max(0, remaining - visible))
+            state = .acting(activity)
+        }
     }
 
     private var shelter: Hiding? {
@@ -115,6 +123,7 @@ struct PetMotion {
             case .play: return activity.isZoomies ? .zoomies : .play
             case .hunt: return .hunt
             case .quiet:
+                if activity.isSage { return .sage }
                 if case .wake = activity.step { return .waking }
                 if case .habit = activity.step { return .habit }
                 if case .idleClip = activity.step { return .idle }
@@ -136,11 +145,40 @@ struct PetMotion {
 
     var hasRoomToRun: Bool { walkSpace?.runTarget != nil }
 
+    /// Садимся со своей стороны от курсора. Если он уже рядом, остаёмся на месте.
+    private func seat(near cursor: Double?) -> Double? {
+        guard let cursor, cursor.isFinite else { return nil }
+        let gap = 96.0
+        let delta = cursor - x
+        if abs(delta) >= gap + 24 {
+            let target = delta > 0 ? cursor - gap : cursor + gap
+            let bounds = delta > 0 ? right : left
+            return min(max(target, bounds.lowerBound), bounds.upperBound)
+        }
+        // Если курсор прямо над котом, освобождаем место с той стороны, где есть пол.
+        if abs(delta) < 80 {
+            if delta >= 0, left.contains(cursor - gap) { return cursor - gap }
+            if right.contains(cursor + gap) { return cursor + gap }
+            if left.contains(cursor - gap) { return cursor - gap }
+        }
+        return x
+    }
+
     mutating func startActivity(
         _ candidate: BehaviorSnapshot.Candidate, manual: Bool,
+        cursorX: Double? = nil,
         using rng: inout some RandomNumberGenerator
     ) {
         switch candidate {
+        case .sage(let scene):
+            var path: Walk?
+            if scene.approachesCursor, let target = seat(near: cursorX), target != x {
+                facesLeft = target < x
+                clampPosition()
+                if target != x { path = Walk(from: x, to: target) }
+            }
+            brain?.beginSage(scene, manual: manual)
+            state = .acting(.sage(scene, path: path))
         case .habit(let gesture):
             brain?.beginDaytimeActivity(candidate, manual: manual)
             state = .acting(Activity(.quiet, .habit(gesture)))
@@ -160,11 +198,38 @@ struct PetMotion {
         }
     }
 
+    mutating func hover() {
+        let response: Activity
+        switch state {
+        case .sitting:
+            response = .sage(.slowBlink)
+        case .acting(let activity):
+            switch activity.step {
+            case .loaf(let remaining):
+                response = Activity(
+                    .quiet, .loafBlink,
+                    then: [
+                        .loaf(seconds: remaining), .transition(from: .loaf, to: .sit),
+                    ])
+            case .sage(.contemplate):
+                response = Activity(
+                    .quiet, .loafBlink, then: [.transition(from: .loaf, to: .sit)], sage: true)
+            case .idleClip, .sage(.longLook), .sage(.observe), .sage(.request):
+                response = .sage(.slowBlink)
+            default: return
+            }
+        default: return
+        }
+        guard brain?.respondToHover() == true else { return }
+        state = .acting(response)
+    }
+
     private mutating func finishStep() {
         guard case .acting(let activity) = state else { return }
         state = activity.next.map(State.acting) ?? .sitting
         // Прогулку могут прервать до того, как Сенека действительно уляжется.
         if case .loaf = step { brain?.reset(after: .settled) }
+        if case .sage(.contemplate) = step { brain?.reset(after: .settled) }
     }
 
     mutating func sleepPhaseChanged(wasSleeping: Bool) {
@@ -178,6 +243,19 @@ struct PetMotion {
         if immediately || sleeping || lunch, case .acting(let activity) = state {
             if case .habit = activity.step { state = .sitting }
             if activity.isZoomies { state = .sitting }
+            if activity.isSage {
+                if immediately {
+                    state = .sitting
+                } else if carePose == .loaf {
+                    state = .acting(
+                        Activity(.quiet, .transition(from: .loaf, to: .sit), sage: true))
+                } else if case .walk = activity.step {
+                    state = .acting(
+                        Activity(.quiet, .transition(from: .walk, to: .sit), sage: true))
+                } else if case .sage = activity.step {
+                    state = .sitting
+                }
+            }
         }
         if isHiding && (sleeping || lunch || immediately) {
             if immediately {
@@ -238,6 +316,7 @@ struct PetMotion {
             switch activity.step {
             case .walk: .frame
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
+            case .sage, .loafBlink: .after(untilPhaseChange)
             case .hide(let shelter): .after(shelter.delay(untilPhaseChange: untilPhaseChange))
             default: .none
             }
@@ -248,6 +327,8 @@ struct PetMotion {
     private var horizontal: ClosedRange<Double> { facesLeft ? left : right }
 
     private var carePose: PetCommand.Pose {
+        if case .sage(.contemplate) = step { return .loaf }
+        if case .loafBlink = step { return .loaf }
         if animation == .pose(.run) { return .walk }
         if case .pose(let pose) = animation { return pose }
         return .sit
@@ -539,6 +620,7 @@ struct PetMotion {
 
     mutating func idlePauseFinished(
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
+        cursorX: Double? = nil, userIdle: Double = .infinity,
         untilPhaseChange: Double = .infinity,
         using rng: inout some RandomNumberGenerator
     ) {
@@ -569,6 +651,15 @@ struct PetMotion {
                 untilPhaseChange: untilPhaseChange, using: &rng)
         {
             startActivity(choice, manual: false, using: &rng)
+            return
+        }
+        if !isWaitingForLunch,
+            let scene = brain?.sageChoice(
+                needs: sleep.needs, mood: sleep.mood, localHour: localHour, userIdle: userIdle,
+                distance: seat(near: cursorX).map { abs($0 - x) },
+                untilPhaseChange: untilPhaseChange, using: &rng)
+        {
+            startActivity(.sage(scene), manual: false, cursorX: cursorX, using: &rng)
             return
         }
         if !isWaitingForLunch,

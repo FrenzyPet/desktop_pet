@@ -196,6 +196,20 @@ final class PetSprite: SKSpriteNode {
 
     func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
         guard var clip = manifest.clips[name] else { throw SpriteError.invalidClip(name) }
+        // Если Сенека уже смотрит на хозяина, не отворачиваемся перед морганием.
+        // Из профиля берём короткий промежуточный кадр поворота из текущего клипа.
+        if name == "slowBlink" || name == "loafBlink", let current = timedClip {
+            let frames = current.clip.frames
+            for i in current.index..<frames.count {
+                guard let start = clip.frames.firstIndex(where: { $0.index == frames[i].index })
+                else { continue }
+                clip.frames.removeFirst(start)
+                if i > current.index + 1, frames[i - 1].ms < 500 {
+                    clip.frames.insert(frames[i - 1], at: 0)
+                }
+                break
+            }
+        }
         // У края движение по X уже закончилось. Доигрываем только текущий подскок до касания пола.
         if lift > 0, name == manifest.transitions["run"]?["sit"],
             let run = manifest.clips["run"]?.frames,

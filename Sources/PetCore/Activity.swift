@@ -14,9 +14,11 @@ struct Activity {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
         case loaf(seconds: Double)
+        case loafBlink
         case hide(Hiding)
         case idleClip(String)
         case habit(BehaviorSnapshot.Habit)
+        case sage(BehaviorSnapshot.Sage)
         case wake(WakeGesture)
         case purr
         case eat
@@ -26,9 +28,11 @@ struct Activity {
             case .transition(let from, let to): .transition(from: from, to: to)
             case .walk(let path): .pose(path.running ? .run : .walk)
             case .loaf: .pose(.loaf)
+            case .loafBlink: .idleClip("loafBlink")
             case .hide(let hiding): hiding.animation
             case .idleClip(let name): .idleClip(name)
             case .habit(let gesture): .idleClip(gesture.rawValue)
+            case .sage(let scene): .idleClip(scene.rawValue)
             case .wake(let gesture): .idleClip(gesture.rawValue)
             case .purr: .idleClip("purr")
             case .eat: .eat
@@ -39,16 +43,22 @@ struct Activity {
     let priority: Priority
     var step: Step
     private let remaining: ArraySlice<Step>
+    /// Сцена «Мудреца» остаётся ею до конца, включая подъём из буханки.
+    let isSage: Bool
 
-    init(_ priority: Priority, _ step: Step, then remaining: ArraySlice<Step> = []) {
+    init(
+        _ priority: Priority, _ step: Step, then remaining: ArraySlice<Step> = [],
+        sage: Bool = false
+    ) {
         self.priority = priority
         self.step = step
         self.remaining = remaining
+        isSage = sage
     }
 
     var next: Activity? {
         guard let first = remaining.first else { return nil }
-        return Activity(priority, first, then: remaining.dropFirst())
+        return Activity(priority, first, then: remaining.dropFirst(), sage: isSage)
     }
 
     var isHiding: Bool {
@@ -65,7 +75,7 @@ struct Activity {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
-        case .idleClip, .habit, .wake, .loaf, .purr: return true
+        case .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
             return request == .meal
@@ -83,6 +93,18 @@ struct Activity {
             then: [
                 .walk(Walk(from: x, to: target, running: true)), .transition(from: .run, to: .sit),
             ])
+    }
+
+    static func sage(_ scene: BehaviorSnapshot.Sage, path: Walk? = nil) -> Activity {
+        if scene == .contemplate {
+            return Activity(
+                .quiet, .transition(from: .sit, to: .loaf),
+                then: [.sage(scene), .transition(from: .loaf, to: .sit)], sage: true)
+        }
+        guard let path else { return Activity(.quiet, .sage(scene), sage: true) }
+        return Activity(
+            .quiet, .transition(from: .sit, to: .walk),
+            then: [.walk(path), .transition(from: .walk, to: .sit), .sage(scene)], sage: true)
     }
 
     static func stroll(_ path: Walk, loafFor seconds: Double? = nil) -> Activity {
