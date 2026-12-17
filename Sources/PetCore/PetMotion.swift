@@ -198,7 +198,9 @@ struct PetMotion {
         }
     }
 
-    mutating func hover() {
+    /// Медленно моргает только кот, у которого всё в порядке.
+    mutating func hover(mood: Mood) {
+        guard mood != .aloof, mood != .hungry else { return }
         let response: Activity
         switch state {
         case .sitting:

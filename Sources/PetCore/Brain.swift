@@ -152,8 +152,10 @@ struct Brain {
             present && visitCooldown == 0
             && distance.map { untilPhaseChange >= temperament.sageWindow + $0 / Walk.speed } == true
         // Ласка и еда зависят от хозяина. Отдыхом Сенека распоряжается сам.
+        // Запущенный кот уже не просит, а держится в стороне.
         if needs.satiety <= Mood.hungryThreshold || needs.mood <= Mood.boredThreshold {
-            return canVisit && requestCooldown == 0 && recent != .meal ? .request : nil
+            return canVisit && requestCooldown == 0 && recent != .meal && mood != .aloof
+                ? .request : nil
         }
         guard sageCooldown == 0, mood != .aloof, mood != .hungry else { return nil }
         if canVisit && Double.random(in: 0..<1, using: &rng) < temperament.observationChance {

@@ -65,6 +65,18 @@ private struct Scene {
     #expect(scene.send(.hover).isEmpty && scene.pet.isNapping)
 }
 
+@Test(arguments: [Needs(satiety: 0.2), Needs(mood: 0.1)])
+func onlyAContentCatAnswersHover(needs: Needs) {
+    var scene = Scene(needs: needs)
+    let mood = scene.pet.sleep.mood
+    #expect(mood == .hungry || mood == .aloof)
+    #expect(scene.send(.hover).isEmpty)
+    // Голодный взгляд и обиженный прищур доигрывают до конца.
+    let gaze = PetCommand.Animation.idleClip(mood == .aloof ? "aloof" : "hungry_stare")
+    #expect(scene.send(.idlePauseFinished).first == .play(gaze))
+    #expect(scene.send(.hover).isEmpty)
+}
+
 @Test func contemplationAndItsBlinkKeepPawsTuckedUntilSitUp() {
     var scene = Scene()
     #expect(scene.send(.manualActivity(.sage(.contemplate))).first == .play(lie))
@@ -197,6 +209,8 @@ func asksOnlyForAnActiveOwnerOnThisScreen(needs: Needs) {
     #expect(choice(Needs()) == .observe)
     #expect(choice(hungry) == nil)
     brain.advance(by: 900)
+    // Запущенный кот не приходит просить ни ласки, ни еды.
+    #expect(choice(Needs(satiety: 0.2, mood: 0.1)) == nil)
     #expect(choice(hungry) == .request)
 }
 

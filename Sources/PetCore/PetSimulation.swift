@@ -270,7 +270,7 @@ public struct PetSimulation {
                 motion.startActivity(candidate, manual: true, cursorX: cursorX, using: &rng)
             }
         case .hover:
-            if hasStarted && !sleep.isSleeping && !expectsLunch { motion.hover() }
+            if hasStarted && !sleep.isSleeping && !expectsLunch { motion.hover(mood: sleep.mood) }
         case .feed:
             guard hasStarted else { return [] }
             motion.feed(lunchDay.map(Portion.lunch) ?? .snack)
