@@ -1,6 +1,9 @@
 /// Короткая реакция в покое. Координаты в пикселях спрайта от переносицы,
-/// время в секундах бодрствования Mac. Не меняет занятие и его таймер.
+/// время в секундах бодрствования Mac.
 public struct CursorAttention {
+    /// Курсор ускользнул со стороны повёрнутого уха или пролетел через мордочку.
+    public enum Dart: Sendable { case away, across }
+
     public struct Look: Hashable, Sendable {
         public let x, y, ear: Int
 
@@ -16,6 +19,7 @@ public struct CursorAttention {
     private var lowerEarAt = 0.0
     private var listenAgainAt = 0.0
     private var nearby = false
+    private var approach: (x: Double, time: Double)?
 
     public init() {}
 
@@ -26,6 +30,7 @@ public struct CursorAttention {
 
     public mutating func reset() {
         look = nil
+        approach = nil
         nearby = false
     }
 
@@ -38,6 +43,7 @@ public struct CursorAttention {
             guard simulation.attentivePose == nil else { return false }
             // Во время короткой вставки Сенека помнит, что мышь осталась рядом.
             look = nil
+            approach = nil
             if simulation.restingPose == nil { nearby = false }
         }
         return true
@@ -45,6 +51,7 @@ public struct CursorAttention {
 
     public mutating func advance(to time: Double) {
         guard let look else { return }
+        if time >= lowerEarAt { approach = nil }
         if time >= relaxAt {
             self.look = nil
         } else if time >= lowerEarAt && look.ear != 0 {
@@ -52,13 +59,19 @@ public struct CursorAttention {
         }
     }
 
-    public mutating func move(x: Double, y: Double, at time: Double, canReact: Bool = true) {
-        guard time.isFinite else { return }
+    /// За один поворот уха замечаем только один резкий взмах.
+    @discardableResult
+    public mutating func move(x: Double, y: Double, at time: Double, canReact: Bool = true) -> Dart?
+    {
+        guard time.isFinite else { return nil }
         advance(to: time)
         let distance = x * x + y * y
         // Даже во время моргания замечаем, что мышь действительно ушла.
         if distance > 100 * 100 { nearby = false }
-        guard canReact, distance <= 150 * 150 else { return }
+        guard canReact, distance <= 150 * 150 else {
+            approach = nil
+            return nil
+        }
 
         // Небольшая зона покоя и разные пороги входа и выхода убирают дрожание у границ.
         func direction(_ offset: Double, cross: Double, previous: Int) -> Int {
@@ -75,11 +88,22 @@ public struct CursorAttention {
             nearby = true
             if time >= listenAgainAt {
                 ear = x < 0 ? -1 : 1
+                approach = (x, time)
                 lowerEarAt = time + 0.8
                 listenAgainAt = time + 8
             }
         }
         look = Look(x: dx, y: dy, ear: ear)
         relaxAt = time + 1.4
+        guard let start = approach else { return nil }
+        if abs(x) < abs(start.x) {
+            approach = (x, time)
+            return nil
+        }
+        guard time > start.time, time - start.time <= 0.35, abs(y) <= 48,
+            abs(x) >= 60, abs(x - start.x) >= 36
+        else { return nil }
+        approach = nil
+        return ear == dx ? .away : .across
     }
 }

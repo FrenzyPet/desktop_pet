@@ -196,10 +196,13 @@ final class PetController {
                 send(.status, at: time)
                 guard simulation.restingPose == pose else { return }
             }
-            attention.move(
+            if let dart = attention.move(
                 x: (point.x - pet.position.x) / pet.xScale - CGFloat(face.x - pivot.x),
                 y: (point.y - pet.position.y) / pet.yScale - CGFloat(face.y - pivot.y),
                 at: time.awake, canReact: simulation.attentivePose != nil)
+            {
+                send(.cursorDart(x: point.x, direction: dart), at: time)
+            }
             displayAttention(at: time.awake)
             return
         }

@@ -10,9 +10,16 @@ struct Activity {
         case yawn, stretch, wash, sulk
     }
 
+    enum HuntClip: String {
+        case listen, listenBack, listenLoaf, listenLoafBack
+        case stalk, stalkLoaf, wiggle, miss
+    }
+
     enum Step {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
+        case hunt(HuntClip)
+        case pounce(Pounce)
         case loaf(seconds: Double)
         case loafBlink
         case hide(Hiding)
@@ -27,6 +34,8 @@ struct Activity {
             switch self {
             case .transition(let from, let to): .transition(from: from, to: to)
             case .walk(let path): .pose(path.running ? .run : .walk)
+            case .hunt(let clip): .idleClip(clip.rawValue)
+            case .pounce: .pose(.pounce)
             case .loaf: .pose(.loaf)
             case .loafBlink: .idleClip("loafBlink")
             case .hide(let hiding): hiding.animation
@@ -75,16 +84,34 @@ struct Activity {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
-        case .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr: return true
+        case .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr, .hunt: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
             return request == .meal
-        case .transition, .eat: return false
+        case .pounce, .transition, .eat: return false
         }
     }
 
     static var wakeUp: Activity {
         Activity(.quiet, .wake(.yawn), then: [.wake(.stretch), .wake(.wash)])
+    }
+
+    static func hunt(from pose: PetCommand.Pose, direction: CursorAttention.Dart, jump: Pounce)
+        -> Activity
+    {
+        // После разворота к добыче оставляем повёрнутым то же ухо.
+        let listen: HuntClip
+        if pose == .loaf {
+            listen = direction == .across ? .listenLoafBack : .listenLoaf
+        } else {
+            listen = direction == .across ? .listenBack : .listen
+        }
+        return Activity(
+            .hunt, .hunt(listen),
+            then: [
+                .hunt(pose == .loaf ? .stalkLoaf : .stalk), .hunt(.wiggle), .pounce(jump),
+                .hunt(.miss), .habit(.wash),
+            ])
     }
 
     static func zoomies(from x: Double, to target: Double) -> Activity {
