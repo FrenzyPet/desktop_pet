@@ -1,6 +1,7 @@
+import PetCore
 import SpriteKit
 
-/// Полосатый мячик. Физика работает только от отпускания до остановки на полу.
+/// Полосатый мячик. Физика работает от броска или удара до остановки или захвата.
 @MainActor
 final class Ball {
     static let restitution: CGFloat = 0.62
@@ -11,6 +12,12 @@ final class Ball {
     private var area: CGRect
     private var grabOffset: CGVector?
     private var samples: [(point: CGPoint, time: TimeInterval)] = []
+
+    private(set) var isCarried = false
+    var state: BallState {
+        if isHeld { return .held }
+        return isMoving || isCarried ? .moving(x: node.position.x) : .resting(x: node.position.x)
+    }
 
     var isHeld: Bool { grabOffset != nil }
     var isMoving: Bool { node.physicsBody != nil }
@@ -43,7 +50,7 @@ final class Ball {
     func resize(to area: CGRect) {
         self.area = area
         var position = node.position
-        if !isHeld && !isMoving { position.y = area.minY + radius }
+        if !isHeld && !isMoving && !isCarried { position.y = area.minY + radius }
         node.position = confined(position)
         samples.removeAll()
     }
@@ -52,7 +59,25 @@ final class Ball {
         hypot(point.x - node.position.x, point.y - node.position.y) <= radius
     }
 
+    func apply(_ action: PetCommand.Ball) {
+        guard !isHeld else { return }
+        isCarried = action == .carry
+        switch action {
+        case .carry:
+            node.physicsBody = nil
+        case .drop:
+            node.position = confined(node.position)
+            launch(.zero)
+        case .place(let x):
+            node.physicsBody = nil
+            node.position = confined(CGPoint(x: x, y: area.minY + radius))
+        case .hit(let dx, let dy):
+            launch(CGVector(dx: dx, dy: dy))
+        }
+    }
+
     func pickUp(at point: CGPoint, time: TimeInterval) {
+        isCarried = false
         node.physicsBody = nil
         grabOffset = CGVector(dx: node.position.x - point.x, dy: node.position.y - point.y)
         samples = [(node.position, time)]

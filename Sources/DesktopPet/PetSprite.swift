@@ -25,6 +25,7 @@ struct AnimationManifest: Decodable {
             let index, ms: Int
             var overlay: String?
             var bowlOffset: Int?
+            var mouth: Pivot?
             var lift: Int?
         }
 
@@ -82,6 +83,7 @@ final class PetSprite: SKSpriteNode {
     private let variants: [Mood.Tail: [Int: Int]]
     private let looks: [Int: [CursorAttention.Look: Int]]
     private var baseIndex = 0
+    private(set) var mouth = CGPoint.zero
     private var lift = 0
     var liftInPoints: CGFloat { CGFloat(lift) * abs(yScale) }
     var tail: Mood.Tail? { didSet { if tail != oldValue { updateVariant() } } }
@@ -294,6 +296,9 @@ final class PetSprite: SKSpriteNode {
         // Лапы отрываются от пола. Координата на сцене остаётся у основания прыжка.
         lift = frame.lift ?? 0
         anchorPoint.y = CGFloat(manifest.pivot.y - lift) / CGFloat(manifest.height)
+        if let point = frame.mouth {
+            mouth = CGPoint(x: point.x - manifest.pivot.x, y: point.y - manifest.pivot.y)
+        }
         baseIndex = frame.index
         updateTexture()
         bowl?.shift(by: frame.bowlOffset ?? 0)

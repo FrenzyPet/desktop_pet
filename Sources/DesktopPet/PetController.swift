@@ -51,6 +51,10 @@ final class PetController {
         send(.manualActivity(candidate))
     }
 
+    func ballChanged() {
+        send(.status)
+    }
+
     func currentStatus() -> PetStatus {
         send(.status)
         return PetStatus(self)
@@ -299,7 +303,7 @@ final class PetController {
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep,
             userIdle: checkPresence ? userIdle() : .infinity,
-            cursorX: cursorX,
+            cursorX: cursorX, ball: (pet.scene as? OverlayScene)?.ball?.state ?? .stashed,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
         if attention.sync(after: event, in: simulation) { clearAttention() }
@@ -315,6 +319,8 @@ final class PetController {
                 }
                 pet.position = CGPoint(x: x, y: y)
                 (pet.scene as? OverlayScene)?.requestFrame()
+            case .ball(let action):
+                (pet.scene as? OverlayScene)?.apply(action)
             case .bowl(let placement):
                 (pet.scene as? OverlayScene)?.requestFrame()
                 guard let placement, let bowl else {

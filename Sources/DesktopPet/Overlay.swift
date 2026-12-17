@@ -63,7 +63,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
                 withTitle: "Покормить Сенеку", action: #selector(feed), keyEquivalent: ""
             ).target = self
             menu.addItem(
-                withTitle: "Достать мячик", action: #selector(toggleBall(_:)), keyEquivalent: ""
+                withTitle: ballTitle, action: #selector(toggleBall(_:)), keyEquivalent: ""
             ).target = self
             menu.addItem(
                 withTitle: "Отладка Сенеки", action: #selector(showBehavior), keyEquivalent: ""
@@ -104,15 +104,20 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         statusPopover.close()
     }
 
+    private var ballTitle: String { scene.ball == nil ? "Достать мячик" : "Убрать мячик" }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(feed) { return scene.controller?.canFeed == true }
-        if menuItem.action == #selector(toggleBall(_:)) { return view.scene != nil }
+        if menuItem.action == #selector(toggleBall(_:)) {
+            menuItem.title = ballTitle
+            return view.scene != nil
+        }
         return true
     }
 
     @objc private func toggleBall(_ sender: NSMenuItem) {
         scene.toggleBall()
-        sender.title = scene.ball == nil ? "Достать мячик" : "Убрать мячик"
+        sender.title = ballTitle
     }
 
     @objc private func feed() {
@@ -345,21 +350,54 @@ final class OverlayScene: SKScene {
         physicsBody?.friction = Ball.friction
     }
 
-    func toggleBall() {
-        if let ball {
-            ball.node.removeFromParent()
-            self.ball = nil
-        } else if let toy = Ball(in: playArea, near: pet.position) {
-            ball = toy
-            addChild(toy.node)
+    func apply(_ action: PetCommand.Ball?) {
+        if let action {
+            if action == .carry, ball == nil { addBall() }
+            ball?.apply(action)
+            followMouth()
+        } else {
+            removeBall()
         }
+        requestFrame()
+    }
+
+    private func followMouth() {
+        guard let ball, ball.isCarried else { return }
+        ball.node.position = pet.convert(pet.mouth, to: self)
+    }
+
+    override func didEvaluateActions() {
+        followMouth()
+    }
+
+    private func addBall() {
+        guard let toy = Ball(in: playArea, near: pet.position) else { return }
+        ball = toy
+        addChild(toy.node)
         updateWalls()
+    }
+
+    private func removeBall() {
+        ball?.node.removeFromParent()
+        ball = nil
+        updateWalls()
+    }
+
+    func toggleBall() {
+        if ball != nil {
+            removeBall()
+        } else {
+            addBall()
+        }
+        controller?.ballChanged()
         updateMouseTarget()
         requestFrame()
     }
 
     override func didSimulatePhysics() {
-        ball?.settleIfNeeded()
+        guard let ball, ball.isMoving else { return }
+        ball.settleIfNeeded()
+        if !ball.isMoving { controller?.ballChanged() }
     }
 
     init(pet: PetSprite, fps: Int = 0) {
@@ -453,7 +491,9 @@ final class OverlayScene: SKScene {
                 if repeated { endDrag(at: nil, time: event.timestamp) }
                 guard let point = localPoint(event) else { return }
                 switch target(at: point) {
-                case .ball: ball?.pickUp(at: point, time: event.timestamp)
+                case .ball:
+                    ball?.pickUp(at: point, time: event.timestamp)
+                    controller?.ballChanged()
                 case .pet: controller?.pickUp(at: point)
                 case nil: break
                 }
@@ -499,6 +539,7 @@ final class OverlayScene: SKScene {
     private func endDrag(at point: CGPoint?, time: TimeInterval) {
         if let ball, ball.isHeld {
             ball.release(at: point, time: time)
+            controller?.ballChanged()
             requestFrame()
         } else {
             if let point { controller?.drag(to: point) }

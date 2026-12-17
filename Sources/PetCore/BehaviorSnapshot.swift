@@ -14,7 +14,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
         case walk, settle, hide
         case habit(Habit)
         case sage(Sage)
-        case zoomies
+        case zoomies, ball
     }
 
     public struct Scores: Equatable, Sendable {
@@ -49,11 +49,13 @@ public struct BehaviorSnapshot: Equatable, Sendable {
     public let blocker: Blocker?
     public let canHide: Bool
     public let canRun: Bool
+    public let canPlayBall: Bool
 
     public func canStart(_ choice: Candidate) -> Bool {
         switch choice {
         case .habit, .sage: blocker == nil || blocker == .noRoom
         case .zoomies: canRun
+        case .ball: canPlayBall
         case .hide: canHide
         case .walk, .settle: blocker == nil
         }

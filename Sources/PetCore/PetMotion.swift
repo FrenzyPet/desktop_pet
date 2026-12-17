@@ -36,6 +36,7 @@ struct PetMotion {
     private var vertical = 0.0...0.0
     private var placed = false
     private var hiding = HidingSpots()
+    private var ball = BallState.stashed
     // У пустой миски есть цель, но ещё нет порции.
     private var meal: (target: Double, portion: Portion?)?
     private var wokeOnPickup = false
@@ -153,6 +154,42 @@ struct PetMotion {
         return walkSpace == nil ? .noRoom : nil
     }
 
+    private var nearestStash: Double? {
+        let leftDistance = hiding.left.map { x - $0 } ?? .infinity
+        let rightDistance = hiding.right.map { $0 - x } ?? .infinity
+        let goLeft = leftDistance == rightDistance ? facesLeft : leftDistance < rightDistance
+        return hiding.target(facingLeft: goLeft)
+    }
+
+    var soloPlay: SoloPlay? {
+        SoloPlay(ball: ball, stash: nearestStash, from: x, left: left, right: right)
+    }
+
+    mutating func observeBall(_ sample: BallState) {
+        ball = sample
+        guard case .acting(let activity) = state, activity.isBallGame else { return }
+        // Хозяин достал или убрал игрушку из меню либо перехватил её мышью.
+        if sample == .held || (sample == .stashed) != activity.seekingBall {
+            comeBack()
+        }
+    }
+
+    var ballAction: PetCommand.Ball? {
+        guard case .ball(let step) = step else { return nil }
+        return step.action(at: x, facesLeft: facesLeft, bounds: horizontal)
+    }
+
+    mutating func interruptCarry() -> PetCommand? {
+        guard let ballX = ball.x else { return nil }
+        // Если за упавшим мячиком не встать для следующей игры, оставляем его в тайнике.
+        if SoloPlay(ball: .resting(x: ballX), stash: nil, from: x, left: left, right: right) != nil
+        {
+            return .ball(.drop)
+        }
+        ball = .stashed
+        return .ball(nil)
+    }
+
     var hasRoomToRun: Bool { walkSpace?.runTarget != nil }
 
     /// Садимся со своей стороны от курсора. Если он уже рядом, остаёмся на месте.
@@ -192,6 +229,12 @@ struct PetMotion {
         case .habit(let gesture):
             brain?.beginDaytimeActivity(candidate, manual: manual)
             state = .acting(Activity(.quiet, .habit(gesture)))
+        case .ball:
+            guard let plan = soloPlay else { return }
+            brain?.beginDaytimeActivity(candidate, manual: manual)
+            facesLeft = plan.approach == x ? plan.facesLeft : plan.approach < x
+            clampPosition()
+            state = .acting(plan.activity(from: x))
         case .zoomies:
             guard let target = walkSpace?.runTarget else { return }
             brain?.beginDaytimeActivity(candidate, manual: manual)
@@ -258,6 +301,13 @@ struct PetMotion {
     private mutating func finishStep() {
         guard case .acting(let activity) = state else { return }
         state = activity.next.map(State.acting) ?? .sitting
+        if case .ball(.carry) = step {
+            turnAtEdge()
+        } else if case .ball(.ready) = step, case .resting(let ballX) = ball {
+            facesLeft = ballX < x
+        } else if case .ball(.caught) = activity.step {
+            state = .acting(Activity(.quiet, .habit(.wash)))
+        }
         // Прогулку могут прервать до того, как Сенека действительно уляжется.
         if case .loaf = step { brain?.reset(after: .settled) }
         if case .sage(.contemplate) = step { brain?.reset(after: .settled) }
@@ -276,6 +326,14 @@ struct PetMotion {
                 state = .sitting
                 y = vertical.lowerBound
             }
+            if activity.isHiding || activity.isBallGame {
+                if immediately {
+                    state = .sitting
+                    clampPosition()
+                } else {
+                    comeBack()
+                }
+            }
             if case .habit = activity.step { state = .sitting }
             if activity.isZoomies { state = .sitting }
             if activity.isSage {
@@ -290,14 +348,6 @@ struct PetMotion {
                 } else if case .sage = activity.step {
                     state = .sitting
                 }
-            }
-        }
-        if isHiding && (sleeping || lunch || immediately) {
-            if immediately {
-                state = .sitting
-                clampPosition()
-            } else {
-                comeBack()
             }
         }
         if immediately && animation == .idleClip(Self.lunchHintClip) { state = .sitting }
@@ -349,7 +399,7 @@ struct PetMotion {
         case .sleeping: .after(untilPhaseChange)
         case .acting(let activity):
             switch activity.step {
-            case .walk, .pounce: .frame
+            case .walk, .pounce, .ball(.carry), .ball(.chase): .frame
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
             case .sage, .loafBlink: .after(untilPhaseChange)
             case .hide(let shelter): .after(shelter.delay(untilPhaseChange: untilPhaseChange))
@@ -368,7 +418,7 @@ struct PetMotion {
             return .loaf
         default: break
         }
-        if animation == .pose(.run) { return .walk }
+        if animation == .pose(.run) || animation == .pose(.chase) { return .walk }
         if case .pose(let pose) = animation { return pose }
         return .sit
     }
@@ -421,13 +471,10 @@ struct PetMotion {
         reason: BehaviorSnapshot.HidingReason?, using rng: inout some RandomNumberGenerator
     ) {
         guard hasHidingSpot else { return }
-        let leftDistance = hiding.left.map { x - $0 } ?? .infinity
-        let rightDistance = hiding.right.map { $0 - x } ?? .infinity
-        let goLeft = leftDistance == rightDistance ? facesLeft : leftDistance < rightDistance
-        guard let target = hiding.target(facingLeft: goLeft),
+        guard let target = nearestStash,
             let shelter = brain?.hide(reason: reason, using: &rng)
         else { return }
-        facesLeft = goLeft
+        facesLeft = target < x
         clampPosition()
         let priority: Activity.Priority = reason == .overstimulated ? .petting : .play
         state = .acting(
@@ -435,6 +482,12 @@ struct PetMotion {
     }
 
     /// При развороте сохраняем видимую ширину кадра. Точка опоры у спрайта не по центру.
+    private mutating func turnAtEdge() {
+        let shift = right.lowerBound - left.lowerBound
+        x += facesLeft ? shift : -shift
+        facesLeft.toggle()
+    }
+
     private mutating func comeBack(portion: Portion? = nil) {
         let wasWalking = animation == .pose(.walk)
         if horizontal.contains(x) {
@@ -443,10 +496,8 @@ struct PetMotion {
                 ? .acting(Activity(.quiet, .transition(from: .walk, to: .sit))) : .sitting
             return
         }
-        if isHiding {
-            let shift = right.lowerBound - left.lowerBound
-            x += facesLeft ? shift : -shift
-            facesLeft.toggle()
+        if case .acting(let activity) = state, activity.isHiding || activity.seekingBall {
+            turnAtEdge()
         }
         let distance = portion == nil ? 96.0 : 120.0
         let target =
@@ -503,9 +554,10 @@ struct PetMotion {
     ) {
         let sameBounds =
             placed && left == facingLeft && right == facingRight && self.hiding == hiding
-        if case .acting(let activity) = state, activity.priority == .hunt {
+        if case .acting(let activity) = state, activity.priority == .hunt || activity.isBallGame {
             if sameBounds && self.vertical == vertical { return }
             state = .sitting
+            clampPosition()
         }
         let oldTarget = self.hiding.target(facingLeft: facesLeft)
         self.hiding = hiding
@@ -603,12 +655,26 @@ struct PetMotion {
                 }
                 return
             }
-            guard case .walk(let walk) = step else { return }
             let movement: (x: Double, arrived: Bool)
-            if isHiding, let target = hiding.target(facingLeft: facesLeft) {
-                movement = walk.advance(from: x, by: seconds, toward: target)
-            } else {
+            switch activity.step {
+            case .walk(let walk):
+                if activity.isHiding || activity.seekingBall,
+                    let target = hiding.target(facingLeft: facesLeft)
+                {
+                    movement = walk.advance(from: x, by: seconds, toward: target)
+                } else {
+                    movement = walk.advance(from: x, by: seconds, within: horizontal)
+                }
+            case .ball(.carry(let walk)):
                 movement = walk.advance(from: x, by: seconds, within: horizontal)
+            case .ball(.chase):
+                // Цель пересчитываем по настоящему положению мячика после отскоков.
+                guard let ballX = ball.x else { return }
+                let target = ballX + (facesLeft ? SoloPlay.reach : -SoloPlay.reach)
+                let end = min(max(target, horizontal.lowerBound), horizontal.upperBound)
+                movement = Walk(from: x, to: end, running: true).advance(
+                    from: x, by: seconds, toward: end)
+            default: return
             }
             x = movement.x
             if movement.arrived {
@@ -651,7 +717,7 @@ struct PetMotion {
             state = .sitting
         case .acting(let activity):
             switch activity.step {
-            case .walk, .loaf, .pounce: break
+            case .walk, .loaf, .pounce, .ball(.chase), .ball(.carry): break
             case .hunt(.wiggle):
                 finishStep()
                 // Если мышь уже за спиной или пропала, прыгаем к месту первого взмаха.
@@ -718,7 +784,8 @@ struct PetMotion {
         if !isWaitingForLunch,
             let choice = brain?.daytimeChoice(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour, space: walkSpace,
-                untilPhaseChange: untilPhaseChange, using: &rng)
+                untilPhaseChange: untilPhaseChange, ballDuration: soloPlay?.duration(from: x),
+                using: &rng)
         {
             startActivity(choice, manual: false, using: &rng)
             return
