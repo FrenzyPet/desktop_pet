@@ -19,6 +19,7 @@ struct Activity {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
         case hunt(HuntClip)
+        case ball(SoloPlay.Step)
         case pounce(Pounce)
         case loaf(seconds: Double)
         case loafBlink
@@ -34,6 +35,7 @@ struct Activity {
             switch self {
             case .transition(let from, let to): .transition(from: from, to: to)
             case .walk(let path): .pose(path.running ? .run : .walk)
+            case .ball(let step): step.animation
             case .hunt(let clip): .idleClip(clip.rawValue)
             case .pounce: .pose(.pounce)
             case .loaf: .pose(.loaf)
@@ -75,6 +77,21 @@ struct Activity {
         return false
     }
 
+    var isBallGame: Bool {
+        if case .ball = remaining.last ?? step { return true }
+        return false
+    }
+
+    var seekingBall: Bool {
+        guard isBallGame else { return false }
+        if case .ball(.search) = step { return true }
+        if case .ball = step { return false }
+        return remaining.contains {
+            if case .ball(.search) = $0 { return true }
+            return false
+        }
+    }
+
     var isZoomies: Bool {
         if case .transition(from: .run, to: .sit) = remaining.last ?? step { return true }
         return false
@@ -84,7 +101,8 @@ struct Activity {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
-        case .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr, .hunt: return true
+        case .ball(.search), .ball(.carry), .ball(.chase): return request == .meal
+        case .ball, .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr, .hunt: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
             return request == .meal

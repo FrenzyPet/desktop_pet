@@ -28,7 +28,7 @@ public enum WorldEvent: Equatable, Sendable {
 /// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
 public enum PetCommand: Equatable, Sendable {
     public enum Pose: String, Sendable {
-        case sit, loaf, sleep, walk, run, held, fall, hide, pounce
+        case sit, loaf, sleep, walk, run, held, fall, hide, pounce, chase
     }
 
     public enum Animation: Equatable, Sendable {
@@ -42,6 +42,13 @@ public enum PetCommand: Equatable, Sendable {
         case frame
         case after(Double)
         case none
+    }
+
+    public enum Ball: Equatable, Sendable {
+        case carry
+        case drop
+        case place(x: Double)
+        case hit(dx: Double, dy: Double)
     }
 
     public struct Bowl: Equatable, Sendable {
@@ -59,6 +66,7 @@ public enum PetCommand: Equatable, Sendable {
 
     case position(x: Double, y: Double, facesLeft: Bool)
     case bowl(Bowl?)
+    case ball(Ball)
     case play(Animation)
     case schedule(Tick)
 }
@@ -161,7 +169,8 @@ public struct PetSimulation {
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour),
             lastDecision: visible.brain?.lastDecision, blocker: blocker,
             canHide: blocker == nil && visible.hasHidingSpot,
-            canRun: blocker == nil && visible.hasRoomToRun)
+            canRun: blocker == nil && visible.hasRoomToRun,
+            canPlayBall: blocker == nil && visible.soloPlay != nil)
     }
 
     public var isWaitingForLunch: Bool { !isSuspended && motion.isWaitingForLunch }
@@ -243,7 +252,8 @@ public struct PetSimulation {
     /// Только кадры двигают кота, по отдельной дельте SpriteKit.
     public mutating func handle(
         _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0,
-        userIdle: Double = .infinity, cursorX: Double? = nil, at time: LocalTime,
+        userIdle: Double = .infinity, cursorX: Double? = nil, ball: BallState = .stashed,
+        at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
         let previousDeadline = nextDeadline
@@ -265,6 +275,8 @@ public struct PetSimulation {
         let previousPosition = position
         let previousBowl = motion.bowl
         let previousAnimation = motion.animation
+        let previousBall = motion.ballAction
+        motion.observeBall(ball)
         let wasStarted = hasStarted
         var timerFired = false
         switch event {
@@ -348,6 +360,14 @@ public struct PetSimulation {
         }
         var commands: [PetCommand] = []
         if position != previousPosition { commands.append(position) }
+        // Удар и захват отправляем один раз при смене шага, даже если пришёл лишний тик.
+        if motion.ballAction != previousBall {
+            if let action = motion.ballAction {
+                commands.append(.ball(action))
+            } else if previousBall == .carry, ball != .held, ball != .stashed {
+                commands.append(.ball(.drop))
+            }
+        }
         if motion.bowl != previousBowl { commands.append(.bowl(motion.bowl)) }
         let changed = hasStarted != wasStarted || motion.animation != previousAnimation
         if changed { commands.append(.play(motion.animation)) }
