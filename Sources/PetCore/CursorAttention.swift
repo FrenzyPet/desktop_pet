@@ -61,8 +61,10 @@ public struct CursorAttention {
 
     /// За один поворот уха замечаем только один резкий взмах.
     @discardableResult
-    public mutating func move(x: Double, y: Double, at time: Double, canReact: Bool = true) -> Dart?
-    {
+    public mutating func move(
+        x: Double, y: Double, at time: Double, canReact: Bool = true,
+        canPounce: @autoclosure () -> Bool = true
+    ) -> Dart? {
         guard time.isFinite else { return nil }
         advance(to: time)
         let distance = x * x + y * y
@@ -100,8 +102,9 @@ public struct CursorAttention {
             approach = (x, time)
             return nil
         }
+        // Проверяем место только при взмахе. Если тесно, следующая точка ещё может подойти.
         guard time > start.time, time - start.time <= 0.35, abs(y) <= 48,
-            abs(x) >= 60, abs(x - start.x) >= 36
+            abs(x) >= 60, abs(x - start.x) >= 36, canPounce()
         else { return nil }
         approach = nil
         return ear == dx ? .away : .across

@@ -91,6 +91,10 @@ public struct PetSimulation {
         return restingPose
     }
 
+    public func hasRoomToPounce(toward cursorX: Double) -> Bool {
+        motion.pounce(toward: cursorX) != nil
+    }
+
     /// Между тиками проверяем пороги на копии, чтобы не слать событие на каждое движение мыши.
     public func needsAttentionRefresh(after seconds: Double, at time: LocalTime) -> Bool {
         if time.date >= nextDeadline || time.date < localTime.date || time.zone != localTime.zone {

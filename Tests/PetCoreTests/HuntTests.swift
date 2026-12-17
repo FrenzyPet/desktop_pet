@@ -84,6 +84,38 @@ private struct HuntScene {
     #expect(scene.send(.cursorDart(x: 600), after: 1).contains(.play(.idleClip("listen"))))
 }
 
+@Test(arguments: [-1.0, 1.0])
+func approachingCursorCancelsFlightButKeepsThePauseAndWash(side: Double) throws {
+    var scene = HuntScene()
+    scene.send(.cursorDart(x: 500 + side * 126))
+    scene.send(.animationFinished(.idleClip("listen")))
+    scene.send(.animationFinished(.idleClip("stalk")))
+    try #require(scene.behavior.animation == .idleClip("wiggle"))
+    let takeoff = WorldEvent.animationFinished(.idleClip("wiggle"))
+
+    // Курсор остановился ровно на прежнем месте посадки.
+    var close = scene
+    #expect(
+        close.send(takeoff, cursor: 500 + side * 70) == [
+            .play(.idleClip("miss")), .schedule(.none),
+        ])
+    #expect(close.send(.frame(delta: 1)).isEmpty)
+    #expect(close.send(.animationFinished(.idleClip("miss"))).first == .play(.idleClip("wash")))
+
+    // На границе хватает места для минимального прыжка и промаха.
+    var enough = scene
+    #expect(enough.send(takeoff, cursor: 500 + side * 104).first == .play(.pose(.pounce)))
+    #expect(
+        enough.send(.frame(delta: 1)).first
+            == .position(x: 500 + side * 48, y: 20, facesLeft: side < 0))
+
+    // Если мышь ушла за спину, перед котом по-прежнему свободно.
+    #expect(scene.send(takeoff, cursor: 500 - side * 200).first == .play(.pose(.pounce)))
+    #expect(
+        scene.send(.frame(delta: 1)).first
+            == .position(x: 500 + side * 70, y: 20, facesLeft: side < 0))
+}
+
 @Test func loafHuntYieldsToPettingAndFood() throws {
     var scene = HuntScene()
     scene.send(.manualActivity(.settle))

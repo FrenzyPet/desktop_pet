@@ -208,19 +208,21 @@ struct PetMotion {
         }
     }
 
+    /// При развороте у края точка опоры сдвигается, чтобы хвост остался на экране.
+    func pounce(toward cursorX: Double) -> Pounce? {
+        let bounds = cursorX < x ? left : right
+        let start = min(max(x, bounds.lowerBound), bounds.upperBound)
+        return Pounce(
+            from: start, cursorX: cursorX, bounds: bounds, roomAbove: vertical.upperBound - y)
+    }
+
     mutating func hunt(from pose: PetCommand.Pose, cursorX: Double, direction: CursorAttention.Dart)
     {
-        let goLeft = cursorX < x
-        let bounds = goLeft ? left : right
-        let start = min(max(x, bounds.lowerBound), bounds.upperBound)
-        guard canStart(.hunt),
-            let jump = Pounce(
-                from: start, cursorX: cursorX, bounds: bounds,
-                roomAbove: vertical.upperBound - y),
+        guard canStart(.hunt), let jump = pounce(toward: cursorX),
             brain?.beginHunt() == true
         else { return }
-        facesLeft = goLeft
-        x = start
+        facesLeft = cursorX < x
+        x = jump.start
         state = .acting(.hunt(from: pose, direction: direction, jump: jump))
     }
 
@@ -653,14 +655,16 @@ struct PetMotion {
             case .hunt(.wiggle):
                 finishStep()
                 // Если мышь уже за спиной или пропала, прыгаем к месту первого взмаха.
-                if let cursorX, (cursorX < x) == facesLeft, case .acting(var flight) = state,
-                    let jump = Pounce(
-                        from: x, cursorX: cursorX, bounds: horizontal,
-                        roomAbove: vertical.upperBound - y)
-                {
-                    flight.step = .pounce(jump)
-                    state = .acting(flight)
+                guard let cursorX, cursorX.isFinite, facesLeft ? cursorX <= x : cursorX >= x,
+                    case .acting(var flight) = state
+                else { break }
+                guard let jump = pounce(toward: cursorX) else {
+                    // Мышь приблизилась. Пропускаем полёт и замираем на месте.
+                    finishStep()
+                    break
                 }
+                flight.step = .pounce(jump)
+                state = .acting(flight)
             case .hide: shelter?.finishClip()
             case .eat:
                 guard let portion = meal?.portion else { return nil }

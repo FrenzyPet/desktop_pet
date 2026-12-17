@@ -199,7 +199,8 @@ final class PetController {
             if let dart = attention.move(
                 x: (point.x - pet.position.x) / pet.xScale - CGFloat(face.x - pivot.x),
                 y: (point.y - pet.position.y) / pet.yScale - CGFloat(face.y - pivot.y),
-                at: time.awake, canReact: simulation.attentivePose != nil)
+                at: time.awake, canReact: simulation.attentivePose != nil,
+                canPounce: simulation.hasRoomToPounce(toward: point.x))
             {
                 send(.cursorDart(x: point.x, direction: dart), at: time)
             }

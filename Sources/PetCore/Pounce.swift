@@ -1,6 +1,7 @@
 /// Одна дуга от пола до пола. До толчка можно уточнить цель, в воздухе путь уже задан.
 struct Pounce {
-    private let start, target, height: Double
+    let start: Double
+    private let target, height: Double
     private var elapsed = 0.0
 
     init?(from x: Double, cursorX: Double, bounds: ClosedRange<Double>, roomAbove: Double) {

@@ -6,6 +6,34 @@ import Testing
 
 @MainActor
 @Test(arguments: [false, true])
+func turningAtTheEdgeKeepsTheDartUntilThereIsRoom(left: Bool) throws {
+    _ = NSApplication.shared
+    let screen = CGRect(x: 0, y: 0, width: 1000, height: 400)
+    func mirrored(_ x: CGFloat) -> CGFloat { left ? x : screen.width - x }
+    for path in [[82, 202], [82, 162, 202]] {
+        let pet = try PetSprite()
+        if left { pet.xScale *= -1 }
+        var time = 0.0
+        let controller = PetController(
+            pet: pet, schedule: { _, _ in },
+            now: { .init(total: time, awake: time) })
+        // Ставим кота носом к краю, затем возвращаем весь экран.
+        controller.place(in: CGRect(x: mirrored(48) - 48, y: 0, width: 96, height: 400))
+        controller.place(in: screen)
+        controller.start(walkingTo: nil)
+        try #require(pet.position.x == mirrored(48))
+        for x in path {
+            time = Double(x - 82) / 750
+            controller.moveCursor(at: CGPoint(x: mirrored(CGFloat(x)), y: 64), in: screen)
+            if x < 202 { #expect(controller.simulation.attentivePose == .sit) }
+        }
+        #expect(controller.simulation.behavior(localHour: 12).occupation == .hunt)
+        #expect(pet.position.x == mirrored(80))
+    }
+}
+
+@MainActor
+@Test(arguments: [false, true])
 func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
