@@ -64,12 +64,27 @@ final class Ball {
     }
 
     private var throwVelocity: CGVector {
-        guard let start = samples.first, let end = samples.last, end.time > start.time
-        else { return .zero }
+        guard let end = samples.last else { return .zero }
+        // Идём от отпускания назад до разворота. Замах до него в бросок не входит.
+        // Дрожь в пределах двух точек не меняет направление.
+        let tolerance: CGFloat = 2
+        var start = end
+        var distance: CGFloat = 0
+        for sample in samples.dropLast().reversed() {
+            let dx = end.point.x - start.point.x
+            let dy = end.point.y - start.point.y
+            let backtrack =
+                (sample.point.x - start.point.x) * dx + (sample.point.y - start.point.y) * dy
+            if distance > tolerance && backtrack > tolerance * distance { break }
+            let length = hypot(end.point.x - sample.point.x, end.point.y - sample.point.y)
+            if length >= distance {
+                start = sample
+                distance = length
+            }
+        }
+        guard distance > tolerance, end.time > start.time else { return .zero }
         let dx = end.point.x - start.point.x
         let dy = end.point.y - start.point.y
-        let distance = hypot(dx, dy)
-        guard distance > 2 else { return .zero }
         let speed = min(1600, distance / (end.time - start.time))
         return CGVector(dx: speed * dx / distance, dy: speed * dy / distance)
     }

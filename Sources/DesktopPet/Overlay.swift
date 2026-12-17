@@ -447,8 +447,11 @@ final class OverlayScene: SKScene {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             controller?.endStroke()
-            heldButtons.insert(event.buttonNumber)
-            if event.type == .leftMouseDown, let point = localPoint(event) {
+            let repeated = !heldButtons.insert(event.buttonNumber).inserted
+            if event.type == .leftMouseDown {
+                // После пропущенного mouseUp следующее нажатие может опередить mouseMoved.
+                if repeated { endDrag(at: nil, time: event.timestamp) }
+                guard let point = localPoint(event) else { return }
                 switch target(at: point) {
                 case .ball: ball?.pickUp(at: point, time: event.timestamp)
                 case .pet: controller?.pickUp(at: point)

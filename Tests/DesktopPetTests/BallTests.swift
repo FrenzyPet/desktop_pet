@@ -72,6 +72,69 @@ func ballBouncesRollsAndStops(fps: Int) throws {
 }
 
 @MainActor
+@Test func ballThrowFollowsLastSwingAfterReversal() throws {
+    let ball = try #require(Ball(in: CGRect(x: 0, y: 0, width: 600, height: 400), near: .zero))
+    let start = CGPoint(x: 400, y: 150)
+    ball.node.position = start
+    ball.pickUp(at: start, time: 0)
+    ball.drag(to: CGPoint(x: 290, y: 150), time: 0.03)
+    ball.drag(to: CGPoint(x: 335, y: 150), time: 0.06)
+    ball.release(at: CGPoint(x: 365, y: 150), time: 0.08)
+    let velocity = try #require(ball.node.physicsBody?.velocity)
+    #expect(abs(velocity.dx - 1500) < 1 && velocity.dy == 0)
+
+    // Дрожь на одну точку при отпускании не должна разворачивать бросок.
+    ball.pickUp(at: ball.node.position, time: 1)
+    ball.drag(to: CGPoint(x: 365, y: 90), time: 1.04)
+    ball.drag(to: CGPoint(x: 365, y: 130), time: 1.07)
+    ball.release(at: CGPoint(x: 365, y: 129), time: 1.08)
+    let upward = try #require(ball.node.physicsBody?.velocity)
+    #expect(upward.dx == 0 && abs(upward.dy - 975) < 1)
+}
+
+@MainActor
+@Test func ballPickupReleasesPetAfterMissedMouseUp() throws {
+    _ = NSApplication.shared
+    let area = CGRect(x: 0, y: 0, width: 600, height: 400)
+    let panel = TestPanel(
+        contentRect: area, styleMask: .borderless, backing: .buffered, defer: false)
+    let view = SKView(frame: area)
+    panel.contentView = view
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = area.size
+    scene.playArea = area
+    view.presentScene(scene)
+    defer { view.presentScene(nil) }
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, _ in }, now: PetController.EventTime.noon)
+    scene.controller = controller
+    controller.place(in: area)
+    controller.start(walkingTo: nil)
+    scene.toggleBall()
+    let ball = try #require(scene.ball)
+
+    func send(_ type: NSEvent.EventType, at point: CGPoint) throws {
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
+                pressure: 1))
+        scene.handleMouseEvent(event)
+    }
+
+    try send(.leftMouseDown, at: CGPoint(x: scene.pet.position.x, y: 60))
+    try send(.leftMouseDragged, at: ball.node.position)
+    try #require(scene.pet.position.y > 0 && !controller.needsUpdate)
+    // Система пропустила отпускание. Следующее нажатие пришло без движения мыши.
+    try send(.leftMouseDown, at: ball.node.position)
+    #expect(ball.isHeld && controller.needsUpdate)
+    try send(.leftMouseUp, at: ball.node.position)
+    controller.update(at: 1)
+    controller.update(at: 2)
+    #expect(!ball.isHeld && scene.pet.position.y == 0)
+}
+
+@MainActor
 @Test(arguments: [false, true])
 func ballCapturesDragOverPetAndWakesScene(missedUp: Bool) throws {
     _ = NSApplication.shared
