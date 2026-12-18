@@ -62,3 +62,36 @@ func sharedPlayFollowsTheThrowAfterAWallBounce(fps: Int, left: Bool) throws {
     }
     Issue.record("Сенека не закончил игру после броска")
 }
+
+@MainActor
+@Test func behaviorPanelSeesBallWaitAndChaseWithoutTurning() throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 800, height: 400)
+    scene.playArea = scene.frame
+    renderer.scene = scene
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, _ in }, now: PetController.EventTime.noon)
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    scene.toggleBall()
+    let ball = try #require(scene.ball)
+    ball.pickUp(at: ball.node.position, time: 0)
+    controller.ballGrabbed()
+    controller.ballReleased(thrown: ball.release(at: CGPoint(x: 500, y: 200), time: 0.05))
+    // Удерживаем мячик в воздухе, затем смещаем дальше в ту же сторону.
+    let body = try #require(ball.node.physicsBody)
+    body.affectedByGravity = false
+    body.velocity = .zero
+    var steps: [PetCommand.Animation] = []
+    controller.onBehaviorChange = { steps.append($0.animation) }
+    for tick in 0...60 { renderer.update(atTime: 1 + Double(tick) / 60) }
+    try #require(controller.simulation.watchesBall && controller.needsUpdate)
+    #expect(steps == [.pose(.chase), .pose(.trackBall)])
+    ball.node.position.x = 700
+    for tick in 61...70 { renderer.update(atTime: 1 + Double(tick) / 60) }
+    #expect(!controller.simulation.watchesBall && controller.needsUpdate)
+    #expect(steps == [.pose(.chase), .pose(.trackBall), .pose(.chase)])
+}

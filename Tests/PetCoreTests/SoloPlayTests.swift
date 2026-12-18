@@ -398,3 +398,32 @@ func spontaneousBallGameInvitesOnlyAPresentOwner(userIdle: Double) throws {
     game.ball = .moving(x: 600)
     #expect(game.send(.ballThrown).isEmpty && game.pet.isWaitingForLunch)
 }
+
+@Test(arguments: [false, true], [false, true])
+func closeThrowRunsForwardAndTurnsToCatch(atEdge: Bool, mirrored: Bool) throws {
+    func mirror(_ x: Double) -> Double { mirrored ? 800 - x : x }
+    let start = mirror(atEdge ? 80 : 310)
+    let ballX = mirror(atEdge ? 115 : 311)
+    let target = mirror(atEdge ? 151 : 275)
+    var motion = PetMotion(facesLeft: mirrored)
+    motion.place(facingLeft: 48...720, facingRight: 80...752, vertical: 20...400, center: start)
+    motion.start(walkingTo: nil)
+    motion.observeBall(.moving(x: ballX))
+    motion.joinBallGame(thrown: true)
+    motion.animationFinished(spring)
+    motion.observeBall(.resting(x: ballX))
+
+    var frames = 0
+    while motion.animation == .pose(.chase), frames < 20 {
+        let previous = motion.x
+        motion.advance(by: 1.0 / 60)
+        frames += 1
+        #expect(abs(motion.x - previous) <= Walk.runSpeed / 60 + 0.001)
+        if motion.animation == .pose(.chase) {
+            try #require(motion.facesLeft == (motion.x < previous))
+        }
+    }
+    #expect(frames > 1 && motion.animation == .idleClip("catchBall"))
+    #expect(motion.x == target && motion.facesLeft == (ballX < target))
+    #expect(motion.ballAction == .place(x: ballX))
+}

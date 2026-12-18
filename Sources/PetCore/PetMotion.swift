@@ -737,19 +737,23 @@ struct PetMotion {
             state = .sitting
             return
         }
-        facesLeft = canFaceLeft && (!canFaceRight || ballX < x)
-        clampPosition()
-        let target = ballX + (facesLeft ? reach : -reach)
-        let movement = Walk(from: x, to: target, running: true).advance(
-            from: x, by: seconds, toward: target)
+        let catchLeft = canFaceLeft && (!canFaceRight || ballX < x)
+        let target = ballX + (catchLeft ? reach : -reach)
+        let path = Walk(from: x, to: target, running: true)
+        let movement = path.advance(from: x, by: seconds, toward: target)
+        // За близким мячиком иногда нужно забежать на другую сторону и только там развернуться.
+        let catching = movement.arrived && inReach
+        let waiting = movement.arrived && height > reach
+        facesLeft = catching || waiting || target == x ? catchLeft : path.facesLeft
         x = movement.x
-        var next = activity
-        if movement.arrived && inReach {
+        clampPosition()
+        if catching {
             finishStep()
             return
         }
         // На низком отскоке продолжаем рывок. Иначе кот садится на пару кадров перед поимкой.
-        next.step = movement.arrived && height > reach ? .ball(.awaitLanding) : .ball(.pursue)
+        var next = activity
+        next.step = waiting ? .ball(.awaitLanding) : .ball(.pursue)
         state = .acting(next)
     }
 

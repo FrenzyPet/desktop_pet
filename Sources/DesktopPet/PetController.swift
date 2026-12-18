@@ -323,13 +323,13 @@ final class PetController {
         }
         if !simulation.canPet { endStroke() }
         if case .cursorAtEdge = event, commands.isEmpty { return }
-        var turned = false
+        var behaviorChanged = false
         for command in commands {
             switch command {
             case .position(let x, let y, let facesLeft):
                 if (pet.xScale < 0) != facesLeft {
                     pet.xScale *= -1
-                    turned = true
+                    behaviorChanged = true
                 }
                 pet.position = CGPoint(x: x, y: y)
                 (pet.scene as? OverlayScene)?.requestFrame()
@@ -347,6 +347,7 @@ final class PetController {
                     scale: placement.facesLeft ? -abs(pet.xScale) : abs(pet.xScale))
                 if bowl.node.parent == nil { pet.scene?.addChild(bowl.node) }
             case .play(let animation):
+                behaviorChanged = true
                 play(animation)
             case .schedule(let tick):
                 scheduleTicks(tick)
@@ -354,8 +355,8 @@ final class PetController {
         }
         updateBallLook()
         onStatusChange?(PetStatus(self))
-        // При развороте из пряток занятие меняется без остановки и смены клипа.
-        if case .frame = event, needsUpdate, !turned { return }
+        // Пропускаем только кадры движения без разворота и смены клипа.
+        if case .frame = event, needsUpdate, !behaviorChanged { return }
         onBehaviorChange?(simulation.behavior(localHour: simulation.localTime.hour))
     }
 
