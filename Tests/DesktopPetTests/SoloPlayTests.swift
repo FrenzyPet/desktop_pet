@@ -13,11 +13,13 @@ func soloPlayFollowsTheRealBall(fps: Int, game: BehaviorSnapshot.BallGame) throw
 }
 
 @MainActor
-private func playBall(_ game: BehaviorSnapshot.BallGame, fps: Int, left: Bool) throws {
+private func makeBallScene(width: CGFloat, left: Bool) throws -> (
+    SKRenderer, OverlayScene, PetController
+) {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let scene = OverlayScene(pet: try PetSprite())
-    scene.size = CGSize(width: fps == 30 ? 420 : fps == 60 ? 720 : 900, height: 360)
+    scene.size = CGSize(width: width, height: 360)
     scene.playArea = CGRect(x: 0, y: 30, width: scene.size.width, height: 330)
     renderer.scene = scene
     if left { scene.pet.xScale *= -1 }
@@ -26,6 +28,13 @@ private func playBall(_ game: BehaviorSnapshot.BallGame, fps: Int, left: Bool) t
     scene.controller = controller
     controller.place(in: scene.playArea)
     controller.start(walkingTo: nil)
+    return (renderer, scene, controller)
+}
+
+@MainActor
+private func playBall(_ game: BehaviorSnapshot.BallGame, fps: Int, left: Bool) throws {
+    let (renderer, scene, controller) = try makeBallScene(
+        width: fps == 30 ? 420 : fps == 60 ? 720 : 900, left: left)
     controller.startActivity(.ball(game))
     var toy: Ball?
     var previous: PetCommand.Animation?
@@ -89,6 +98,50 @@ private func playBall(_ game: BehaviorSnapshot.BallGame, fps: Int, left: Bool) t
         }
     }
     Issue.record("Игра не завершилась")
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func soloPlayCanRestartOnANarrowScreenAfterNudge(left: Bool) throws {
+    try repeatGame(.lazy, width: 300, fps: 60, left: left, ballX: 120)
+    try repeatGame(.lazy, width: 272, fps: 60, left: left, ballX: 136)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func soloPlayCanRestartOnANarrowScreenAfterKitten(left: Bool) throws {
+    try repeatGame(.kitten, width: 416, fps: 12, left: left)
+}
+
+@MainActor
+private func repeatGame(
+    _ game: BehaviorSnapshot.BallGame, width: CGFloat, fps: Int, left: Bool, ballX: CGFloat? = nil
+) throws {
+    let (renderer, scene, controller) = try makeBallScene(width: width, left: left)
+    if let ballX {
+        scene.toggleBall()
+        scene.apply(.place(x: left ? ballX : width - ballX))
+        controller.ballChanged()
+    }
+
+    var tick = 0
+    for choice in [game, .lazy] {
+        controller.startActivity(.ball(choice))
+        try #require(controller.currentBehavior().occupation == .play)
+        let start = scene.ball?.node.position.x
+        let deadline = tick + fps * 40
+        while controller.simulation.behavior(localHour: 12).animation != .pose(.sit) {
+            tick += 1
+            try #require(tick < deadline)
+            renderer.update(atTime: 1 + Double(tick) / Double(fps))
+        }
+        let ball = try #require(scene.ball)
+        #expect(!ball.isMoving && scene.frame.contains(scene.pet.frame))
+        if let start { #expect(abs(ball.node.position.x - start) > 1) }
+        try #require(
+            controller.currentBehavior().canStart(.ball(.lazy)),
+            "После \(choice) мячик остался на x=\(ball.node.position.x)")
+    }
 }
 
 @MainActor

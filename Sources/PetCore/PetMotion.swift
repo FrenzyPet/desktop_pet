@@ -212,7 +212,7 @@ struct PetMotion {
 
     var ballAction: PetCommand.Ball? {
         guard case .ball(let step) = step else { return nil }
-        return step.action(at: x, facesLeft: facesLeft, bounds: horizontal)
+        return step.action(at: x, facesLeft: facesLeft, left: left, right: right)
     }
 
     var isFetching: Bool {

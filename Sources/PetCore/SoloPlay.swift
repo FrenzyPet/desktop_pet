@@ -29,6 +29,14 @@ extension BehaviorSnapshot.BallGame {
 /// До первого удара нужно найти мяч и встать так, чтобы было куда бежать.
 struct SoloPlay {
     static let reach = 36.0  // От точки опоры до центра мячика под вытянутой лапой.
+
+    /// В этих границах Сенека может встать с любой стороны мячика, не задевая стену хвостом.
+    static func ballLimits(left: ClosedRange<Double>, right: ClosedRange<Double>)
+        -> (min: Double, max: Double)
+    {
+        (right.lowerBound + reach, left.upperBound - reach)
+    }
+
     let approach: Double
     private let carryTo: Double?
     let facesLeft: Bool
@@ -47,19 +55,24 @@ struct SoloPlay {
             facesLeft = stash > x
             let bounds = facesLeft ? left : right
             runway = bounds.upperBound - bounds.lowerBound - 48
+            guard runway >= 144 else { return nil }
             carryTo = facesLeft ? bounds.upperBound - 48 : bounds.lowerBound + 48
         case .resting(let ballX):
+            let limits = Self.ballLimits(left: left, right: right)
+            // Даже из середины должно оставаться хотя бы 20 точек для короткого толчка.
+            guard limits.max - limits.min >= 40, ballX >= limits.min, ballX <= limits.max else {
+                return nil
+            }
             let facingLeft = ballX + Self.reach
             let facingRight = ballX - Self.reach
-            let leftRoom = left.contains(facingLeft) ? facingLeft - left.lowerBound : 0
-            let rightRoom = right.contains(facingRight) ? right.upperBound - facingRight : 0
+            let leftRoom = facingLeft - left.lowerBound
+            let rightRoom = right.upperBound - facingRight
             runway = max(leftRoom, rightRoom)
             facesLeft = leftRoom > rightRoom
             approach = facesLeft ? facingLeft : facingRight
             carryTo = nil
         case .held, .moving: return nil
         }
-        guard runway >= 144 else { return nil }
         canRun = runway >= 240
         let distance = abs(approach - x) + abs((carryTo ?? approach) - approach)
         approachTime = distance / Walk.speed
@@ -114,22 +127,29 @@ enum BallStep {
     case fetch(cursorX: Double, turned: Bool)
     case delivered
 
-    func action(at x: Double, facesLeft: Bool, bounds: ClosedRange<Double>) -> PetCommand.Ball? {
+    func action(
+        at x: Double, facesLeft: Bool, left: ClosedRange<Double>, right: ClosedRange<Double>
+    ) -> PetCommand.Ball? {
         let sign = facesLeft ? -1.0 : 1.0
+        let room = facesLeft ? x - left.lowerBound : right.upperBound - x
+        let limits = SoloPlay.ballLimits(left: left, right: right)
+        let ballX = x + sign * SoloPlay.reach
+        let travel = max(0, facesLeft ? ballX - limits.min : limits.max - ballX)
         switch self {
         case .carry, .lower, .lift, .fetch: return .carry
         case .ready, .pin, .stop, .quickPin, .caught, .caughtThrow, .delivered:
-            return .place(x: x + sign * SoloPlay.reach)
-        case .nudge: return .hit(dx: sign * 40, dy: 0)
+            return .place(x: ballX)
+        case .nudge: return .hit(dx: sign * min(40, travel), dy: 0)
         case .bat:
             // Два коротких рывка оставляют место для последнего сильного удара.
-            let room = facesLeft ? x - bounds.lowerBound : bounds.upperBound - x
             return .hit(dx: sign * min(240, room * 0.32), dy: 130)
         case .tap: return .hit(dx: sign * 90, dy: 90)
         case .smack:
-            // Оставляем у края место для разворота и следующей игры.
-            let room = facesLeft ? x - bounds.lowerBound : bounds.upperBound - x
-            return .hit(dx: sign * min(500, max(90, room - 92)), dy: 220)
+            // На коротком пути до поимки проходит 0,46 с клипа smackBall и ещё
+            // несколько кадров погони. Оставляем запас даже при 12 кадрах в секунду.
+            let catchTime = 0.65
+            let speed = min(500, max(90, room - 92), travel / catchTime)
+            return .hit(dx: sign * speed, dy: 220)
         case .search, .chase, .invite, .swing, .quickSwing, .track, .spring, .pursue, .awaitLanding:
             return nil
         }

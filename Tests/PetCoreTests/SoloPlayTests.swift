@@ -198,6 +198,23 @@ private struct Game {
     #expect(game.send(.frame(delta: 20)).contains(.position(x: 848, y: 20, facesLeft: false)))
 }
 
+@Test func soloPlayLeavesRoomForEitherPawAtBothEdges() {
+    // Экран шириной 300 точек начинается на x=100.
+    let left = 148.0...320.0
+    let right = 180.0...352.0
+    func plan(_ x: Double) -> SoloPlay? {
+        SoloPlay(ball: .resting(x: x), stash: nil, from: 250, left: left, right: right)
+    }
+    #expect(plan(215.9) == nil && plan(284.1) == nil)
+    #expect(plan(216)?.facesLeft == false && plan(284)?.facesLeft == true)
+    #expect(plan(250)?.canRun == false)
+    for facesLeft in [false, true] {
+        let x = facesLeft ? 286.0 : 214.0
+        let nudge = BallStep.nudge.action(at: x, facesLeft: facesLeft, left: left, right: right)
+        #expect(nudge == .hit(dx: facesLeft ? -34 : 34, dy: 0))
+    }
+}
+
 @Test func soloPlayReusesTheBallAndFollowsItsActualRoll() throws {
     var game = Game()
     game.ball = .resting(x: 180)
