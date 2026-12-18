@@ -140,6 +140,17 @@ func ballPickupPlaysTheSitTransition(from pose: PetCommand.Pose) throws {
 @MainActor
 @Test(arguments: [30, 60, 120], [false, true])
 func fetchBringsTheSameBallToTheMovingCursor(fps: Int, left: Bool) throws {
+    try checkFetch(fps: fps, left: left, close: false)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func fetchLeavesACloseBallWithinTheMouseHitArea(left: Bool) throws {
+    try checkFetch(fps: 60, left: left, close: true)
+}
+
+@MainActor
+private func checkFetch(fps: Int, left: Bool, close: Bool) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let scene = OverlayScene(pet: try PetSprite())
@@ -181,14 +192,18 @@ func fetchBringsTheSameBallToTheMovingCursor(fps: Int, left: Bool) throws {
             if point.y > 55 { lifted = true }
         case .pose(.fetch):
             try #require(lifted && ball.isCarried && controller.needsUpdate)
+            if !returning {
+                let goal = close ? scene.pet.position.x + (left ? 4 : -4) : mirror(150)
+                panel.cursor = CGPoint(x: goal, y: 44)
+            }
             returning = true
-            panel.cursor.x = mirror(150)
         case .idleClip("lowerBall"):
             if point.y == 44 { lowered = true }
         case .pose(.sit):
             #expect(lifted && returning && lowered)
             #expect(scene.ball === ball && !ball.isCarried && !ball.isMoving)
-            #expect(point == CGPoint(x: panel.cursor.x, y: 44))
+            #expect(abs(point.x - panel.cursor.x) < 0.01 && point.y == 44)
+            #expect(ball.hits(panel.cursor))
             #expect(!controller.needsUpdate)
             return
         default: break

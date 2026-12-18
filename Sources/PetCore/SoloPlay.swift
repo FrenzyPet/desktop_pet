@@ -1,5 +1,7 @@
 /// Положение игрушки сообщает сцена. На лету и в руке хозяина её не забираем.
 public enum BallState: Equatable, Sendable {
+    package static let radius = 14.0  // В точках сцены.
+
     case stashed
     case held
     case moving(x: Double, height: Double = 0)

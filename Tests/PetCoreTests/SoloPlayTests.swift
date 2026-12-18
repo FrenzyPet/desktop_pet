@@ -548,8 +548,47 @@ extension Game {
         game.send(.frame(delta: 0.5), cursorX: 700) == [
             .position(x: 524, y: 20, facesLeft: false)
         ])
+    // Даже после разворота можно пройти за близкий курсор и положить мячик с другой стороны.
+    var close = game
+    #expect(close.send(.frame(delta: 0.5), cursorX: 540).contains(.play(lowerBall)))
+    #expect(close.send(.animationFinished(lowerBall)).contains(.ball(.place(x: 540))))
     #expect(game.send(.frame(delta: 0.5), cursorX: 110).contains(.play(lowerBall)))
     #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: 560))))
+}
+
+@Test(arguments: [false, true])
+func fetchPlacesCloseThrowsUnderTheCursor(mirrored: Bool) throws {
+    func mirror(_ x: Double) -> Double { mirrored ? 800 - x : x }
+    for (caught, cursor) in [(620.0, 580.0), (620, 600), (14, 70), (14, 55)] {
+        var game = Game()
+        try game.catchThrow(at: mirror(caught))
+        let goal = mirror(cursor)
+        try #require(game.send(caughtThrow, cursorX: goal).contains(.play(liftBall)))
+        game.ball = .moving(x: mirror(caught > 310 ? caught - 18 : caught + 18), height: 20)
+        game.send(.animationFinished(liftBall))
+        for _ in 0..<120 where game.snapshot.animation == .pose(.fetch) {
+            game.send(.frame(delta: 1.0 / 60), cursorX: goal)
+        }
+        try #require(game.snapshot.animation == lowerBall)
+        #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: goal))))
+    }
+}
+
+@Test(arguments: [false, true])
+func fetchCanPlaceTheBallJustBehindSeneca(mirrored: Bool) throws {
+    func mirror(_ x: Double) -> Double { mirrored ? 800 - x : x }
+    for goal in [500.0, 490.0] {
+        var game = Game()
+        try game.catchThrow(at: mirror(620))
+        game.send(caughtThrow, cursorX: mirror(200))
+        game.ball = .moving(x: mirror(602), height: 20)
+        game.send(.animationFinished(liftBall))
+        game.send(.frame(delta: 1))
+        let arrival = game.send(.frame(delta: 0.25), cursorX: mirror(goal))
+        #expect(arrival.contains(.position(x: mirror(goal - 36), y: 20, facesLeft: mirrored)))
+        try #require(game.snapshot.animation == lowerBall)
+        #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: mirror(goal)))))
+    }
 }
 
 @Test(arguments: [false, true])
@@ -567,17 +606,13 @@ func fetchKeepsTheTailOnScreenAtBothEdges(left: Bool) throws {
 }
 
 @Test func fetchSkipsAnAbsentOwnerOrABallAlreadyAtTheCursor() throws {
-    for cursorX: Double? in [nil, .nan, .infinity, 620, 630] {
+    for cursorX: Double? in [nil, .nan, .infinity, 620, 630, 634] {
         var game = Game()
         try game.catchThrow(at: 620)
         #expect(game.send(caughtThrow, cursorX: cursorX) == [.play(sit), .schedule(.none)])
         #expect(game.send(.animationFinished(sit)).contains(.play(.idleClip("wash"))))
     }
     #expect(!Game().pet.needsCursor(for: .animationFinished(.idleClip("catchBall"))))
-    // У стены после разворота мячик оказался бы в 116 точках от края, ещё дальше от курсора.
-    var game = Game()
-    try game.catchThrow(at: 14)
-    #expect(game.send(caughtThrow, cursorX: 55) == [.play(sit), .schedule(.none)])
 }
 
 @Test func fetchLetsGoOnInterruptionAndAcceptsAQuickRethrow() throws {

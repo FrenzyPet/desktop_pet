@@ -347,7 +347,8 @@ struct PetMotion {
         if case .ball(.carry) = step {
             turnAtEdge()
         } else if case .ball(.fetch(let cursorX, _)) = step {
-            facesLeft = cursorX < x
+            let target = fetchTarget(for: cursorX)
+            facesLeft = target.x == x ? target.facesLeft : target.x < x
             clampPosition()
         } else if case .ball(.spring) = step {
             // За время посадки мячик мог отскочить за спину.
@@ -757,35 +758,55 @@ struct PetMotion {
         }
     }
 
+    /// С каждой стороны курсора учитываем место для хвоста. При равной точности
+    /// выбираем короткий путь, даже если перед укладкой придётся развернуться.
+    private func fetchTarget(for cursorX: Double, turned: Bool = false)
+        -> (x: Double, facesLeft: Bool, dropX: Double)
+    {
+        let reach = SoloPlay.reach
+        let dropLeft = min(max(cursorX, left.lowerBound - reach), left.upperBound - reach)
+        let dropRight = min(max(cursorX, right.lowerBound + reach), right.upperBound + reach)
+        let leftError = abs(dropLeft - cursorX)
+        let rightError = abs(dropRight - cursorX)
+        var preferLeft = cursorX < x
+        if turned && abs(cursorX - x) < reach {
+            // Если разворот уже был, проходим чуть дальше и кладём мячик за собой.
+            preferLeft = !facesLeft
+        }
+        if leftError < rightError || (leftError == rightError && preferLeft) {
+            return (dropLeft + reach, true, dropLeft)
+        }
+        return (dropRight - reach, false, dropRight)
+    }
+
     private func shouldFetch(toward cursorX: Double) -> Bool {
         guard cursorX.isFinite, let ballX = ball.x else { return false }
-        let reach = SoloPlay.reach
         let distance = abs(cursorX - ballX)
-        guard distance > reach else { return false }
-        // У стены при развороте нужно место для хвоста. Не относим мячик дальше от хозяина.
-        let dropX =
-            cursorX < x
-            ? min(cursorX, left.upperBound - reach) : max(cursorX, right.lowerBound + reach)
-        return abs(dropX - cursorX) < distance
+        return distance > BallState.radius
+            && abs(fetchTarget(for: cursorX).dropX - cursorX) < distance
     }
 
     private mutating func returnBall(by seconds: Double, cursorX: Double?, activity: Activity) {
         guard case .ball(.fetch(let lastX, var turned)) = activity.step else { return }
         // Если курсор ушёл на другой экран, доносим до последней видимой точки.
         let goal = cursorX.flatMap { $0.isFinite ? $0 : nil } ?? lastX
-        let reach = SoloPlay.reach
-        // За хозяином можно развернуться один раз, но не бегать туда-сюда без конца.
-        if !turned && (goal < x) != facesLeft && abs(goal - x) > reach {
-            facesLeft.toggle()
+        let target = fetchTarget(for: goal, turned: turned)
+        let path = Walk(from: x, to: target.x)
+        // Ограничиваем смену направления ходьбы. Поворот на месте при укладке свободен.
+        if target.x != x && path.facesLeft != facesLeft {
+            guard !turned else {
+                finishStep()
+                return
+            }
+            facesLeft = path.facesLeft
             clampPosition()
             turned = true
         }
         // В клипе fetch шаг занимает 50 мс вместо обычных 125 мс.
-        let target = facesLeft ? min(x, goal + reach) : max(x, goal - reach)
-        let movement = Walk(from: x, to: target).advance(
-            from: x, by: seconds * 2.5, within: horizontal)
+        let movement = path.advance(from: x, by: seconds * 2.5, toward: target.x)
         x = movement.x
         if movement.arrived {
+            facesLeft = target.facesLeft
             finishStep()
         } else {
             var next = activity

@@ -8,7 +8,7 @@ final class Ball {
     static let friction: CGFloat = 0.6
 
     let node: SKSpriteNode
-    private var radius: CGFloat { node.size.width / 2 }
+    private let radius = BallState.radius
     private var area: CGRect
     private var grabOffset: CGVector?
     private var samples: [(point: CGPoint, time: TimeInterval)] = []
@@ -34,7 +34,7 @@ final class Ball {
         let texture = SKTexture(image: image)
         texture.filteringMode = .nearest
         node = SKSpriteNode(texture: texture)
-        node.size = CGSize(width: texture.size().width * 2, height: texture.size().height * 2)
+        node.size = CGSize(width: radius * 2, height: radius * 2)
         node.zPosition = 2
         self.area = area
         let x = pet.x <= area.midX ? pet.x + 108 : pet.x - 108
