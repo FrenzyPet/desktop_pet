@@ -22,6 +22,20 @@ func idleMotionReturnsToSit(_ name: String) throws {
 }
 
 @MainActor
+@Test func fetchKeepsTheWalkingStrideAtItsFasterFrameRate() throws {
+    let clips = try PetSprite().manifest.clips
+    let walk = try #require(clips["walk"])
+    let fetch = try #require(clips["fetch"])
+    try #require(walk.frames.map(\.index) == fetch.frames.map(\.index))
+    for (normal, carrying) in zip(walk.frames, fetch.frames) {
+        // За одинаковый кадр лапы должны пройти одно и то же расстояние.
+        let walkDistance = Walk.speed * Double(normal.ms) / 1000
+        let fetchDistance = Walk.fetchSpeed * Double(carrying.ms) / 1000
+        #expect(abs(walkDistance - fetchDistance) < 0.001)
+    }
+}
+
+@MainActor
 @Test func runningLiftsBothTheSpriteAndItsClickMask() throws {
     let pet = try PetSprite(coat: "silver", eyes: "green")
     let manifest = pet.manifest

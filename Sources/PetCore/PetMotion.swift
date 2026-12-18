@@ -802,8 +802,7 @@ struct PetMotion {
             clampPosition()
             turned = true
         }
-        // В клипе fetch шаг занимает 50 мс вместо обычных 125 мс.
-        let movement = path.advance(from: x, by: seconds * 2.5, toward: target.x)
+        let movement = path.advance(from: x, by: seconds, toward: target.x, speed: Walk.fetchSpeed)
         x = movement.x
         if movement.arrived {
             facesLeft = target.facesLeft
