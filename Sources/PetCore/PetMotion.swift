@@ -272,12 +272,12 @@ struct PetMotion {
         case .habit(let gesture):
             brain?.beginDaytimeActivity(candidate, manual: manual)
             state = .acting(Activity(.quiet, .habit(gesture)))
-        case .ball:
+        case .ball(let game):
             guard let plan = soloPlay else { return }
             brain?.beginDaytimeActivity(candidate, manual: manual)
             facesLeft = plan.approach == x ? plan.facesLeft : plan.approach < x
             clampPosition()
-            state = .acting(plan.activity(from: x, invite: manual || invite))
+            state = .acting(plan.activity(game, from: x, invite: manual || invite))
         case .zoomies:
             guard let target = walkSpace?.runTarget else { return }
             brain?.beginDaytimeActivity(candidate, manual: manual)
@@ -734,12 +734,12 @@ struct PetMotion {
             case .ball(.pursue), .ball(.awaitLanding):
                 pursueBall(by: seconds, activity: activity)
                 return
-            case .ball(.chase):
+            case .ball(.chase(let running)):
                 // Цель пересчитываем по настоящему положению мячика после отскоков.
                 guard let ballX = ball.x else { return }
                 let target = ballX + (facesLeft ? SoloPlay.reach : -SoloPlay.reach)
                 let end = min(max(target, horizontal.lowerBound), horizontal.upperBound)
-                movement = Walk(from: x, to: end, running: true).advance(
+                movement = Walk(from: x, to: end, running: running).advance(
                     from: x, by: seconds, toward: end)
             default: return
             }
@@ -956,7 +956,7 @@ struct PetMotion {
             let choice = brain?.daytimeChoice(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour, space: walkSpace,
                 untilPhaseChange: untilPhaseChange,
-                ballDuration: soloPlay?.duration(from: x, invite: invite),
+                ball: soloPlay, invite: invite,
                 using: &rng)
         {
             startActivity(choice, manual: false, invite: invite, using: &rng)

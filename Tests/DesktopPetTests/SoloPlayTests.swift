@@ -5,8 +5,15 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
-@Test(arguments: [30, 60, 120], [false, true])
-func soloPlayFollowsTheRealBallAndCatchesItTwice(fps: Int, left: Bool) throws {
+@Test(arguments: [30, 60, 120], BehaviorSnapshot.BallGame.allCases)
+func soloPlayFollowsTheRealBall(fps: Int, game: BehaviorSnapshot.BallGame) throws {
+    for left in [false, true] {
+        try playBall(game, fps: fps, left: left)
+    }
+}
+
+@MainActor
+private func playBall(_ game: BehaviorSnapshot.BallGame, fps: Int, left: Bool) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let scene = OverlayScene(pet: try PetSprite())
@@ -19,13 +26,15 @@ func soloPlayFollowsTheRealBallAndCatchesItTwice(fps: Int, left: Bool) throws {
     scene.controller = controller
     controller.place(in: scene.playArea)
     controller.start(walkingTo: nil)
-    controller.startActivity(.ball)
+    controller.startActivity(.ball(game))
     var toy: Ball?
     var previous: PetCommand.Animation?
     var hits = 0
     var catches = 0
     var lastX: CGFloat?
     var runs = 0
+    var walks = 0
+    var invitations = 0
     for tick in 0...(fps * 40) {
         renderer.update(atTime: 1 + Double(tick) / Double(fps))
         let animation = controller.simulation.behavior(localHour: 12).animation
@@ -43,23 +52,36 @@ func soloPlayFollowsTheRealBallAndCatchesItTwice(fps: Int, left: Bool) throws {
         }
         if animation != previous {
             switch animation {
-            case .idleClip("tapBall"), .idleClip("smackBall"):
+            case .idleClip("tapBall"), .idleClip("smackBall"), .idleClip("nudgeBall"),
+                .idleClip("batBall"):
                 let body = try #require(ball.node.physicsBody)
                 #expect(body.velocity.dx * sign > 0)
                 hits += 1
                 lastX = point.x
             case .pose(.chase): runs += 1
-            case .idleClip("pinBall"), .idleClip("catchBall"):
+            case .pose(.walk): walks += 1
+            case .idleClip("inviteBall"):
+                invitations += 1
+                #expect(catches == 1 && !ball.isMoving)
+            case .idleClip("pinBall"), .idleClip("catchBall"), .idleClip("stopBall"),
+                .idleClip("quickPin"):
                 catches += 1
                 #expect(!ball.isMoving && point.y == scene.playArea.minY + 14)
                 #expect(abs((point.x - scene.pet.position.x) * sign - 36) < 0.1)
-                #expect(abs(point.x - (lastX ?? point.x)) > 40)
+                let travel = abs(point.x - (lastX ?? point.x))
+                // На узкой сцене для короткого толчка достаточно диаметра мячика.
+                #expect(travel > (game == .classic ? 40 : 2 * BallState.radius))
+                if game == .lazy { #expect(travel < 48) }
                 #expect(scene.playArea.contains(scene.pet.frame))
                 lastX = nil
             case .pose(.sit):
-                #expect(hits == 2 && catches == 2)
+                #expect(invitations == 1 && hits == catches)
+                switch game {
+                case .lazy: #expect(hits == 1 && runs == 0 && walks == 1)
+                case .classic: #expect(hits == 2 && runs == 2 && walks == 0)
+                case .kitten: #expect(hits == 3 && runs == 3 && walks == 0)
+                }
                 #expect(!controller.needsUpdate && !ball.isMoving)
-                #expect(runs == 2)
                 #expect(controller.currentBehavior().canPlayBall, "Мячик остался на x=\(point.x)")
                 return
             default: break
@@ -84,7 +106,7 @@ func soloPlayCanRestartAfterHidingOnTheWayOutOfTheStash(left: Bool, distance: In
     scene.controller = controller
     controller.place(in: scene.playArea)
     controller.start(walkingTo: nil)
-    controller.startActivity(.ball)
+    controller.startActivity(.ball(.classic))
     for tick in 0...1200 {
         renderer.update(atTime: 1 + Double(tick) / 60)
         guard let ball = scene.ball, ball.isCarried else { continue }
@@ -103,7 +125,7 @@ func soloPlayCanRestartAfterHidingOnTheWayOutOfTheStash(left: Bool, distance: In
             #expect(!ball.isMoving && ball.node.position.y == 14)
         }
         #expect(controller.currentBehavior().canPlayBall)
-        controller.startActivity(.ball)
+        controller.startActivity(.ball(.classic))
         #expect(controller.currentBehavior().occupation == .play)
         return
     }
@@ -125,7 +147,7 @@ func soloPlayLetsTheOwnerTakeTheBallFromSenecasMouth(left: Bool) throws {
     renderer.scene = scene
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
-    controller.startActivity(.ball)
+    controller.startActivity(.ball(.classic))
     var time = 1.0
     for tick in 0...900 {
         time = 1 + Double(tick) / 60

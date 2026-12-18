@@ -41,7 +41,11 @@ struct BehaviorView: View {
                         action(.hide)
                         action(.zoomies)
                     }
-                    action(.ball).gridCellColumns(2)
+                    action(.ball(.classic)).gridCellColumns(2)
+                    GridRow {
+                        action(.ball(.lazy))
+                        action(.ball(.kitten))
+                    }
                 }
                 Text("Мудрец").font(.headline).padding(.top, 4)
                 Grid(horizontalSpacing: 10, verticalSpacing: 8) {
@@ -119,7 +123,9 @@ struct BehaviorView: View {
         case .manual: return "Сравнение оценок пропущено"
         case .sharedBall: return "Хозяин взял мячик"
         case .cursorDart: return "Курсор мелькнул рядом с мордочкой"
-        case .spontaneous(.ball): return "Захотел погонять мячик"
+        case .spontaneous(.ball(.lazy)): return "Решил слегка толкнуть мячик"
+        case .spontaneous(.ball(.classic)): return "Захотел погонять мячик"
+        case .spontaneous(.ball(.kitten)): return "На минутку вспомнил детство"
         case .spontaneous(.zoomies): return "Много энергии и есть где разбежаться"
         case .spontaneous(.sage(.request)): return "Проголодался или соскучился"
         case .spontaneous(.sage(.observe)): return "Устроился рядом с курсором"
@@ -149,7 +155,9 @@ extension BehaviorSnapshot.Candidate {
         case .habit(.stretch): "Потянуться"
         case .habit(.yawn): "Зевнуть"
         case .habit(.scratch): "Почесать за ухом"
-        case .ball: "Поиграть с мячиком"
+        case .ball(.classic): "Поиграть с мячиком"
+        case .ball(.lazy): "Ленивый толчок"
+        case .ball(.kitten): "Безумный котёнок"
         case .zoomies: "Тыгыдык"
         case .sage(.contemplate): "Созерцать"
         case .sage(.slowBlink): "Медленно моргнуть"
@@ -220,6 +228,11 @@ extension PetCommand.Animation {
         case .idleClip("searchBall"): "Ищет мячик в тайнике"
         case .idleClip("lowerBall"): "Кладёт мячик"
         case .idleClip("watchBall"): "Примеряется"
+        case .idleClip("nudgeBall"): "Лениво трогает мячик"
+        case .idleClip("stopBall"): "Останавливает мячик"
+        case .idleClip("batBall"): "Подбивает мячик"
+        case .idleClip("quickPin"): "Ловит на бегу"
+        case .idleClip("quickSwing"): "Снова заносит лапу"
         case .idleClip("tapBall"): "Толкает мячик"
         case .idleClip("inviteBall"): "Зовёт тебя поиграть"
         case .idleClip("springBall"): "Готовится догнать мячик"

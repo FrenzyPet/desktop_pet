@@ -520,6 +520,83 @@
         { "index": 165, "ms": 320 }
       ]
     },
+    "nudgeBall": {
+      "loop": false,
+      "frames": [
+        { "index": 166, "ms": 170 },
+        { "index": 167, "ms": 180 },
+        { "index": 166, "ms": 180 },
+        { "index": 164, "ms": 190 },
+        { "index": 163, "ms": 180 },
+        { "index": 162, "ms": 410 },
+        { "index": 162, "ms": 310 },
+        { "index": 0, "ms": 190 },
+        { "index": 10, "ms": 130 },
+        { "index": 11, "ms": 130 },
+        { "index": 12, "ms": 130 },
+        { "index": 13, "ms": 100 }
+      ]
+    },
+    "stopBall": {
+      "loop": false,
+      "frames": [
+        { "index": 13, "ms": 115 },
+        { "index": 61, "ms": 160 },
+        { "index": 168, "ms": 350 },
+        { "index": 169, "ms": 200 },
+        { "index": 168, "ms": 400 },
+        { "index": 61, "ms": 170 },
+        { "index": 13, "ms": 120 },
+        { "index": 12, "ms": 100 },
+        { "index": 11, "ms": 110 },
+        { "index": 10, "ms": 115 },
+        { "index": 162, "ms": 380 },
+        { "index": 0, "ms": 160 },
+        { "index": 4, "ms": 95 },
+        { "index": 5, "ms": 175 },
+        { "index": 4, "ms": 95 },
+        { "index": 0, "ms": 130 }
+      ]
+    },
+    "batBall": {
+      "loop": false,
+      "frames": [
+        { "index": 167, "ms": 70 },
+        { "index": 166, "ms": 50 },
+        { "index": 163, "ms": 50 },
+        { "index": 147, "ms": 65 },
+        { "index": 148, "ms": 60 },
+        { "index": 150, "ms": 50 },
+        { "index": 151, "ms": 60 },
+        { "index": 152, "ms": 60 },
+        { "index": 151, "ms": 60 },
+        { "index": 153, "ms": 80 }
+      ]
+    },
+    "quickPin": {
+      "loop": false,
+      "frames": [
+        { "index": 159, "ms": 65 },
+        { "index": 168, "ms": 155 },
+        { "index": 169, "ms": 80 },
+        { "index": 168, "ms": 110 },
+        { "index": 61, "ms": 70 },
+        { "index": 27, "ms": 65 },
+        { "index": 12, "ms": 70 },
+        { "index": 11, "ms": 65 },
+        { "index": 10, "ms": 65 },
+        { "index": 162, "ms": 90 }
+      ]
+    },
+    "quickSwing": {
+      "loop": false,
+      "frames": [
+        { "index": 162, "ms": 80 },
+        { "index": 163, "ms": 75 },
+        { "index": 164, "ms": 55 },
+        { "index": 165, "ms": 140 }
+      ]
+    },
     "tapBall": {
       "loop": false,
       "frames": [

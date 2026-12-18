@@ -19,6 +19,10 @@ struct Temperament {
     var zoomiesChance = 0.04
     var zoomiesBreak = 30.0 * 60
     var ballChance = 0.06
+    var boredBallChance = 0.09
+    var tiredBallChance = 0.03
+    var lazyBallEnergy = 0.55
+    var kittenChance = 0.20
     var ballBreak = 30.0 * 60
     var huntBreak = 2.0 * 60
     var contemplationChance = 0.22
@@ -42,6 +46,25 @@ struct Temperament {
     var peekInterval = 22.0...38.0
     var peekWindow = 15.0  // До 14 секунд, если подвести курсор в самом конце взгляда.
     var peekRadius = 48.0  // В пикселях спрайта от края на высоте морды.
+
+    func ballGame(
+        mood: Mood, energy: Double, canRun: Bool, time: Double,
+        using rng: inout some RandomNumberGenerator
+    ) -> BehaviorSnapshot.BallGame? {
+        let tired = energy < lazyBallEnergy
+        let chance = tired ? tiredBallChance : (mood == .bored ? boredBallChance : ballChance)
+        let game: BehaviorSnapshot.BallGame = tired || mood == .bored || !canRun ? .lazy : .classic
+        guard time >= game.duration, Double.random(in: 0..<1, using: &rng) < chance else {
+            return nil
+        }
+        if game == .classic, mood == .serene, energy >= extraWalkEnergy,
+            time >= BehaviorSnapshot.BallGame.kitten.duration,
+            Double.random(in: 0..<1, using: &rng) < kittenChance
+        {
+            return .kitten
+        }
+        return game
+    }
 
     func allowsExtraWalk(energy: Double, mood: Mood, localHour: Int) -> Bool {
         guard activeHours.contains(localHour), energy >= extraWalkEnergy else { return false }
@@ -135,17 +158,18 @@ struct Brain {
     /// После полной паузы можно пропустить прогулку ради одного занятия.
     func daytimeChoice(
         needs: Needs, mood: Mood, localHour: Int, space: WalkSpace?, untilPhaseChange: Double,
-        ballDuration: Double? = nil,
+        ball: SoloPlay? = nil, invite: Bool = false,
         using rng: inout some RandomNumberGenerator
     ) -> BehaviorSnapshot.Candidate? {
         guard readyToChoose, habitCooldown == 0, untilPhaseChange >= 5,
             temperament.activeHours.contains(localHour), mood != .aloof, mood != .hungry
         else { return nil }
-        if ballCooldown == 0, recent != .meal, mood != .sleepy,
-            let ballDuration, untilPhaseChange >= ballDuration,
-            Double.random(in: 0..<1, using: &rng) < temperament.ballChance
+        if ballCooldown == 0, recent != .meal, mood != .sleepy, let ball,
+            let game = temperament.ballGame(
+                mood: mood, energy: needs.energy, canRun: ball.canRun,
+                time: untilPhaseChange - ball.approachTime - (invite ? 5 : 0), using: &rng)
         {
-            return .ball
+            return .ball(game)
         }
         if zoomiesCooldown == 0, recent != .meal, let space, space.canRunAcross,
             untilPhaseChange >= space.runDistance / Walk.runSpeed + 3,
@@ -165,7 +189,7 @@ struct Brain {
         lastDecision = manual ? .manual(choice) : .spontaneous(choice)
         habitCooldown = temperament.habitBreak
         if case .habit(let gesture) = choice { lastHabit = gesture }
-        if choice == .ball { ballCooldown = temperament.ballBreak }
+        if case .ball = choice { ballCooldown = temperament.ballBreak }
         if choice == .zoomies { zoomiesCooldown = temperament.zoomiesBreak }
     }
 
