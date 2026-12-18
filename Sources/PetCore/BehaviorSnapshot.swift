@@ -38,7 +38,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
         case game, solitude, overstimulated
     }
 
-    public enum Occupation: Equatable, Sendable {
+    public enum Occupation: String, Decodable, CaseIterable, Sendable {
         case idle, stroll, sleep, waking, lunch, meal, petting, pickup, play, hunt, hiding
         case habit, zoomies, sage
     }
@@ -52,6 +52,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
     public let scores: Scores?
     public let lastDecision: Decision?
     public let blocker: Blocker?
+    public let canSay: Bool
     public let canHide: Bool
     public let canRun: Bool
     public let canPlayBall: Bool

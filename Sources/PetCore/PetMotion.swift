@@ -984,3 +984,36 @@ struct PetMotion {
         }
     }
 }
+
+extension PetMotion {
+    /// Реплика привязана к конкретному шагу. Во время прыжка, переноски мяча,
+    /// молчаливой просьбы и самого сна Сенека ничего не говорит.
+    var sayingMoment: Sayings.Moment? {
+        // Обратный путь из тайника тоже считается прогулкой, но кот ещё за краем.
+        guard placed, horizontal.contains(x) else { return nil }
+        let current = occupation
+        var event: Saying.Event?
+        switch (current, step) {
+        case (.idle, _), (.meal, .eat), (.petting, .purr), (.stroll, .walk),
+            (.lunch, .idleClip(Self.lunchHintClip)), (.waking, .wake(.yawn)),
+            (.zoomies, .transition(.run, .sit)), (.play, .ball(.caught)):
+            break
+        case (.sleep, _) where animation == .transition(from: .sit, to: .sleep): break
+        case (.pickup, _) where animation == .transition(from: .fall, to: .sit) && !wokeOnPickup:
+            break
+        case (.stroll, .loaf): event = .loaf
+        case (.petting, .walk): event = .overstimulated
+        case (.hiding, .walk):
+            if brain?.lastDecision == .hiding(.overstimulated) { event = .overstimulated }
+        case (.waking, .wake(.sulk)): event = .disturbed
+        case (.hunt, .hunt(.miss)): event = .missed
+        case (.play, .ball(.invite)): event = .invited
+        case (.play, .ball(.delivered)): event = .delivered
+        case (.habit, .habit(let gesture)): event = Saying.Event(rawValue: gesture.rawValue)
+        case (.sage, .sage(let scene)) where scene != .request:
+            event = Saying.Event(rawValue: scene.rawValue)
+        default: return nil
+        }
+        return Sayings.Moment(occupation: current, event: event)
+    }
+}

@@ -3,6 +3,7 @@ import SwiftUI
 
 struct BehaviorView: View {
     var snapshot: BehaviorSnapshot
+    let say: () -> Void
     let run: (BehaviorSnapshot.Candidate) -> Void
 
     var body: some View {
@@ -57,7 +58,13 @@ struct BehaviorView: View {
                         action(.sage(.longLook))
                         action(.sage(.observe))
                     }
-                    action(.sage(.request)).gridCellColumns(2)
+                    GridRow {
+                        action(.sage(.request))
+                        Button(action: say) {
+                            Text("Изречение").frame(maxWidth: .infinity)
+                        }
+                        .disabled(!snapshot.canSay)
+                    }
                 }
                 Text(availability).foregroundStyle(.secondary).font(.callout)
             }

@@ -91,7 +91,12 @@ func hidingUsesTheEdgeOppositeTheDockAndKeepsTheTailClickable(left: Bool) throws
     time += remaining
     returnTimer.perform()
     #expect(pet.frame.intersection(scene.frame).width == 32)
-    for i in 781...1140 { renderer.update(atTime: 1 + Double(i) / 60) }
+    for i in 781...1140 {
+        renderer.update(atTime: 1 + Double(i) / 60)
+        if controller.needsUpdate && !area.contains(pet.frame) {
+            #expect(!controller.simulation.canSay)
+        }
+    }
     #expect(controller.currentBehavior().occupation == .idle)
     #expect(area.contains(pet.frame))
     #expect(ticks.filter { !$0.1.isCancelled && $0.1 !== timer && $0.1 !== returnTimer }.count == 1)
