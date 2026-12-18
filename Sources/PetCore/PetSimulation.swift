@@ -42,6 +42,13 @@ public enum PetCommand: Equatable, Sendable {
         package var isSilentRequest: Bool {
             self == .idleClip("hungry_stare") || self == .idleClip("request")
         }
+
+        /// В начале этих шагов прежнее облачко исчезает: кот молча просит,
+        /// висит в руке или уходит за край.
+        package var hidesSaying: Bool {
+            isSilentRequest || self == .pose(.held) || self == .pose(.hide)
+                || self == BallStep.search.animation
+        }
     }
 
     public enum Tick: Equatable, Sendable {

@@ -377,12 +377,7 @@ final class PetController {
             case .say(let text):
                 showSaying(text)
             case .play(let animation):
-                if animation.isSilentRequest || animation == .pose(.held)
-                    || animation == .pose(.hide)
-                    || animation == .idleClip("searchBall")
-                {
-                    dismissSaying()
-                }
+                if animation.hidesSaying { dismissSaying() }
                 behaviorChanged = true
                 play(animation)
             case .schedule(let tick):

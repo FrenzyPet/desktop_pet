@@ -30,10 +30,12 @@ import Testing
             pet.position = CGPoint(x: left ? area.minX + 48 : area.maxX - 48, y: area.minY)
             bubble.follow(pet, in: area)
             let bounds = bubble.node.calculateAccumulatedFrame()
-            #expect(!bubble.node.isHidden && bubble.node.xScale == 1)
+            #expect(!bubble.node.isHidden)
             #expect(area.contains(bounds) && !pet.frame.intersects(bounds))
             #expect(!scene.hitsPet(at: bubble.node.position))
         }
+        bubble.follow(pet, in: area.insetBy(dx: (area.width - bubble.node.size.width) / 2, dy: 0))
+        #expect(bubble.node.isHidden)
         bubble.node.removeFromParent()
     }
 }

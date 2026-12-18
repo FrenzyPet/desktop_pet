@@ -143,3 +143,13 @@ private struct SpeakingPet {
     #expect(pet.send(.animationFinished(.idleClip("miss"))).isEmpty)
     #expect(!pet.simulation.canSay)
 }
+
+@Test func silentStepsHideThePreviousSaying() {
+    let silent: [PetCommand.Animation] = [
+        .idleClip("hungry_stare"), .idleClip("request"), .pose(.held), .pose(.hide),
+        BallStep.search.animation,
+    ]
+    for animation in silent { #expect(animation.hidesSaying) }
+    #expect(!PetCommand.Animation.idleClip("blink").hidesSaying)
+    #expect(!BallStep.lower.animation.hidesSaying)
+}

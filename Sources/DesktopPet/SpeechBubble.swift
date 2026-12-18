@@ -78,19 +78,19 @@ final class SpeechBubble {
 
     func follow(_ pet: PetSprite, in area: CGRect) {
         let room = area.insetBy(dx: 4, dy: 4)
-        let scale = min(
-            1, room.width / node.size.width, (room.maxY - pet.frame.maxY - 12) / node.size.height)
+        // Оверлей занимает весь экран, так что облачко не влезает только в тестовых сценах.
         node.isHidden =
-            scale < 0.65 || !area.contains(CGPoint(x: pet.position.x, y: pet.frame.midY))
+            node.size.width > room.width
+            || node.size.height > room.maxY - pet.frame.maxY - 12
+            || !area.contains(CGPoint(x: pet.position.x, y: pet.frame.midY))
         guard !node.isHidden else { return }
-        node.setScale(scale)
-        let half = node.size.width * scale / 2
+        let half = node.size.width / 2
         let head = pet.position.x + 5 * pet.xScale
         let center = min(room.maxX - half, max(room.minX + half, head.rounded()))
-        node.position = CGPoint(x: center, y: pet.frame.maxY + 12 + node.size.height * scale / 2)
-        let limit = node.size.width / 2 - 18
+        node.position = CGPoint(x: center, y: pet.frame.maxY + 12 + node.size.height / 2)
+        let limit = half - 18
         tip.position = CGPoint(
-            x: min(limit, max(-limit, ((head - center) / scale).rounded())),
+            x: min(limit, max(-limit, (head - center).rounded())),
             y: -node.size.height / 2 - 4)
     }
 }
