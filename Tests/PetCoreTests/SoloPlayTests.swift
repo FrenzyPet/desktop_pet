@@ -24,11 +24,14 @@ private struct Game {
     }
 
     @discardableResult
-    mutating func send(_ event: WorldEvent, after seconds: Double = 0, userIdle: Double = .infinity)
+    mutating func send(
+        _ event: WorldEvent, after seconds: Double = 0, userIdle: Double = .infinity,
+        cursorX: Double? = nil
+    )
         -> [PetCommand]
     {
         pet.handle(
-            event, elapsed: seconds, userIdle: userIdle, ball: ball,
+            event, elapsed: seconds, userIdle: userIdle, cursorX: cursorX, ball: ball,
             at: pet.localTime.adding(seconds), using: &rng)
     }
 
@@ -307,7 +310,7 @@ private let spring = PetCommand.Animation.idleClip("springBall")
     #expect(
         game.send(.frame(delta: 1)) == [
             .position(x: 50, y: 20, facesLeft: true), .ball(.place(x: 14)),
-            .play(.idleClip("catchBall")), .schedule(.none),
+            .play(.idleClip("catchThrow")), .schedule(.none),
         ])
     #expect(game.send(.status).isEmpty)
     game.ball = .held
@@ -423,7 +426,7 @@ func closeThrowRunsForwardAndTurnsToCatch(atEdge: Bool, mirrored: Bool) throws {
             try #require(motion.facesLeft == (motion.x < previous))
         }
     }
-    #expect(frames > 1 && motion.animation == .idleClip("catchBall"))
+    #expect(frames > 1 && motion.animation == .idleClip("catchThrow"))
     #expect(motion.x == target && motion.facesLeft == (ballX < target))
     #expect(motion.ballAction == .place(x: ballX))
 }
@@ -484,4 +487,122 @@ func sharedPlaySitsBeforeTrackingOrChasing(from pose: PetCommand.Animation) thro
     #expect(dropped.send(.animationFinished(transition)).contains(.play(.pose(.sit))))
     #expect(game.send(.animationFinished(transition)).contains(.play(.pose(.trackBall))))
     #expect(game.pet.watchesBall)
+}
+
+private let caughtThrow = WorldEvent.animationFinished(.idleClip("catchThrow"))
+private let liftBall = PetCommand.Animation.idleClip("liftBall")
+private let lowerBall = PetCommand.Animation.idleClip("lowerBall")
+private let delivered = PetCommand.Animation.idleClip("deliverBall")
+
+extension Game {
+    mutating func catchThrow(at x: Double) throws {
+        ball = .moving(x: x)
+        send(.ballThrown)
+        send(.animationFinished(spring))
+        ball = .resting(x: x)
+        try #require(send(.frame(delta: 3)).contains(.ball(.place(x: x))))
+        try #require(pet.needsCursor(for: caughtThrow))
+    }
+}
+
+@Test func fetchUpdatesItsDestinationAndStopsAtTheLastVisibleCursor() throws {
+    var game = Game()
+    try game.catchThrow(at: 620)
+    #expect(
+        game.send(caughtThrow, cursorX: 160) == [
+            .ball(.carry), .play(liftBall), .schedule(.none),
+        ])
+    game.ball = .moving(x: 602, height: 20)
+    #expect(
+        game.send(.animationFinished(liftBall)) == [
+            .position(x: 584, y: 20, facesLeft: true), .play(.pose(.fetch)), .schedule(.frame),
+        ])
+    let frame = WorldEvent.frame(delta: 1)
+    #expect(game.pet.needsCursor(for: frame) && !game.pet.canPet)
+    #expect(game.send(frame, cursorX: 240) == [.position(x: 464, y: 20, facesLeft: true)])
+    #expect(
+        game.send(.frame(delta: 3)) == [
+            .position(x: 276, y: 20, facesLeft: true), .play(lowerBall), .schedule(.none),
+        ])
+    #expect(!game.pet.needsCursor(for: frame))
+    game.ball = .moving(x: 242)
+    #expect(
+        game.send(.animationFinished(lowerBall)) == [
+            .ball(.place(x: 240)), .play(delivered), .schedule(.none),
+        ])
+    game.ball = .resting(x: 240)
+    #expect(game.send(.animationFinished(delivered)).contains(.play(.pose(.sit))))
+    #expect(game.snapshot.occupation == .idle)
+    game.ball = .held
+    #expect(game.send(.ballGrabbed).contains(.play(.pose(.trackBall))))
+}
+
+@Test func fetchTurnsOnceAndDoesNotChaseTheCursorBackAndForth() throws {
+    var game = Game()
+    try game.catchThrow(at: 620)
+    game.send(caughtThrow, cursorX: 200)
+    game.ball = .moving(x: 566, height: 20)
+    game.send(.animationFinished(liftBall))
+    game.send(.frame(delta: 1))
+    #expect(
+        game.send(.frame(delta: 0.5), cursorX: 700) == [
+            .position(x: 524, y: 20, facesLeft: false)
+        ])
+    #expect(game.send(.frame(delta: 0.5), cursorX: 110).contains(.play(lowerBall)))
+    #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: 560))))
+}
+
+@Test(arguments: [false, true])
+func fetchKeepsTheTailOnScreenAtBothEdges(left: Bool) throws {
+    func mirror(_ x: Double) -> Double { left ? 800 - x : x }
+    var game = Game()
+    try game.catchThrow(at: mirror(14))
+    game.send(caughtThrow, cursorX: mirror(786))
+    game.ball = .moving(x: mirror(32), height: 20)
+    let turn = game.send(.animationFinished(liftBall))
+    #expect(turn.contains(.position(x: mirror(80), y: 20, facesLeft: left)))
+    let arrival = game.send(.frame(delta: 10))
+    #expect(arrival.contains(.position(x: mirror(750), y: 20, facesLeft: left)))
+    #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: mirror(786)))))
+}
+
+@Test func fetchSkipsAnAbsentOwnerOrABallAlreadyAtTheCursor() throws {
+    for cursorX: Double? in [nil, .nan, .infinity, 620, 630] {
+        var game = Game()
+        try game.catchThrow(at: 620)
+        #expect(game.send(caughtThrow, cursorX: cursorX) == [.play(sit), .schedule(.none)])
+        #expect(game.send(.animationFinished(sit)).contains(.play(.idleClip("wash"))))
+    }
+    #expect(!Game().pet.needsCursor(for: .animationFinished(.idleClip("catchBall"))))
+    // У стены после разворота мячик оказался бы в 116 точках от края, ещё дальше от курсора.
+    var game = Game()
+    try game.catchThrow(at: 14)
+    #expect(game.send(caughtThrow, cursorX: 55) == [.play(sit), .schedule(.none)])
+}
+
+@Test func fetchLetsGoOnInterruptionAndAcceptsAQuickRethrow() throws {
+    var game = Game()
+    try game.catchThrow(at: 14)
+    game.send(caughtThrow, cursorX: 640)
+    game.ball = .moving(x: 32, height: 20)
+    var lifted = game
+    #expect(lifted.send(.pickUp(x: 50, y: 40)).contains(.ball(.drop)))
+    game.send(.animationFinished(liftBall))
+    game.ball = .moving(x: 98, height: 20)
+    for event in [WorldEvent.feed, .systemWake, .pickUp(x: 80, y: 40)] {
+        var interrupted = game
+        #expect(interrupted.send(event).contains(.ball(.drop)))
+        #expect(interrupted.snapshot.occupation != .play)
+    }
+    var hidden = game
+    hidden.send(.suspend)
+    #expect(hidden.send(.resume).contains(.ball(.drop)))
+    var removed = game
+    removed.ball = .stashed
+    #expect(removed.send(.status) == [.play(sit), .schedule(.none)])
+    game.ball = .held
+    #expect(game.send(.ballGrabbed) == [.play(sit), .schedule(.none)])
+    game.ball = .moving(x: 550)
+    #expect(game.send(.ballThrown).isEmpty)
+    #expect(game.send(.animationFinished(sit)).contains(.play(spring)))
 }

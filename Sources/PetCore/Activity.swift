@@ -82,6 +82,11 @@ struct Activity {
         return false
     }
 
+    var isFetching: Bool {
+        if case .ball(.delivered) = remaining.last ?? step { return true }
+        return false
+    }
+
     var seekingBall: Bool {
         guard isBallGame else { return false }
         if case .ball(.search) = step { return true }
@@ -101,7 +106,8 @@ struct Activity {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
-        case .ball(.search), .ball(.carry), .ball(.chase), .ball(.pursue): return request == .meal
+        case .ball(.search), .ball(.carry), .ball(.chase), .ball(.pursue), .ball(.fetch):
+            return request == .meal
         case .ball, .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr, .hunt: return true
         case .walk where request == .play: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
@@ -134,9 +140,17 @@ struct Activity {
     }
 
     static func chaseThrow(from pose: PetCommand.Pose) -> Activity {
-        var steps: [Step] = [.ball(.spring), .ball(.pursue), .ball(.caught)]
+        var steps: [Step] = [.ball(.spring), .ball(.pursue), .ball(.caughtThrow)]
         if pose != .sit { steps.insert(.transition(from: pose, to: .sit), at: 0) }
         return Activity(.play, steps[0], then: steps.dropFirst())
+    }
+
+    static func fetch(to cursorX: Double) -> Activity {
+        Activity(
+            .play, .ball(.lift),
+            then: [
+                .ball(.fetch(cursorX: cursorX, turned: false)), .ball(.lower), .ball(.delivered),
+            ])
     }
 
     static func zoomies(from x: Double, to target: Double) -> Activity {

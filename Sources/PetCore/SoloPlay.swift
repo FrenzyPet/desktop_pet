@@ -79,12 +79,16 @@ enum BallStep {
     case carry(Walk)
     case lower, ready, tap, chase, pin, invite, swing, smack, caught
     case track, spring, pursue, awaitLanding
+    case caughtThrow, lift
+    case fetch(cursorX: Double, turned: Bool)
+    case delivered
 
     func action(at x: Double, facesLeft: Bool, bounds: ClosedRange<Double>) -> PetCommand.Ball? {
         let sign = facesLeft ? -1.0 : 1.0
         switch self {
-        case .carry, .lower: return .carry
-        case .ready, .pin, .caught: return .place(x: x + sign * SoloPlay.reach)
+        case .carry, .lower, .lift, .fetch: return .carry
+        case .ready, .pin, .caught, .caughtThrow, .delivered:
+            return .place(x: x + sign * SoloPlay.reach)
         case .tap: return .hit(dx: sign * 90, dy: 90)
         case .smack:
             // Оставляем у края место для разворота и следующей игры.
@@ -109,6 +113,10 @@ enum BallStep {
         case .swing: .idleClip("swingPaw")
         case .smack: .idleClip("smackBall")
         case .caught: .idleClip("catchBall")
+        case .caughtThrow: .idleClip("catchThrow")
+        case .lift: .idleClip("liftBall")
+        case .fetch: .pose(.fetch)
+        case .delivered: .idleClip("deliverBall")
         }
     }
 }

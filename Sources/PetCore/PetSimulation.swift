@@ -29,7 +29,7 @@ public enum WorldEvent: Equatable, Sendable {
 /// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
 public enum PetCommand: Equatable, Sendable {
     public enum Pose: String, Sendable {
-        case sit, loaf, sleep, walk, run, held, fall, hide, pounce, chase, trackBall
+        case sit, loaf, sleep, walk, run, held, fall, hide, pounce, chase, trackBall, fetch
     }
 
     public enum Animation: Equatable, Sendable {
@@ -119,7 +119,9 @@ public struct PetSimulation {
         switch event {
         case .idlePauseFinished: !isWaitingForLunch && motion.brain?.readyToChoose == true
         case .manualActivity(.sage(let scene)): scene.approachesCursor
-        case .animationFinished(.idleClip("wiggle")): true
+        case .animationFinished(.idleClip("wiggle")), .animationFinished(.idleClip("catchThrow")):
+            true
+        case .frame: motion.animation == .pose(.fetch)
         default: false
         }
     }
@@ -278,6 +280,7 @@ public struct PetSimulation {
         let previousBowl = motion.bowl
         let previousAnimation = motion.animation
         let previousBall = motion.ballAction
+        let wasFetching = previousBall == .carry && motion.isFetching
         motion.observeBall(ball)
         let wasStarted = hasStarted
         var timerFired = false
@@ -355,7 +358,7 @@ public struct PetSimulation {
             motion.release()
         case .frame(let delta):
             guard delta.isFinite, delta > 0 else { return [] }
-            motion.advance(by: delta)
+            motion.advance(by: delta, cursorX: cursorX)
         case .idlePauseFinished:
             timerFired = true
             if sleep.isSleeping || crossedPhase { break }
@@ -377,7 +380,9 @@ public struct PetSimulation {
         if motion.ballAction != previousBall {
             if let action = motion.ballAction {
                 commands.append(.ball(action))
-            } else if previousBall == .carry, let command = motion.interruptCarry() {
+            } else if previousBall == .carry,
+                let command = motion.interruptCarry(fetching: wasFetching)
+            {
                 commands.append(command)
             }
         }
