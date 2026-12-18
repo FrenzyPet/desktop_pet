@@ -74,7 +74,7 @@
       }
     }
   ],
-  "poses": ["sit", "loaf", "sleep", "walk", "run", "held", "fall", "hide", "pounce", "chase", "trackBall"],
+  "poses": ["sit", "loaf", "sleep", "walk", "run", "held", "fall", "hide", "pounce", "chase", "trackBall", "fetch"],
   "transitions": {
     "sit": { "loaf": "lieDown", "walk": "standUp", "run": "spring", "sleep": "curlUp" },
     "run": { "sit": "compose" },
@@ -441,6 +441,46 @@
         { "index": 0, "ms": 180 }
       ]
     },
+    "catchThrow": {
+      "loop": false,
+      "frames": [
+        { "index": 159, "ms": 70 },
+        { "index": 168, "ms": 270 },
+        { "index": 169, "ms": 130 },
+        { "index": 168, "ms": 240 },
+        { "index": 170, "ms": 310 },
+        { "index": 168, "ms": 230 },
+        { "index": 61, "ms": 130 },
+        { "index": 13, "ms": 100 }
+      ]
+    },
+    "liftBall": {
+      "loop": false,
+      "frames": [
+        { "index": 42, "ms": 85, "mouth": { "x": 58, "y": 7 } },
+        { "index": 171, "ms": 85, "mouth": { "x": 58, "y": 7 } },
+        { "index": 172, "ms": 95, "mouth": { "x": 58, "y": 7 } },
+        { "index": 173, "ms": 150, "mouth": { "x": 57, "y": 7 } },
+        { "index": 173, "ms": 100, "mouth": { "x": 54, "y": 7 } },
+        { "index": 172, "ms": 90, "mouth": { "x": 51, "y": 8 } },
+        { "index": 171, "ms": 90, "mouth": { "x": 49, "y": 11 } },
+        { "index": 42, "ms": 100, "mouth": { "x": 48, "y": 15 } },
+        { "index": 13, "ms": 135, "mouth": { "x": 49, "y": 17 } }
+      ]
+    },
+    "fetch": {
+      "loop": true,
+      "frames": [
+        { "index": 14, "ms": 50, "mouth": { "x": 49, "y": 17 } },
+        { "index": 15, "ms": 50, "mouth": { "x": 49, "y": 16 } },
+        { "index": 16, "ms": 50, "mouth": { "x": 49, "y": 17 } },
+        { "index": 17, "ms": 50, "mouth": { "x": 49, "y": 18 } },
+        { "index": 18, "ms": 50, "mouth": { "x": 49, "y": 17 } },
+        { "index": 19, "ms": 50, "mouth": { "x": 49, "y": 16 } },
+        { "index": 20, "ms": 50, "mouth": { "x": 49, "y": 17 } },
+        { "index": 21, "ms": 50, "mouth": { "x": 49, "y": 18 } }
+      ]
+    },
     "lowerBall": {
       "loop": false,
       "frames": [
@@ -450,6 +490,18 @@
         { "index": 172, "ms": 140, "mouth": { "x": 51, "y": 8 } },
         { "index": 173, "ms": 150, "mouth": { "x": 54, "y": 7 } },
         { "index": 173, "ms": 90, "mouth": { "x": 57, "y": 7 } }
+      ]
+    },
+    "deliverBall": {
+      "loop": false,
+      "frames": [
+        { "index": 172, "ms": 95 },
+        { "index": 171, "ms": 90 },
+        { "index": 42, "ms": 90 },
+        { "index": 12, "ms": 95 },
+        { "index": 11, "ms": 100 },
+        { "index": 10, "ms": 115 },
+        { "index": 0, "ms": 250 }
       ]
     },
     "watchBall": {

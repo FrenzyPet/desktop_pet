@@ -215,8 +215,15 @@ struct PetMotion {
         return step.action(at: x, facesLeft: facesLeft, bounds: horizontal)
     }
 
-    mutating func interruptCarry() -> PetCommand? {
+    var isFetching: Bool {
+        guard case .acting(let activity) = state else { return false }
+        return activity.isFetching
+    }
+
+    mutating func interruptCarry(fetching: Bool) -> PetCommand? {
         guard let ballX = ball.x else { return nil }
+        // Мячик хозяина оставляем на полу даже там, где тесно для самостоятельной игры.
+        if fetching { return .ball(.drop) }
         // Если за упавшим мячиком не встать для следующей игры, оставляем его в тайнике.
         if SoloPlay(ball: .resting(x: ballX), stash: nil, from: x, left: left, right: right) != nil
         {
@@ -339,6 +346,10 @@ struct PetMotion {
         state = activity.next.map(State.acting) ?? .sitting
         if case .ball(.carry) = step {
             turnAtEdge()
+        } else if case .ball(.fetch(let cursorX, _)) = step {
+            let target = fetchTarget(for: cursorX)
+            facesLeft = target.x == x ? target.facesLeft : target.x < x
+            clampPosition()
         } else if case .ball(.spring) = step {
             // За время посадки мячик мог отскочить за спину.
             faceBall()
@@ -438,7 +449,8 @@ struct PetMotion {
         case .sleeping: .after(untilPhaseChange)
         case .acting(let activity):
             switch activity.step {
-            case .walk, .pounce, .ball(.carry), .ball(.chase), .ball(.pursue), .ball(.awaitLanding):
+            case .walk, .pounce, .ball(.carry), .ball(.chase), .ball(.pursue), .ball(.awaitLanding),
+                .ball(.fetch):
                 .frame
             case .ball(.track): .after(untilPhaseChange)
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
@@ -460,7 +472,9 @@ struct PetMotion {
         default: break
         }
         if animation == .pose(.trackBall) { return .sit }
-        if animation == .pose(.run) || animation == .pose(.chase) { return .walk }
+        if animation == .pose(.run) || animation == .pose(.chase) || animation == .pose(.fetch) {
+            return .walk
+        }
         if case .pose(let pose) = animation { return pose }
         return .sit
     }
@@ -531,7 +545,7 @@ struct PetMotion {
     }
 
     private mutating func comeBack(portion: Portion? = nil) {
-        let wasWalking = animation == .pose(.walk)
+        let wasWalking = animation == .pose(.walk) || animation == .pose(.fetch)
         if horizontal.contains(x) {
             if let step, case .transition(_, to: .sit) = step {
                 // Мячик снова в руке или убран. Заканчиваем посадку без погони.
@@ -687,7 +701,7 @@ struct PetMotion {
         state = y <= vertical.lowerBound ? .landing : .falling(Fall())
     }
 
-    mutating func advance(by seconds: Double) {
+    mutating func advance(by seconds: Double, cursorX: Double? = nil) {
         switch state {
         case .acting(var activity):
             if case .pounce(var jump) = activity.step {
@@ -714,6 +728,9 @@ struct PetMotion {
                 }
             case .ball(.carry(let walk)):
                 movement = walk.advance(from: x, by: seconds, within: horizontal)
+            case .ball(.fetch):
+                returnBall(by: seconds, cursorX: cursorX, activity: activity)
+                return
             case .ball(.pursue), .ball(.awaitLanding):
                 pursueBall(by: seconds, activity: activity)
                 return
@@ -738,6 +755,62 @@ struct PetMotion {
             state = movement.landed ? .landing : .falling(fall)
         default:
             break
+        }
+    }
+
+    /// С каждой стороны курсора учитываем место для хвоста. При равной точности
+    /// выбираем короткий путь, даже если перед укладкой придётся развернуться.
+    private func fetchTarget(for cursorX: Double, turned: Bool = false)
+        -> (x: Double, facesLeft: Bool, dropX: Double)
+    {
+        let reach = SoloPlay.reach
+        let dropLeft = min(max(cursorX, left.lowerBound - reach), left.upperBound - reach)
+        let dropRight = min(max(cursorX, right.lowerBound + reach), right.upperBound + reach)
+        let leftError = abs(dropLeft - cursorX)
+        let rightError = abs(dropRight - cursorX)
+        var preferLeft = cursorX < x
+        if turned && abs(cursorX - x) < reach {
+            // Если разворот уже был, проходим чуть дальше и кладём мячик за собой.
+            preferLeft = !facesLeft
+        }
+        if leftError < rightError || (leftError == rightError && preferLeft) {
+            return (dropLeft + reach, true, dropLeft)
+        }
+        return (dropRight - reach, false, dropRight)
+    }
+
+    private func shouldFetch(toward cursorX: Double) -> Bool {
+        guard cursorX.isFinite, let ballX = ball.x else { return false }
+        let distance = abs(cursorX - ballX)
+        return distance > BallState.radius
+            && abs(fetchTarget(for: cursorX).dropX - cursorX) < distance
+    }
+
+    private mutating func returnBall(by seconds: Double, cursorX: Double?, activity: Activity) {
+        guard case .ball(.fetch(let lastX, var turned)) = activity.step else { return }
+        // Если курсор ушёл на другой экран, доносим до последней видимой точки.
+        let goal = cursorX.flatMap { $0.isFinite ? $0 : nil } ?? lastX
+        let target = fetchTarget(for: goal, turned: turned)
+        let path = Walk(from: x, to: target.x)
+        // Ограничиваем смену направления ходьбы. Поворот на месте при укладке свободен.
+        if target.x != x && path.facesLeft != facesLeft {
+            guard !turned else {
+                finishStep()
+                return
+            }
+            facesLeft = path.facesLeft
+            clampPosition()
+            turned = true
+        }
+        let movement = path.advance(from: x, by: seconds, toward: target.x, speed: Walk.fetchSpeed)
+        x = movement.x
+        if movement.arrived {
+            facesLeft = target.facesLeft
+            finishStep()
+        } else {
+            var next = activity
+            next.step = .ball(.fetch(cursorX: goal, turned: turned))
+            state = .acting(next)
         }
     }
 
@@ -806,8 +879,15 @@ struct PetMotion {
         case .acting(let activity):
             switch activity.step {
             case .walk, .loaf, .pounce, .ball(.chase), .ball(.carry), .ball(.track),
-                .ball(.pursue), .ball(.awaitLanding):
+                .ball(.pursue), .ball(.awaitLanding), .ball(.fetch):
                 break
+            case .ball(.caughtThrow):
+                if let cursorX, shouldFetch(toward: cursorX) {
+                    state = .acting(.fetch(to: cursorX))
+                } else {
+                    state = .acting(
+                        Activity(.quiet, .transition(from: .walk, to: .sit), then: [.habit(.wash)]))
+                }
             case .hunt(.wiggle):
                 finishStep()
                 // Если мышь уже за спиной или пропала, прыгаем к месту первого взмаха.

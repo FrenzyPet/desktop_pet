@@ -47,7 +47,7 @@ func sharedPlayFollowsTheThrowAfterAWallBounce(fps: Int, left: Bool) throws {
         if let velocity = ball.node.physicsBody?.velocity, velocity.dx * sign < 0 { bounced = true }
         let animation = controller.simulation.behavior(localHour: 12).animation
         if animation == .pose(.chase) { ran = true }
-        if animation == .idleClip("catchBall"), !caught {
+        if animation == .idleClip("catchThrow"), !caught {
             caught = true
             #expect(bounced && ran && !ball.isMoving)
             #expect(abs(before.x - ball.node.position.x) < 0.1)
@@ -135,4 +135,79 @@ func ballPickupPlaysTheSitTransition(from pose: PetCommand.Pose) throws {
     #expect(frames.count >= 4)
     #expect(scene.pet.position == origin && scene.pet.look != nil)
     #expect(animation == .pose(.trackBall) && !controller.needsUpdate)
+}
+
+@MainActor
+@Test(arguments: [30, 60, 120], [false, true])
+func fetchBringsTheSameBallToTheMovingCursor(fps: Int, left: Bool) throws {
+    try checkFetch(fps: fps, left: left, close: false)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func fetchLeavesACloseBallWithinTheMouseHitArea(left: Bool) throws {
+    try checkFetch(fps: 60, left: left, close: true)
+}
+
+@MainActor
+private func checkFetch(fps: Int, left: Bool, close: Bool) throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 800, height: 400)
+    scene.playArea = CGRect(x: 0, y: 30, width: 800, height: 370)
+    let panel = TestPanel(
+        contentRect: scene.frame, styleMask: .borderless, backing: .buffered, defer: false)
+    let view = SKView(frame: scene.frame)
+    panel.contentView = view
+    view.presentScene(scene)
+    renderer.scene = scene
+    defer { view.presentScene(nil) }
+    func mirror(_ x: CGFloat) -> CGFloat { left ? 800 - x : x }
+    panel.cursor = CGPoint(x: mirror(260), y: 200)
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, _ in }, now: PetController.EventTime.noon)
+    scene.controller = controller
+    controller.place(in: scene.playArea)
+    controller.start(walkingTo: nil)
+    scene.toggleBall()
+    let ball = try #require(scene.ball)
+    ball.pickUp(at: ball.node.position, time: 0)
+    controller.ballGrabbed()
+    ball.drag(to: CGPoint(x: mirror(550), y: 44), time: 0.3)
+    controller.ballReleased(thrown: ball.release(at: CGPoint(x: mirror(560), y: 44), time: 0.36))
+    var lifted = false
+    var returning = false
+    var lowered = false
+    for tick in 0...(fps * 15) {
+        renderer.update(atTime: 1 + Double(tick) / Double(fps))
+        let animation = controller.simulation.behavior(localHour: 12).animation
+        let point = ball.node.position
+        if ball.isCarried {
+            try #require(!ball.isMoving && point == scene.pet.convert(scene.pet.mouth, to: scene))
+            try #require(scene.playArea.contains(scene.pet.frame))
+        }
+        switch animation {
+        case .idleClip("liftBall"):
+            if point.y > 55 { lifted = true }
+        case .pose(.fetch):
+            try #require(lifted && ball.isCarried && controller.needsUpdate)
+            if !returning {
+                let goal = close ? scene.pet.position.x + (left ? 4 : -4) : mirror(150)
+                panel.cursor = CGPoint(x: goal, y: 44)
+            }
+            returning = true
+        case .idleClip("lowerBall"):
+            if point.y == 44 { lowered = true }
+        case .pose(.sit):
+            #expect(lifted && returning && lowered)
+            #expect(scene.ball === ball && !ball.isCarried && !ball.isMoving)
+            #expect(abs(point.x - panel.cursor.x) < 0.01 && point.y == 44)
+            #expect(ball.hits(panel.cursor))
+            #expect(!controller.needsUpdate)
+            return
+        default: break
+        }
+    }
+    Issue.record("Сенека не принёс мячик")
 }

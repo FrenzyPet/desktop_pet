@@ -1,6 +1,7 @@
 /// Путь вдоль пола. Расстояния и скорость — в одной системе координат с целью.
 public struct Walk {
     static let speed = 48.0
+    static let fetchSpeed = 120.0  // Тот же шаг, что у walk, но кадр fetch длится 50 мс вместо 125.
     static let runSpeed = 384.0
     let running: Bool
     public let facesLeft: Bool
@@ -25,10 +26,13 @@ public struct Walk {
     }
 
     /// Цель за краем движется вместе с экраном при смене разрешения.
-    func advance(from x: Double, by seconds: Double, toward destination: Double)
+    func advance(
+        from x: Double, by seconds: Double, toward destination: Double, speed: Double? = nil
+    )
         -> (x: Double, arrived: Bool)
     {
-        let step = (running ? Self.runSpeed : Self.speed) * max(0, seconds)
+        let pace = speed ?? (running ? Self.runSpeed : Self.speed)
+        let step = pace * max(0, seconds)
         let next = facesLeft ? max(destination, x - step) : min(destination, x + step)
         return (next, next == destination)
     }
