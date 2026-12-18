@@ -10,11 +10,16 @@ public struct BehaviorSnapshot: Equatable, Sendable {
         var approachesCursor: Bool { self == .observe || self == .request }
     }
 
+    public enum BallGame: CaseIterable, Sendable {
+        case lazy, classic, kitten
+    }
+
     public enum Candidate: Equatable, Sendable {
         case walk, settle, hide
         case habit(Habit)
         case sage(Sage)
-        case zoomies, ball
+        case zoomies
+        case ball(BallGame)
     }
 
     public struct Scores: Equatable, Sendable {
@@ -50,12 +55,14 @@ public struct BehaviorSnapshot: Equatable, Sendable {
     public let canHide: Bool
     public let canRun: Bool
     public let canPlayBall: Bool
+    let canChaseBall: Bool
 
     public func canStart(_ choice: Candidate) -> Bool {
         switch choice {
         case .habit, .sage: blocker == nil || blocker == .noRoom
         case .zoomies: canRun
-        case .ball: canPlayBall
+        case .ball(.lazy): canPlayBall
+        case .ball: canChaseBall
         case .hide: canHide
         case .walk, .settle: blocker == nil
         }

@@ -167,6 +167,8 @@ public struct PetSimulation {
     public func behavior(localHour: Int) -> BehaviorSnapshot {
         let visible = visibleMotion
         let blocker = manualActivityBlocker
+        // Для ленивого толчка может хватить места даже без полноценной прогулки.
+        let game = blocker == nil || blocker == .noRoom ? visible.soloPlay : nil
         return BehaviorSnapshot(
             occupation: visible.occupation, animation: visible.animation,
             scores: visible.brain?.scores(
@@ -174,7 +176,7 @@ public struct PetSimulation {
             lastDecision: visible.brain?.lastDecision, blocker: blocker,
             canHide: blocker == nil && visible.hasHidingSpot,
             canRun: blocker == nil && visible.hasRoomToRun,
-            canPlayBall: blocker == nil && visible.soloPlay != nil)
+            canPlayBall: game != nil, canChaseBall: game?.canRun == true)
     }
 
     public var isWaitingForLunch: Bool { !isSuspended && motion.isWaitingForLunch }

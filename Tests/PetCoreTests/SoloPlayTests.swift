@@ -9,7 +9,7 @@ private let area = WorldEvent.place(
 private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
 private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
 private let search = PetCommand.Animation.idleClip("searchBall")
-private let play = WorldEvent.manualActivity(.ball)
+private let play = WorldEvent.manualActivity(.ball(.classic))
 
 private struct Game {
     var pet = PetSimulation()
@@ -37,7 +37,7 @@ private struct Game {
 
     mutating func reachStash() throws {
         try #require(send(play).contains(.play(stand)))
-        #expect(snapshot.lastDecision == .manual(.ball) && snapshot.occupation == .play)
+        #expect(snapshot.lastDecision == .manual(.ball(.classic)) && snapshot.occupation == .play)
         send(.animationFinished(stand))
         let arrival = send(.frame(delta: 10))
         #expect(arrival.contains(.position(x: -48, y: 20, facesLeft: true)))
@@ -61,7 +61,7 @@ private struct Game {
         for i in 0...8 {
             scene.send(.idlePauseFinished)
             if let choice = scene.snapshot.lastDecision {
-                if choice == .spontaneous(.ball) {
+                if case .spontaneous(.ball) = choice {
                     #expect(i >= 5 && scene.snapshot.occupation == .play)
                     #expect(scene.snapshot.animation == stand)
                     return
@@ -77,25 +77,34 @@ private struct Game {
 @Test func soloPlayRespectsHoursMoodScheduleAndCooldown() {
     var brain = Brain(
         temperament: Temperament(
-            clipsBeforeWalk: 1...1, habitChance: 0, ballChance: 1))
+            clipsBeforeWalk: 1...1, habitChance: 0, ballChance: 1, boredBallChance: 1))
     var rng = TestRandom()
     func wait() {
         _ = brain.choose(
             from: 310, facingLeft: 48...720, facingRight: 80...752, needs: Needs(),
             mood: .serene, localHour: 12, using: &rng)
     }
-    func wantsBall(hour: Int = 12, mood: Mood = .content, deadline: Double = 45) -> Bool {
-        brain.daytimeChoice(
+    let plan = SoloPlay(
+        ball: .resting(x: 346), stash: nil, from: 310, left: 48...720, right: 80...752)
+    func wantsBall(
+        hour: Int = 12, mood: Mood = .content, deadline: Double = 24, invite: Bool = false
+    ) -> Bool {
+        if case .ball = brain.daytimeChoice(
             needs: Needs(), mood: mood, localHour: hour, space: nil,
-            untilPhaseChange: deadline, ballDuration: 45, using: &rng) == .ball
+            untilPhaseChange: deadline, ball: plan, invite: invite, using: &rng)
+        {
+            return true
+        }
+        return false
     }
     brain.advance(by: 120)
     #expect(!wantsBall())
     wait()
-    #expect(!wantsBall(hour: 8) && !wantsBall(hour: 23) && !wantsBall(deadline: 44))
+    #expect(!wantsBall(hour: 8) && !wantsBall(hour: 23) && !wantsBall(deadline: 23))
     #expect(!wantsBall(mood: .hungry) && !wantsBall(mood: .sleepy) && !wantsBall(mood: .aloof))
-    #expect(wantsBall(mood: .bored))
-    brain.beginDaytimeActivity(.ball, manual: false)
+    #expect(!wantsBall(deadline: 28, invite: true) && wantsBall(deadline: 29, invite: true))
+    #expect(wantsBall(mood: .bored, deadline: 14) && !wantsBall(mood: .bored, deadline: 13))
+    brain.beginDaytimeActivity(.ball(.classic), manual: false)
     wait()
     brain.advance(by: 1799)
     #expect(!wantsBall())
@@ -104,6 +113,63 @@ private struct Game {
     brain.reset(after: .meal)
     wait()
     #expect(!wantsBall())
+}
+
+@Test func soloPlayMatchesEnergyMoodAndTimeLeft() {
+    var temperament = Temperament(
+        ballChance: 1, boredBallChance: 1, tiredBallChance: 1, kittenChance: 1)
+    var rng = TestRandom()
+    func game(_ mood: Mood, energy: Double = 1, canRun: Bool = true, time: Double = 27)
+        -> BehaviorSnapshot.BallGame?
+    {
+        temperament.ballGame(mood: mood, energy: energy, canRun: canRun, time: time, using: &rng)
+    }
+    #expect(game(.bored) == .lazy)
+    #expect(game(.content, energy: 0.54) == .lazy)
+    #expect(game(.content, energy: 0.55) == .classic)
+    #expect(game(.serene, canRun: false) == .lazy)
+    #expect(game(.serene, energy: 0.79) == .classic)
+    #expect(game(.serene, time: 26) == .classic)
+    #expect(game(.serene, energy: 0.8) == .kitten)
+    temperament.kittenChance = 0
+    #expect(game(.serene) == .classic)
+    temperament.tiredBallChance = 0
+    #expect(game(.bored, energy: 0.5) == nil)
+    #expect(game(.bored) == .lazy)
+}
+
+@Test func soloPlayWalksAfterANudgeAndSitsBeforeTracking() {
+    var game = Game()
+    game.ball = .resting(x: 346)
+    game.send(.manualActivity(.ball(.lazy)))
+    let nudge = game.send(.animationFinished(.idleClip("watchBall")))
+    #expect(nudge.contains(.ball(.hit(dx: 40, dy: 0))))
+    game.ball = .resting(x: 378)
+    #expect(game.send(.animationFinished(.idleClip("nudgeBall"))).contains(.play(.pose(.walk))))
+    #expect(game.send(.frame(delta: 0.5)) == [.position(x: 334, y: 20, facesLeft: false)])
+    game.ball = .held
+    #expect(game.send(.ballGrabbed).contains(.play(sit)))
+    #expect(game.send(.animationFinished(sit)).contains(.play(.pose(.trackBall))))
+    game.ball = .moving(x: 440)
+    #expect(game.send(.ballThrown).contains(.play(spring)))
+}
+
+@Test func soloPlayCancelsTheNextBatWhenTheOwnerTakesTheBall() {
+    var game = Game()
+    game.ball = .resting(x: 346)
+    game.send(.manualActivity(.ball(.kitten)))
+    game.send(.animationFinished(.idleClip("watchBall")))
+    game.ball = .moving(x: 430)
+    game.send(.animationFinished(.idleClip("batBall")))
+    game.send(.frame(delta: 1))
+    game.ball = .resting(x: 430)
+    game.send(.animationFinished(.idleClip("quickPin")))
+    let swing = PetCommand.Animation.idleClip("quickSwing")
+    #expect(game.send(.animationFinished(invitation)).contains(.play(swing)))
+    game.ball = .held
+    #expect(game.send(.ballGrabbed).contains(.play(.pose(.trackBall))))
+    #expect(game.send(.animationFinished(swing)).isEmpty)
+    #expect(game.pet.watchesBall)
 }
 
 @Test func soloPlayNeedsRoomAndAnAvailableBallOrStash() {
@@ -121,6 +187,8 @@ private struct Game {
             facingLeft: 48...240, facingRight: 80...272, vertical: 20...400, center: 160,
             hiding: .init(left: -48, right: 368)))
     #expect(game.send(play).isEmpty && game.snapshot.lastDecision == nil)
+    #expect(game.snapshot.canStart(.ball(.lazy)))
+    #expect(!game.snapshot.canStart(.ball(.kitten)))
     game.send(
         .place(
             facingLeft: 48...720, facingRight: 80...752, vertical: 20...400, center: 310,
@@ -128,6 +196,23 @@ private struct Game {
     #expect(game.send(play).contains(.play(stand)))
     game.send(.animationFinished(stand))
     #expect(game.send(.frame(delta: 20)).contains(.position(x: 848, y: 20, facesLeft: false)))
+}
+
+@Test func soloPlayLeavesRoomForEitherPawAtBothEdges() {
+    // Экран шириной 300 точек начинается на x=100.
+    let left = 148.0...320.0
+    let right = 180.0...352.0
+    func plan(_ x: Double) -> SoloPlay? {
+        SoloPlay(ball: .resting(x: x), stash: nil, from: 250, left: left, right: right)
+    }
+    #expect(plan(215.9) == nil && plan(284.1) == nil)
+    #expect(plan(216)?.facesLeft == false && plan(284)?.facesLeft == true)
+    #expect(plan(250)?.canRun == false)
+    for facesLeft in [false, true] {
+        let x = facesLeft ? 286.0 : 214.0
+        let nudge = BallStep.nudge.action(at: x, facesLeft: facesLeft, left: left, right: right)
+        #expect(nudge == .hit(dx: facesLeft ? -34 : 34, dy: 0))
+    }
 }
 
 @Test func soloPlayReusesTheBallAndFollowsItsActualRoll() throws {
@@ -357,7 +442,7 @@ func spontaneousBallGameInvitesOnlyAPresentOwner(userIdle: Double) throws {
             if game.snapshot.lastDecision != nil { break }
             game.send(.animationFinished(game.snapshot.animation))
         }
-        guard game.snapshot.lastDecision == .spontaneous(.ball) else { continue }
+        guard game.snapshot.lastDecision == .spontaneous(.ball(.classic)) else { continue }
         game.send(.animationFinished(.idleClip("watchBall")))
         game.ball = .moving(x: 430)
         game.send(.animationFinished(.idleClip("tapBall")))
