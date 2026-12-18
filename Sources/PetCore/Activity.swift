@@ -133,6 +133,12 @@ struct Activity {
             ])
     }
 
+    static func chaseThrow(from pose: PetCommand.Pose) -> Activity {
+        var steps: [Step] = [.ball(.spring), .ball(.pursue), .ball(.caught)]
+        if pose != .sit { steps.insert(.transition(from: pose, to: .sit), at: 0) }
+        return Activity(.play, steps[0], then: steps.dropFirst())
+    }
+
     static func zoomies(from x: Double, to target: Double) -> Activity {
         Activity(
             .play, .transition(from: .sit, to: .run),

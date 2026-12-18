@@ -170,8 +170,6 @@ struct PetMotion {
         guard case .acting(let activity) = state, activity.isBallGame else { return }
         if case .ball(.track) = activity.step {
             if sample != .held { state = .sitting }
-        } else if sample == .held && horizontal.contains(x) {
-            state = .sitting
         } else if sample == .held || (sample == .stashed) != activity.seekingBall {
             // Из-за края сначала выходим шагом, даже если игрушку взяли прямо из зубов.
             comeBack()
@@ -179,21 +177,37 @@ struct PetMotion {
     }
 
     mutating func joinBallGame(thrown: Bool) {
-        guard brain != nil, !isWaitingForLunch, horizontal.contains(x), canStart(.play) else {
-            return
+        guard brain != nil, !isWaitingForLunch, horizontal.contains(x) else { return }
+        let pose: PetCommand.Pose
+        if thrown, case .acting(let activity) = state, activity.priority == .quiet,
+            case .transition(let from, to: .sit) = activity.step
+        {
+            // Бросили до конца посадки. Меняем продолжение, сохраняя текущий клип.
+            pose = from
+        } else {
+            guard canStart(.play) else { return }
+            if case .wake = step { return }
+            pose = carePose
         }
-        if case .wake = step { return }
         if thrown {
-            guard case .moving(let ballX, _) = ball else { return }
-            facesLeft = ballX < x
-            clampPosition()
-            state = .acting(
-                Activity(.play, .ball(.spring), then: [.ball(.pursue), .ball(.caught)]))
+            guard case .moving = ball else { return }
+            state = .acting(.chaseThrow(from: pose))
+            if pose == .sit { faceBall() }
         } else {
             guard ball == .held else { return }
+            if pose != .sit {
+                state = .acting(Activity(.quiet, .transition(from: pose, to: .sit)))
+                return
+            }
             state = .acting(Activity(.play, .ball(.track)))
         }
         brain?.joinBallGame()
+    }
+
+    private mutating func faceBall() {
+        guard let ballX = ball.x else { return }
+        facesLeft = ballX < x
+        clampPosition()
     }
 
     var ballAction: PetCommand.Ball? {
@@ -325,6 +339,9 @@ struct PetMotion {
         state = activity.next.map(State.acting) ?? .sitting
         if case .ball(.carry) = step {
             turnAtEdge()
+        } else if case .ball(.spring) = step {
+            // За время посадки мячик мог отскочить за спину.
+            faceBall()
         } else if case .ball(.ready) = step, case .resting(let ballX) = ball {
             facesLeft = ballX < x
         } else if case .ball(.caught) = activity.step {
@@ -516,6 +533,11 @@ struct PetMotion {
     private mutating func comeBack(portion: Portion? = nil) {
         let wasWalking = animation == .pose(.walk)
         if horizontal.contains(x) {
+            if let step, case .transition(_, to: .sit) = step {
+                // Мячик снова в руке или убран. Заканчиваем посадку без погони.
+                state = .acting(Activity(.quiet, step))
+                return
+            }
             state =
                 wasWalking
                 ? .acting(Activity(.quiet, .transition(from: .walk, to: .sit))) : .sitting

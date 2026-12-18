@@ -427,3 +427,61 @@ func closeThrowRunsForwardAndTurnsToCatch(atEdge: Bool, mirrored: Bool) throws {
     #expect(motion.x == target && motion.facesLeft == (ballX < target))
     #expect(motion.ballAction == .place(x: ballX))
 }
+
+private let lieDown = PetCommand.Animation.transition(from: .sit, to: .loaf)
+private let sitUp = PetCommand.Animation.transition(from: .loaf, to: .sit)
+
+@Test(arguments: [
+    PetCommand.Animation.pose(.loaf), .idleClip("loafBlink"), .idleClip("contemplate"),
+    .pose(.walk),
+])
+func sharedPlaySitsBeforeTrackingOrChasing(from pose: PetCommand.Animation) throws {
+    var game = Game()
+    game.ball = .resting(x: 350)
+    if pose == .idleClip("contemplate") {
+        game.send(.manualActivity(.sage(.contemplate)))
+        game.send(.animationFinished(lieDown))
+    } else {
+        game.send(.manualActivity(.settle))
+        game.send(.animationFinished(stand))
+        if pose != .pose(.walk) {
+            game.send(.frame(delta: 20))
+            game.send(.animationFinished(sit))
+            game.send(.animationFinished(lieDown))
+            if pose == .idleClip("loafBlink") { game.send(.hover) }
+        }
+    }
+    try #require(game.snapshot.animation == pose)
+    let transition = pose == .pose(.walk) ? sit : sitUp
+    var direct = game
+    direct.ball = .moving(x: 600)
+    #expect(direct.send(.ballThrown) == [.play(transition), .schedule(.none)])
+    #expect(direct.send(.animationFinished(transition)).contains(.play(spring)))
+
+    game.ball = .held
+    try #require(game.send(.ballGrabbed) == [.play(transition), .schedule(.none)])
+    #expect(!game.pet.watchesBall && game.send(.status).isEmpty)
+    var quick = game
+    quick.ball = .moving(x: 310)
+    #expect(quick.send(.ballThrown).isEmpty)
+    // Мяч успел остановиться, пока Сенека садился.
+    quick.ball = .resting(x: 350)
+    var grabbedAgain = quick
+    grabbedAgain.ball = .held
+    #expect(grabbedAgain.send(.ballGrabbed).isEmpty)
+    #expect(grabbedAgain.send(.animationFinished(transition)).contains(.play(.pose(.trackBall))))
+    var removed = quick
+    removed.ball = .stashed
+    #expect(removed.send(.status).isEmpty)
+    #expect(removed.send(.animationFinished(transition)).contains(.play(.pose(.sit))))
+    #expect(quick.send(.animationFinished(transition)).contains(.play(spring)))
+    #expect(quick.send(.animationFinished(spring)).contains(.play(.pose(.chase))))
+    #expect(quick.send(.frame(delta: 3)).contains(.ball(.place(x: 350))))
+
+    var dropped = game
+    dropped.ball = .moving(x: 400)
+    #expect(dropped.send(.status).isEmpty)
+    #expect(dropped.send(.animationFinished(transition)).contains(.play(.pose(.sit))))
+    #expect(game.send(.animationFinished(transition)).contains(.play(.pose(.trackBall))))
+    #expect(game.pet.watchesBall)
+}

@@ -95,3 +95,44 @@ func sharedPlayFollowsTheThrowAfterAWallBounce(fps: Int, left: Bool) throws {
     #expect(!controller.simulation.watchesBall && controller.needsUpdate)
     #expect(steps == [.pose(.chase), .pose(.trackBall), .pose(.chase)])
 }
+
+@MainActor
+@Test(arguments: [PetCommand.Pose.loaf, .walk])
+func ballPickupPlaysTheSitTransition(from pose: PetCommand.Pose) throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 800, height: 400)
+    scene.playArea = scene.frame
+    renderer.scene = scene
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, _ in }, now: PetController.EventTime.noon)
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    scene.toggleBall()
+    let ball = try #require(scene.ball)
+    controller.startActivity(.settle)
+    var tick = 0
+    func render() {
+        tick += 1
+        renderer.update(atTime: 1 + Double(tick) / 60)
+    }
+    var animation: PetCommand.Animation { controller.simulation.behavior(localHour: 12).animation }
+    while tick < 900 && animation != .pose(pose) { render() }
+    try #require(animation == .pose(pose))
+    let origin = scene.pet.position
+    ball.pickUp(at: ball.node.position, time: 0)
+    controller.ballGrabbed()
+    let transition = PetCommand.Animation.transition(from: pose, to: .sit)
+    try #require(animation == transition)
+    var frames = Set<ObjectIdentifier>()
+    for _ in 0..<60 {
+        guard animation == transition else { break }
+        frames.insert(ObjectIdentifier(try #require(scene.pet.texture)))
+        render()
+    }
+    #expect(frames.count >= 4)
+    #expect(scene.pet.position == origin && scene.pet.look != nil)
+    #expect(animation == .pose(.trackBall) && !controller.needsUpdate)
+}

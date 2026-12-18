@@ -303,8 +303,9 @@ public struct PetSimulation {
             case .upset: sleep.disturb()
             case nil: break
             }
-            // При захвате мячика за краем Сенека сначала заканчивает выход из тайника.
-            if animation == .transition(from: .walk, to: .sit), ball == .held,
+            // Из буханки и с прогулки сначала садимся. За это время мячик могли отпустить.
+            if case .transition(_, to: .sit) = animation, animation == previousAnimation,
+                ball == .held,
                 !isSuspended && !sleep.isSleeping && !expectsLunch
             {
                 motion.joinBallGame(thrown: false)
