@@ -100,15 +100,13 @@ struct SoloPlay {
         if invite { steps.append(.ball(.invite)) }
         switch game {
         case .lazy: break
-        case .classic: steps.append(.ball(.swing))
+        case .classic:
+            steps += [.ball(.swing), .ball(.smack), .ball(.chase(running: true)), .ball(.caught)]
         case .kitten:
             steps += [
                 .ball(.quickSwing), .ball(.bat), .ball(.chase(running: true)), .ball(.quickPin),
-                .ball(.quickSwing),
+                .ball(.quickSwing), .ball(.smack), .ball(.chase(running: true)), .ball(.caught),
             ]
-        }
-        if game != .lazy {
-            steps += [.ball(.smack), .ball(.chase(running: true)), .ball(.caught)]
         }
         return Activity(.play, steps[0], then: steps.dropFirst())
     }
