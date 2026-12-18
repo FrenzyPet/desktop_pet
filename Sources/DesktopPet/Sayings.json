@@ -18,7 +18,7 @@
   { "occupation": "idle", "period": "day", "tone": "philosophical", "text": "Куда уходит тень в полдень?" },
   { "occupation": "idle", "period": "evening", "tone": "ironic", "text": "Вечер. Пора собрать лапы домой." },
   { "occupation": "idle", "period": "evening", "tone": "stoic", "text": "Вечер хорош и с недоделками." },
-  { "occupation": "idle", "period": "night", "tone": "ironic", "text": "Мы с тобой последние в окне." },
+  { "occupation": "idle", "period": "night", "tone": "ironic", "text": "Ночь. Не спим только мы с тобой." },
   { "occupation": "idle", "period": "night", "tone": "philosophical", "text": "Ночью слышно, как идёт время." },
 
   { "occupation": "stroll", "tone": "stoic", "text": "До края дойду. Дальше видно будет." },
@@ -45,7 +45,7 @@
   { "occupation": "hiding", "event": "game", "tone": "ironic", "text": "Чур, по хвосту не искать." },
   { "occupation": "hiding", "event": "solitude", "tone": "stoic", "text": "Отойду на пару мыслей." },
   { "occupation": "hiding", "event": "solitude", "tone": "stoic", "text": "Я побуду один. Скоро вернусь." },
-  { "occupation": "hiding", "event": "overstimulated", "tone": "ironic", "text": "Ухожу вместе с подбородком." },
+  { "occupation": "hiding", "event": "overstimulated", "tone": "ironic", "text": "Ухожу, пока ещё добрый." },
   { "occupation": "hiding", "event": "overstimulated", "tone": "stoic", "text": "Теперь мне нужно немного места." },
 
   { "occupation": "habit", "event": "wash", "tone": "stoic", "text": "Начну с того, что в моих лапах." },
@@ -67,7 +67,7 @@
 
   { "occupation": "zoomies", "tone": "ironic", "text": "Я всё время здесь сидел." },
   { "occupation": "zoomies", "tone": "ironic", "text": "Это мимо меня пробежало." },
-  { "occupation": "hunt", "event": "missed", "tone": "ironic", "text": "Я целился чуть левее. Попал." },
+  { "occupation": "hunt", "event": "missed", "tone": "ironic", "text": "Я целился в опыт. Попал." },
   { "occupation": "hunt", "event": "missed", "tone": "stoic", "text": "Прыжок мой. Исход как выйдет." },
   { "occupation": "hunt", "event": "missed", "tone": "ironic", "text": "Отпустил." },
   { "occupation": "play", "tone": "ironic", "text": "Далеко же укатилась мысль." },
