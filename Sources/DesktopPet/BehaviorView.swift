@@ -107,6 +107,7 @@ struct BehaviorView: View {
         case .manual(let choice): "\(choice.title) · вручную"
         case .spontaneous(let choice): "\(choice.title) · самостоятельно"
         case .hiding: "Прятки · самостоятельно"
+        case .sharedBall: "Совместная игра"
         case .cursorDart: "Охота на курсор"
         case .automatic(let choice, _, _): "\(choice.title) · самостоятельно"
         }
@@ -116,6 +117,7 @@ struct BehaviorView: View {
         switch snapshot.lastDecision {
         case nil: return "Случайная поправка меняет оценку буханки"
         case .manual: return "Сравнение оценок пропущено"
+        case .sharedBall: return "Хозяин взял мячик"
         case .cursorDart: return "Курсор мелькнул рядом с мордочкой"
         case .spontaneous(.ball): return "Захотел погонять мячик"
         case .spontaneous(.zoomies): return "Много энергии и есть где разбежаться"
@@ -185,6 +187,7 @@ extension PetCommand.Animation {
         case .pose(.sit): "Сидит"
         case .pose(.walk): "Идёт"
         case .pose(.run): "Мчится к краю экрана"
+        case .pose(.trackBall): "Следит за мячиком"
         case .pose(.chase): "Догоняет мячик"
         case .pose(.pounce): "Прыгает за курсором"
         case .pose(.loaf): "Лежит буханкой"
@@ -217,6 +220,8 @@ extension PetCommand.Animation {
         case .idleClip("lowerBall"): "Кладёт мячик"
         case .idleClip("watchBall"): "Примеряется"
         case .idleClip("tapBall"): "Толкает мячик"
+        case .idleClip("inviteBall"): "Зовёт тебя поиграть"
+        case .idleClip("springBall"): "Готовится догнать мячик"
         case .idleClip("pinBall"): "Придерживает лапой"
         case .idleClip("swingPaw"): "Замахивается"
         case .idleClip("smackBall"): "Бьёт лапой"

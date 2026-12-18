@@ -16,7 +16,10 @@ final class Ball {
     private(set) var isCarried = false
     var state: BallState {
         if isHeld { return .held }
-        return isMoving || isCarried ? .moving(x: node.position.x) : .resting(x: node.position.x)
+        if isMoving || isCarried {
+            return .moving(x: node.position.x, height: node.position.y - area.minY - radius)
+        }
+        return .resting(x: node.position.x)
     }
 
     var isHeld: Bool { grabOffset != nil }
@@ -117,12 +120,15 @@ final class Ball {
         return CGVector(dx: speed * dx / distance, dy: speed * dy / distance)
     }
 
-    func release(at point: CGPoint?, time: TimeInterval) {
-        guard isHeld else { return }
+    @discardableResult
+    func release(at point: CGPoint?, time: TimeInterval) -> Bool {
+        guard isHeld else { return false }
         if let point { drag(to: point, time: time) }
-        launch(point == nil ? .zero : throwVelocity)
+        let velocity = point == nil ? .zero : throwVelocity
+        launch(velocity)
         grabOffset = nil
         samples.removeAll()
+        return velocity != .zero
     }
 
     private func launch(_ velocity: CGVector) {

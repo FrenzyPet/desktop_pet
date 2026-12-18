@@ -19,7 +19,7 @@ struct Activity {
         case transition(from: PetCommand.Pose, to: PetCommand.Pose)
         case walk(Walk)
         case hunt(HuntClip)
-        case ball(SoloPlay.Step)
+        case ball(BallStep)
         case pounce(Pounce)
         case loaf(seconds: Double)
         case loafBlink
@@ -101,8 +101,9 @@ struct Activity {
         guard request > priority else { return false }
         if request == .pickup { return true }
         switch step {
-        case .ball(.search), .ball(.carry), .ball(.chase): return request == .meal
+        case .ball(.search), .ball(.carry), .ball(.chase), .ball(.pursue): return request == .meal
         case .ball, .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr, .hunt: return true
+        case .walk where request == .play: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.
             return request == .meal
@@ -130,6 +131,12 @@ struct Activity {
                 .hunt(pose == .loaf ? .stalkLoaf : .stalk), .hunt(.wiggle), .pounce(jump),
                 .hunt(.miss), .habit(.wash),
             ])
+    }
+
+    static func chaseThrow(from pose: PetCommand.Pose) -> Activity {
+        var steps: [Step] = [.ball(.spring), .ball(.pursue), .ball(.caught)]
+        if pose != .sit { steps.insert(.transition(from: pose, to: .sit), at: 0) }
+        return Activity(.play, steps[0], then: steps.dropFirst())
     }
 
     static func zoomies(from x: Double, to target: Double) -> Activity {

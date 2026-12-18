@@ -10,6 +10,7 @@ public enum WorldEvent: Equatable, Sendable {
     case feed
     case pet
     case hover
+    case ballGrabbed, ballThrown
     case cursorDart(x: Double, direction: CursorAttention.Dart = .away)
     case cursorAtEdge(inset: Double, height: Double)
     case pickUp(x: Double, y: Double, lift: Double = 0)
@@ -28,7 +29,7 @@ public enum WorldEvent: Equatable, Sendable {
 /// Оболочка применяет команды по порядку. Без новой команды прежний режим тиков сохраняется.
 public enum PetCommand: Equatable, Sendable {
     public enum Pose: String, Sendable {
-        case sit, loaf, sleep, walk, run, held, fall, hide, pounce, chase
+        case sit, loaf, sleep, walk, run, held, fall, hide, pounce, chase, trackBall
     }
 
     public enum Animation: Equatable, Sendable {
@@ -85,6 +86,7 @@ public struct PetSimulation {
     private var hasStarted = false
     public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
+    public var watchesBall: Bool { !isSuspended && motion.animation == .pose(.trackBall) }
     public var watchesCursor: Bool { !isSuspended && motion.watchesCursor }
 
     public var restingPose: PetCommand.Pose? {
@@ -301,6 +303,13 @@ public struct PetSimulation {
             case .upset: sleep.disturb()
             case nil: break
             }
+            // Из буханки и с прогулки сначала садимся. За это время мячик могли отпустить.
+            if case .transition(_, to: .sit) = animation, animation == previousAnimation,
+                ball == .held,
+                !isSuspended && !sleep.isSleeping && !expectsLunch
+            {
+                motion.joinBallGame(thrown: false)
+            }
         case _ where isSuspended:
             return []
         case .start(let target):
@@ -312,6 +321,10 @@ public struct PetSimulation {
             }
         case .hover:
             if hasStarted && !sleep.isSleeping && !expectsLunch { motion.hover(mood: sleep.mood) }
+        case .ballGrabbed, .ballThrown:
+            if hasStarted && !sleep.isSleeping && !expectsLunch {
+                motion.joinBallGame(thrown: event == .ballThrown)
+            }
         case .cursorDart(let x, let direction):
             if let pose = attentivePose, sleep.mood != .sleepy, !expectsLunch,
                 nextDeadline.timeIntervalSince(localTime.date) >= 13
@@ -375,12 +388,13 @@ public struct PetSimulation {
         // Таймер Dispatch не отсчитывает сон Mac, поэтому после пробуждения сверяем срок.
         let resting: Bool
         switch motion.animation {
-        case .pose(.sit), .pose(.sleep), .pose(.loaf): resting = true
+        case .pose(.sit), .pose(.sleep), .pose(.loaf), .pose(.trackBall): resting = true
         default: resting = motion.inShelter
         }
         let refresh =
             resting && hasStarted
-            && (previousDeadline != nextDeadline || event == .systemWake || timerFired)
+            && (previousDeadline != nextDeadline || event == .systemWake || timerFired
+                || (event == .ballGrabbed && watchesBall))
         if !isSuspended && (changed || event == .resume || refresh) {
             let tick = motion.nextTick(
                 untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)

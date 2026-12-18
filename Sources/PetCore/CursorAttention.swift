@@ -12,6 +12,21 @@ public struct CursorAttention {
             self.y = y
             self.ear = ear
         }
+
+        /// Игрушку не теряем из виду даже на другом конце экрана.
+        public static func followingBall(x: Double, y: Double, previous: Look?) -> Look {
+            let dx = direction(x, cross: y, previous: previous?.x ?? 0)
+            let dy = direction(y, cross: x, previous: previous?.y ?? 0)
+            return Look(x: dx, y: dy, ear: dx)
+        }
+
+        // Небольшая зона покоя и разные пороги входа и выхода убирают дрожание у границ.
+        fileprivate static func direction(_ offset: Double, cross: Double, previous: Int) -> Int {
+            let threshold = max(6, abs(cross) * 0.4)
+            if offset > threshold { return 1 }
+            if offset < -threshold { return -1 }
+            return offset * Double(previous) > threshold * 0.7 ? previous : 0
+        }
     }
 
     public private(set) var look: Look?
@@ -75,15 +90,8 @@ public struct CursorAttention {
             return nil
         }
 
-        // Небольшая зона покоя и разные пороги входа и выхода убирают дрожание у границ.
-        func direction(_ offset: Double, cross: Double, previous: Int) -> Int {
-            let threshold = max(6, abs(cross) * 0.4)
-            if offset > threshold { return 1 }
-            if offset < -threshold { return -1 }
-            return offset * Double(previous) > threshold * 0.7 ? previous : 0
-        }
-        let dx = direction(x, cross: y, previous: look?.x ?? 0)
-        let dy = direction(y, cross: x, previous: look?.y ?? 0)
+        let dx = Look.direction(x, cross: y, previous: look?.x ?? 0)
+        let dy = Look.direction(y, cross: x, previous: look?.y ?? 0)
         var ear = look?.ear ?? 0
         // Поворачиваем одно ухо при приближении. Пока курсор рядом, ухо не дёргается.
         if distance <= 80 * 80, !nearby, abs(x) >= 16 {

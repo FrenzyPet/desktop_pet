@@ -51,8 +51,19 @@ final class PetController {
         send(.manualActivity(candidate))
     }
 
-    func ballChanged() {
-        send(.status)
+    func ballChanged() { send(.status) }
+    func ballGrabbed() { send(.ballGrabbed) }
+    func ballReleased(thrown: Bool) { send(thrown ? .ballThrown : .status) }
+
+    func updateBallLook() {
+        guard simulation.watchesBall, let face = pet.manifest.faces?["sit"],
+            let point = (pet.scene as? OverlayScene)?.ball?.node.position
+        else { return }
+        let pivot = pet.manifest.pivot
+        pet.look = .followingBall(
+            x: (point.x - pet.position.x) / pet.xScale - CGFloat(face.x - pivot.x),
+            y: (point.y - pet.position.y) / pet.yScale - CGFloat(face.y - pivot.y),
+            previous: pet.look)
     }
 
     func currentStatus() -> PetStatus {
@@ -222,7 +233,7 @@ final class PetController {
     private func clearAttention() {
         pendingAttention?.work.cancel()
         pendingAttention = nil
-        pet.look = nil
+        if !simulation.watchesBall { pet.look = nil }
     }
 
     private func displayAttention(at time: Double) {
@@ -300,22 +311,25 @@ final class PetController {
         {
             cursorX = point.x
         }
+        let watchedBall = simulation.watchesBall
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep,
             userIdle: checkPresence ? userIdle() : .infinity,
             cursorX: cursorX, ball: (pet.scene as? OverlayScene)?.ball?.state ?? .stashed,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
-        if attention.sync(after: event, in: simulation) { clearAttention() }
+        if attention.sync(after: event, in: simulation) || watchedBall && !simulation.watchesBall {
+            clearAttention()
+        }
         if !simulation.canPet { endStroke() }
         if case .cursorAtEdge = event, commands.isEmpty { return }
-        var turned = false
+        var behaviorChanged = false
         for command in commands {
             switch command {
             case .position(let x, let y, let facesLeft):
                 if (pet.xScale < 0) != facesLeft {
                     pet.xScale *= -1
-                    turned = true
+                    behaviorChanged = true
                 }
                 pet.position = CGPoint(x: x, y: y)
                 (pet.scene as? OverlayScene)?.requestFrame()
@@ -333,14 +347,16 @@ final class PetController {
                     scale: placement.facesLeft ? -abs(pet.xScale) : abs(pet.xScale))
                 if bowl.node.parent == nil { pet.scene?.addChild(bowl.node) }
             case .play(let animation):
+                behaviorChanged = true
                 play(animation)
             case .schedule(let tick):
                 scheduleTicks(tick)
             }
         }
+        updateBallLook()
         onStatusChange?(PetStatus(self))
-        // При развороте из пряток занятие меняется без остановки и смены клипа.
-        if case .frame = event, needsUpdate, !turned { return }
+        // Пропускаем только кадры движения без разворота и смены клипа.
+        if case .frame = event, needsUpdate, !behaviorChanged { return }
         onBehaviorChange?(simulation.behavior(localHour: simulation.localTime.hour))
     }
 

@@ -2,12 +2,12 @@
 public enum BallState: Equatable, Sendable {
     case stashed
     case held
-    case moving(x: Double)
+    case moving(x: Double, height: Double = 0)
     case resting(x: Double)
 
     var x: Double? {
         switch self {
-        case .moving(let x), .resting(let x): x
+        case .moving(let x, _), .resting(let x): x
         case .held, .stashed: nil
         }
     }
@@ -46,13 +46,13 @@ struct SoloPlay {
         }
     }
 
-    func duration(from x: Double) -> Double {
+    func duration(from x: Double, invite: Bool) -> Double {
         // Помимо ходьбы оставляем время на поиск, оба рывка и умывание.
         let distance = abs(approach - x) + abs((carryTo ?? approach) - approach)
-        return distance / Walk.speed + 24
+        return distance / Walk.speed + 24 + (invite ? 5 : 0)
     }
 
-    func activity(from x: Double) -> Activity {
+    func activity(from x: Double, invite: Bool) -> Activity {
         var steps: [Activity.Step] = []
         if approach != x {
             steps += [.transition(from: .sit, to: .walk), .walk(Walk(from: x, to: approach))]
@@ -64,44 +64,51 @@ struct SoloPlay {
         }
         steps += [
             .ball(.ready), .ball(.tap), .ball(.chase), .ball(.pin),
+        ]
+        if invite { steps.append(.ball(.invite)) }
+        steps += [
             .ball(.swing), .ball(.smack), .ball(.chase), .ball(.caught),
         ]
         return Activity(.play, steps[0], then: steps.dropFirst())
     }
+}
 
-    enum Step {
-        case search
-        case carry(Walk)
-        case lower, ready, tap, chase, pin, swing, smack, caught
+/// Шаги одной игры. Хозяин может перехватить инициативу даже во время погони.
+enum BallStep {
+    case search
+    case carry(Walk)
+    case lower, ready, tap, chase, pin, invite, swing, smack, caught
+    case track, spring, pursue, awaitLanding
 
-        func action(at x: Double, facesLeft: Bool, bounds: ClosedRange<Double>) -> PetCommand.Ball?
-        {
-            let sign = facesLeft ? -1.0 : 1.0
-            switch self {
-            case .carry, .lower: return .carry
-            case .ready, .pin, .caught: return .place(x: x + sign * SoloPlay.reach)
-            case .tap: return .hit(dx: sign * 90, dy: 90)
-            case .smack:
-                // Оставляем у края место для разворота и следующей игры.
-                let room = facesLeft ? x - bounds.lowerBound : bounds.upperBound - x
-                return .hit(dx: sign * min(500, max(90, room - 92)), dy: 220)
-            case .search, .chase, .swing: return nil
-            }
+    func action(at x: Double, facesLeft: Bool, bounds: ClosedRange<Double>) -> PetCommand.Ball? {
+        let sign = facesLeft ? -1.0 : 1.0
+        switch self {
+        case .carry, .lower: return .carry
+        case .ready, .pin, .caught: return .place(x: x + sign * SoloPlay.reach)
+        case .tap: return .hit(dx: sign * 90, dy: 90)
+        case .smack:
+            // Оставляем у края место для разворота и следующей игры.
+            let room = facesLeft ? x - bounds.lowerBound : bounds.upperBound - x
+            return .hit(dx: sign * min(500, max(90, room - 92)), dy: 220)
+        case .search, .chase, .invite, .swing, .track, .spring, .pursue, .awaitLanding: return nil
         }
+    }
 
-        var animation: PetCommand.Animation {
-            switch self {
-            case .search: .idleClip("searchBall")
-            case .carry: .pose(.walk)
-            case .lower: .idleClip("lowerBall")
-            case .ready: .idleClip("watchBall")
-            case .tap: .idleClip("tapBall")
-            case .chase: .pose(.chase)
-            case .pin: .idleClip("pinBall")
-            case .swing: .idleClip("swingPaw")
-            case .smack: .idleClip("smackBall")
-            case .caught: .idleClip("catchBall")
-            }
+    var animation: PetCommand.Animation {
+        switch self {
+        case .search: .idleClip("searchBall")
+        case .carry: .pose(.walk)
+        case .lower: .idleClip("lowerBall")
+        case .ready: .idleClip("watchBall")
+        case .tap: .idleClip("tapBall")
+        case .invite: .idleClip("inviteBall")
+        case .track, .awaitLanding: .pose(.trackBall)
+        case .spring: .idleClip("springBall")
+        case .chase, .pursue: .pose(.chase)
+        case .pin: .idleClip("pinBall")
+        case .swing: .idleClip("swingPaw")
+        case .smack: .idleClip("smackBall")
+        case .caught: .idleClip("catchBall")
         }
     }
 }
