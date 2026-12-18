@@ -106,6 +106,12 @@ struct Brain {
         pettingWarning = max(0, pettingWarning - seconds)
     }
 
+    mutating func joinBallGame() {
+        reset()
+        ballCooldown = temperament.ballBreak
+        lastDecision = .sharedBall
+    }
+
     mutating func beginHunt() -> Bool {
         guard huntCooldown == 0 else { return false }
         reset()

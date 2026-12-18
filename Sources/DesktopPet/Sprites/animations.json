@@ -74,7 +74,7 @@
       }
     }
   ],
-  "poses": ["sit", "loaf", "sleep", "walk", "run", "held", "fall", "hide", "pounce", "chase"],
+  "poses": ["sit", "loaf", "sleep", "walk", "run", "held", "fall", "hide", "pounce", "chase", "trackBall"],
   "transitions": {
     "sit": { "loaf": "lieDown", "walk": "standUp", "run": "spring", "sleep": "curlUp" },
     "run": { "sit": "compose" },
@@ -514,6 +514,41 @@
         { "index": 11, "ms": 95 },
         { "index": 10, "ms": 100 },
         { "index": 162, "ms": 290 }
+      ]
+    },
+    "inviteBall": {
+      "loop": false,
+      "frames": [
+        { "index": 163, "ms": 160 },
+        { "index": 164, "ms": 220 },
+        { "index": 163, "ms": 150 },
+        { "index": 162, "ms": 280 },
+        { "index": 0, "ms": 170 },
+        { "index": 127, "ms": 140 },
+        { "index": 120, "ms": 410 },
+        { "index": 123, "ms": 430 },
+        { "index": 123, "ms": 430 },
+        { "index": 120, "ms": 330 },
+        { "index": 127, "ms": 140 },
+        { "index": 0, "ms": 150 },
+        { "index": 162, "ms": 370 },
+        { "index": 0, "ms": 150 },
+        { "index": 127, "ms": 130 },
+        { "index": 120, "ms": 450 },
+        { "index": 127, "ms": 140 },
+        { "index": 0, "ms": 140 }
+      ]
+    },
+    "trackBall": { "loop": true, "frames": [{ "index": 0, "ms": 1000 }] },
+    "springBall": {
+      "loop": false,
+      "frames": [
+        { "index": 147, "ms": 70 },
+        { "index": 148, "ms": 65 },
+        { "index": 150, "ms": 80 },
+        { "index": 151, "ms": 55 },
+        { "index": 152, "ms": 55 },
+        { "index": 153, "ms": 65 }
       ]
     },
     "swingPaw": {

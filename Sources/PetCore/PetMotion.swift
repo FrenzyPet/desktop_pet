@@ -168,10 +168,32 @@ struct PetMotion {
     mutating func observeBall(_ sample: BallState) {
         ball = sample
         guard case .acting(let activity) = state, activity.isBallGame else { return }
-        // Хозяин достал или убрал игрушку из меню либо перехватил её мышью.
-        if sample == .held || (sample == .stashed) != activity.seekingBall {
+        if case .ball(.track) = activity.step {
+            if sample != .held { state = .sitting }
+        } else if sample == .held && horizontal.contains(x) {
+            state = .sitting
+        } else if sample == .held || (sample == .stashed) != activity.seekingBall {
+            // Из-за края сначала выходим шагом, даже если игрушку взяли прямо из зубов.
             comeBack()
         }
+    }
+
+    mutating func joinBallGame(thrown: Bool) {
+        guard brain != nil, !isWaitingForLunch, horizontal.contains(x), canStart(.play) else {
+            return
+        }
+        if case .wake = step { return }
+        if thrown {
+            guard case .moving(let ballX, _) = ball else { return }
+            facesLeft = ballX < x
+            clampPosition()
+            state = .acting(
+                Activity(.play, .ball(.spring), then: [.ball(.pursue), .ball(.caught)]))
+        } else {
+            guard ball == .held else { return }
+            state = .acting(Activity(.play, .ball(.track)))
+        }
+        brain?.joinBallGame()
     }
 
     var ballAction: PetCommand.Ball? {
@@ -212,7 +234,7 @@ struct PetMotion {
     }
 
     mutating func startActivity(
-        _ candidate: BehaviorSnapshot.Candidate, manual: Bool,
+        _ candidate: BehaviorSnapshot.Candidate, manual: Bool, invite: Bool = false,
         cursorX: Double? = nil,
         using rng: inout some RandomNumberGenerator
     ) {
@@ -234,7 +256,7 @@ struct PetMotion {
             brain?.beginDaytimeActivity(candidate, manual: manual)
             facesLeft = plan.approach == x ? plan.facesLeft : plan.approach < x
             clampPosition()
-            state = .acting(plan.activity(from: x))
+            state = .acting(plan.activity(from: x, invite: manual || invite))
         case .zoomies:
             guard let target = walkSpace?.runTarget else { return }
             brain?.beginDaytimeActivity(candidate, manual: manual)
@@ -399,7 +421,9 @@ struct PetMotion {
         case .sleeping: .after(untilPhaseChange)
         case .acting(let activity):
             switch activity.step {
-            case .walk, .pounce, .ball(.carry), .ball(.chase): .frame
+            case .walk, .pounce, .ball(.carry), .ball(.chase), .ball(.pursue), .ball(.awaitLanding):
+                .frame
+            case .ball(.track): .after(untilPhaseChange)
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
             case .sage, .loafBlink: .after(untilPhaseChange)
             case .hide(let shelter): .after(shelter.delay(untilPhaseChange: untilPhaseChange))
@@ -418,6 +442,7 @@ struct PetMotion {
             return .loaf
         default: break
         }
+        if animation == .pose(.trackBall) { return .sit }
         if animation == .pose(.run) || animation == .pose(.chase) { return .walk }
         if case .pose(let pose) = animation { return pose }
         return .sit
@@ -667,6 +692,9 @@ struct PetMotion {
                 }
             case .ball(.carry(let walk)):
                 movement = walk.advance(from: x, by: seconds, within: horizontal)
+            case .ball(.pursue), .ball(.awaitLanding):
+                pursueBall(by: seconds, activity: activity)
+                return
             case .ball(.chase):
                 // Цель пересчитываем по настоящему положению мячика после отскоков.
                 guard let ballX = ball.x else { return }
@@ -689,6 +717,40 @@ struct PetMotion {
         default:
             break
         }
+    }
+
+    /// После отскока мячик может пролететь над головой или оказаться за спиной.
+    private mutating func pursueBall(by seconds: Double, activity: Activity) {
+        guard let ballX = ball.x else { return }
+        let reach = SoloPlay.reach
+        let height: Double
+        if case .moving(_, let h) = ball { height = h } else { height = 0 }
+        let inReach = height <= 8
+        // Под пролетающим мячиком сидим на месте, пока он не опустится или не улетит дальше.
+        if case .ball(.awaitLanding) = activity.step, !inReach, abs(ballX - x) <= reach + 16 {
+            return
+        }
+        let canFaceLeft = left.contains(ballX + reach)
+        let canFaceRight = right.contains(ballX - reach)
+        guard canFaceLeft || canFaceRight else {
+            // На очень узком экране не притягиваем мячик к лапе издалека.
+            state = .sitting
+            return
+        }
+        facesLeft = canFaceLeft && (!canFaceRight || ballX < x)
+        clampPosition()
+        let target = ballX + (facesLeft ? reach : -reach)
+        let movement = Walk(from: x, to: target, running: true).advance(
+            from: x, by: seconds, toward: target)
+        x = movement.x
+        var next = activity
+        if movement.arrived && inReach {
+            finishStep()
+            return
+        }
+        // На низком отскоке продолжаем рывок. Иначе кот садится на пару кадров перед поимкой.
+        next.step = movement.arrived && height > reach ? .ball(.awaitLanding) : .ball(.pursue)
+        state = .acting(next)
     }
 
     enum Effect {
@@ -717,7 +779,9 @@ struct PetMotion {
             state = .sitting
         case .acting(let activity):
             switch activity.step {
-            case .walk, .loaf, .pounce, .ball(.chase), .ball(.carry): break
+            case .walk, .loaf, .pounce, .ball(.chase), .ball(.carry), .ball(.track),
+                .ball(.pursue), .ball(.awaitLanding):
+                break
             case .hunt(.wiggle):
                 finishStep()
                 // Если мышь уже за спиной или пропала, прыгаем к месту первого взмаха.
@@ -781,13 +845,15 @@ struct PetMotion {
             hide(reason: reason, using: &rng)
             return
         }
+        let invite = (0..<(brain?.temperament.ownerAwayAfter ?? 0)).contains(userIdle)
         if !isWaitingForLunch,
             let choice = brain?.daytimeChoice(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour, space: walkSpace,
-                untilPhaseChange: untilPhaseChange, ballDuration: soloPlay?.duration(from: x),
+                untilPhaseChange: untilPhaseChange,
+                ballDuration: soloPlay?.duration(from: x, invite: invite),
                 using: &rng)
         {
-            startActivity(choice, manual: false, using: &rng)
+            startActivity(choice, manual: false, invite: invite, using: &rng)
             return
         }
         if !isWaitingForLunch,

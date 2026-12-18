@@ -493,7 +493,7 @@ final class OverlayScene: SKScene {
                 switch target(at: point) {
                 case .ball:
                     ball?.pickUp(at: point, time: event.timestamp)
-                    controller?.ballChanged()
+                    controller?.ballGrabbed()
                 case .pet: controller?.pickUp(at: point)
                 case nil: break
                 }
@@ -503,6 +503,7 @@ final class OverlayScene: SKScene {
             if let point = localPoint(event) {
                 if let ball, ball.isHeld {
                     ball.drag(to: point, time: event.timestamp)
+                    controller?.updateBallLook()
                     requestFrame()
                 } else {
                     controller?.drag(to: point)
@@ -538,8 +539,8 @@ final class OverlayScene: SKScene {
 
     private func endDrag(at point: CGPoint?, time: TimeInterval) {
         if let ball, ball.isHeld {
-            ball.release(at: point, time: time)
-            controller?.ballChanged()
+            let thrown = ball.release(at: point, time: time)
+            controller?.ballReleased(thrown: thrown)
             requestFrame()
         } else {
             if let point { controller?.drag(to: point) }
