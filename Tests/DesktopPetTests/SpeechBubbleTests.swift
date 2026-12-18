@@ -97,3 +97,92 @@ import Testing
     controller.showSaying()
     #expect(!controller.simulation.canSay && controller.bubble == nil)
 }
+
+@MainActor
+@Test func hungryStareClearsThePreviousBubbleAndDisablesManualSpeech() throws {
+    _ = NSApplication.shared
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 480, height: 240)
+    let saved = PetState(
+        sleep: SleepCycle(needs: Needs(satiety: 0.1)),
+        savedAt: PetController.EventTime.noon().local.date)
+    let store = PetStore(
+        url: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    var ticks: [DispatchWorkItem] = []
+    let controller = PetController(
+        pet: scene.pet, session: .init(store: store, saved: saved),
+        schedule: { _, tick in ticks.append(tick) }, now: PetController.EventTime.noon)
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    let idle = try #require(ticks.last)
+    controller.showSaying()
+    try #require(controller.bubble != nil)
+    idle.perform()
+    let snapshot = controller.currentBehavior()
+    try #require(snapshot.animation == .idleClip("hungry_stare"))
+    #expect(!snapshot.canSay)
+    #expect(controller.bubble == nil)
+    controller.showSaying()
+    #expect(controller.bubble == nil)
+}
+
+// Выбираем первое значение из диапазона, чтобы сработал даже редкий шанс пряток.
+private struct FirstChoice: RandomNumberGenerator {
+    func next() -> UInt64 { 1 }
+}
+
+private struct SpeakingScene {
+    private var rng = FirstChoice()
+    private(set) var pet: PetSimulation
+
+    init(needs: Needs) {
+        let noon = PetController.EventTime.noon().local
+        let saved = PetState(sleep: SleepCycle(needs: needs), savedAt: noon.date)
+        pet = PetSimulation(saved: saved, sayings: SayingCatalog.lines, at: noon, using: &rng)
+        send(
+            .place(
+                facingLeft: 48...520, facingRight: 80...552, vertical: 0...400, center: 300,
+                hiding: .init(left: -48, right: 648)))
+        send(.start(walkingTo: nil))
+    }
+
+    @discardableResult
+    mutating func send(_ event: WorldEvent, after seconds: Double = 0) -> [String] {
+        let time = LocalTime(date: pet.localTime.date.addingTimeInterval(seconds), zone: .gmt)
+        return pet.handle(event, elapsed: seconds, userIdle: 0, at: time, using: &rng).compactMap {
+            if case .say(let text) = $0 { return text }
+            return nil
+        }
+    }
+}
+
+@Test func hungerAllowsSpeechOnlyOutsideTheSilentStare() throws {
+    var scene = SpeakingScene(needs: Needs(satiety: 0.1))
+    let automatic = scene.send(.idlePauseFinished, after: 120)
+    let stare = PetCommand.Animation.idleClip("hungry_stare")
+    try #require(scene.pet.behavior(localHour: 12).animation == stare)
+    #expect(automatic.isEmpty)
+    #expect(scene.send(.manualSaying).isEmpty)
+    scene.send(.animationFinished(stare))
+    #expect(scene.send(.idlePauseFinished).count == 1)
+}
+
+@Test(arguments: [BehaviorSnapshot.HidingReason.game, .solitude])
+func hidingLinesMatchTheReasonForLeaving(reason: BehaviorSnapshot.HidingReason) throws {
+    var scene = SpeakingScene(needs: Needs(mood: reason == .solitude ? 0.1 : 1))
+    for _ in 0...Temperament().clipsBeforeWalk.upperBound {
+        scene.send(.idlePauseFinished)
+        let step = scene.pet.behavior(localHour: 12)
+        if step.occupation == .hiding { break }
+        scene.send(.animationFinished(step.animation))
+    }
+    try #require(scene.pet.behavior(localHour: 12).lastDecision == .hiding(reason))
+    let automatic = scene.send(.animationFinished(.transition(from: .sit, to: .walk)), after: 120)
+    let manual = scene.send(.manualSaying)
+    let event: Saying.Event = reason == .game ? .game : .solitude
+    let allowed = SayingCatalog.lines.filter { $0.occupation == .hiding && $0.event == event }
+    let lines = Set(automatic + manual)
+    #expect(lines.count == 2)
+    #expect(lines.isSubset(of: allowed.map(\.text)))
+}

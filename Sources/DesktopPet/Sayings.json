@@ -41,8 +41,10 @@
   { "occupation": "petting", "event": "overstimulated", "tone": "ironic", "text": "С этой стороны я уже глажен." },
   { "occupation": "pickup", "tone": "stoic", "text": "Приятно снова стоять на своём." },
   { "occupation": "pickup", "tone": "ironic", "text": "Земля. Моя старая знакомая." },
-  { "occupation": "hiding", "tone": "ironic", "text": "Считай до десяти. Я тоже." },
-  { "occupation": "hiding", "tone": "stoic", "text": "Отойду на пару мыслей." },
+  { "occupation": "hiding", "event": "game", "tone": "ironic", "text": "Считай до десяти. Я тоже." },
+  { "occupation": "hiding", "event": "game", "tone": "ironic", "text": "Чур, по хвосту не искать." },
+  { "occupation": "hiding", "event": "solitude", "tone": "stoic", "text": "Отойду на пару мыслей." },
+  { "occupation": "hiding", "event": "solitude", "tone": "stoic", "text": "Я побуду один. Скоро вернусь." },
   { "occupation": "hiding", "event": "overstimulated", "tone": "ironic", "text": "Ухожу вместе с подбородком." },
   { "occupation": "hiding", "event": "overstimulated", "tone": "stoic", "text": "Теперь мне нужно немного места." },
 

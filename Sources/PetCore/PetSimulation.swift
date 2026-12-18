@@ -38,6 +38,10 @@ public enum PetCommand: Equatable, Sendable {
         case eat
         case transition(from: Pose, to: Pose)
         case idleClip(String)
+
+        package var isSilentRequest: Bool {
+            self == .idleClip("hungry_stare") || self == .idleClip("request")
+        }
     }
 
     public enum Tick: Equatable, Sendable {
