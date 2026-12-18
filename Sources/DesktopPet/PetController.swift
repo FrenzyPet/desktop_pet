@@ -31,6 +31,9 @@ final class PetController {
     private var lastUpdate: TimeInterval?
     private let schedule: (TimeInterval, DispatchWorkItem) -> Void
     private var pendingTick: DispatchWorkItem?
+    private var pendingDismissal: DispatchWorkItem?
+    private(set) var bubble: SpeechBubble?
+    private var workArea: CGRect = .zero
     private var pendingAutosave: DispatchWorkItem?
     private var stroke: PettingGesture?
     private var attention = CursorAttention()
@@ -49,6 +52,29 @@ final class PetController {
 
     func startActivity(_ candidate: BehaviorSnapshot.Candidate) {
         send(.manualActivity(candidate))
+    }
+
+    func showSaying() { send(.manualSaying) }
+
+    private func dismissSaying() {
+        guard let bubble else { return }
+        pendingDismissal?.cancel()
+        pendingDismissal = nil
+        bubble.node.removeFromParent()
+        self.bubble = nil
+        (pet.scene as? OverlayScene)?.requestFrame()
+    }
+
+    private func showSaying(_ text: String) {
+        guard let scene = pet.scene as? OverlayScene else { return }
+        dismissSaying()
+        let bubble = SpeechBubble(text)
+        self.bubble = bubble
+        scene.addChild(bubble.node)
+        scene.requestFrame()
+        let work = DispatchWorkItem { [weak self] in self?.dismissSaying() }
+        pendingDismissal = work
+        schedule(6, work)
     }
 
     func ballChanged() { send(.status) }
@@ -86,7 +112,8 @@ final class PetController {
         store = session?.store
         let saved = session?.saved
         simulation = PetSimulation(
-            facesLeft: pet.xScale < 0, saved: saved, at: lastEvent.local, using: &rng)
+            facesLeft: pet.xScale < 0, saved: saved, sayings: SayingCatalog.lines,
+            at: lastEvent.local, using: &rng)
         if store != nil { scheduleAutosave() }
     }
 
@@ -122,6 +149,7 @@ final class PetController {
 
     func place(in visible: CGRect, screenWidth: CGFloat? = nil) {
         endStroke()
+        workArea = visible
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
         let tail = CGFloat(pet.manifest.pivot.x) * abs(pet.xScale)
@@ -303,18 +331,17 @@ final class PetController {
     private func send(_ event: WorldEvent, at time: EventTime? = nil) {
         let interval = timeSinceLastEvent(at: time ?? now())
         let sampleCursor = simulation.needsCursor(for: event)
-        let checkPresence =
-            event == .idlePauseFinished && (simulation.isWaitingForLunch || sampleCursor)
         var cursorX: Double?
         if sampleCursor, let scene = pet.scene as? OverlayScene,
             let point = scene.cursorPosition, scene.frame.contains(point)
         {
             cursorX = point.x
         }
+        let couldSay = onBehaviorChange != nil && simulation.canSay
         let watchedBall = simulation.watchesBall
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep,
-            userIdle: checkPresence ? userIdle() : .infinity,
+            userIdle: userIdle(),
             cursorX: cursorX, ball: (pet.scene as? OverlayScene)?.ball?.state ?? .stashed,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
@@ -323,6 +350,7 @@ final class PetController {
         }
         if !simulation.canPet { endStroke() }
         if case .cursorAtEdge = event, commands.isEmpty { return }
+        if event == .suspend || event == .systemWake { dismissSaying() }
         var behaviorChanged = false
         for command in commands {
             switch command {
@@ -346,18 +374,25 @@ final class PetController {
                     at: CGPoint(x: placement.x, y: placement.y),
                     scale: placement.facesLeft ? -abs(pet.xScale) : abs(pet.xScale))
                 if bowl.node.parent == nil { pet.scene?.addChild(bowl.node) }
+            case .say(let text):
+                showSaying(text)
             case .play(let animation):
+                if animation.hidesSaying { dismissSaying() }
                 behaviorChanged = true
                 play(animation)
             case .schedule(let tick):
                 scheduleTicks(tick)
             }
         }
+        bubble?.follow(pet, in: workArea)
         updateBallLook()
         onStatusChange?(PetStatus(self))
-        // Пропускаем только кадры движения без разворота и смены клипа.
-        if case .frame = event, needsUpdate, !behaviorChanged { return }
-        onBehaviorChange?(simulation.behavior(localHour: simulation.localTime.hour))
+        guard let onBehaviorChange else { return }
+        // У края доступность реплик меняется прямо на ходу.
+        if case .frame = event, needsUpdate, !behaviorChanged, couldSay == simulation.canSay {
+            return
+        }
+        onBehaviorChange(simulation.behavior(localHour: simulation.localTime.hour))
     }
 
     private func play(_ animation: PetCommand.Animation) {

@@ -6,6 +6,7 @@ public enum WorldEvent: Equatable, Sendable {
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
         vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init())
     case start(walkingTo: Double?)
+    case manualSaying
     case manualActivity(BehaviorSnapshot.Candidate)
     case feed
     case pet
@@ -37,6 +38,17 @@ public enum PetCommand: Equatable, Sendable {
         case eat
         case transition(from: Pose, to: Pose)
         case idleClip(String)
+
+        package var isSilentRequest: Bool {
+            self == .idleClip("hungry_stare") || self == .idleClip("request")
+        }
+
+        /// В начале этих шагов прежнее облачко исчезает: кот молча просит,
+        /// висит в руке или уходит за край.
+        package var hidesSaying: Bool {
+            isSilentRequest || self == .pose(.held) || self == .pose(.hide)
+                || self == BallStep.search.animation
+        }
     }
 
     public enum Tick: Equatable, Sendable {
@@ -68,6 +80,7 @@ public enum PetCommand: Equatable, Sendable {
     case position(x: Double, y: Double, facesLeft: Bool)
     case bowl(Bowl?)
     case ball(Ball?)
+    case say(String)
     case play(Animation)
     case schedule(Tick)
 }
@@ -81,6 +94,7 @@ public struct PetSimulation {
     private var consecutivePets = 0
     private var timeSincePet = 0.0
     private var lunchWait = 0.0
+    private var sayings: Sayings
     private var motion: PetMotion
     public private(set) var isSuspended = false
     private var hasStarted = false
@@ -164,6 +178,15 @@ public struct PetSimulation {
         return visible
     }
 
+    private var sayingMoment: Sayings.Moment? {
+        guard hasStarted, !isSuspended, motion.brain != nil, !sayings.lines.isEmpty else {
+            return nil
+        }
+        return motion.sayingMoment
+    }
+
+    public var canSay: Bool { sayingMoment != nil }
+
     public func behavior(localHour: Int) -> BehaviorSnapshot {
         let visible = visibleMotion
         let blocker = manualActivityBlocker
@@ -174,7 +197,7 @@ public struct PetSimulation {
             scores: visible.brain?.scores(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour),
             lastDecision: visible.brain?.lastDecision, blocker: blocker,
-            canHide: blocker == nil && visible.hasHidingSpot,
+            canSay: canSay, canHide: blocker == nil && visible.hasHidingSpot,
             canRun: blocker == nil && visible.hasRoomToRun,
             canPlayBall: game != nil, canChaseBall: game?.canRun == true)
     }
@@ -190,9 +213,10 @@ public struct PetSimulation {
     public var timeUntilTransition: TimeInterval { transition.timeIntervalSince(localTime.date) }
 
     public init(
-        facesLeft: Bool = false, saved: PetState? = nil, at time: LocalTime,
+        facesLeft: Bool = false, saved: PetState? = nil, sayings: [Saying] = [], at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) {
+        self.sayings = Sayings(lines: sayings)
         motion = PetMotion(facesLeft: facesLeft)
         var cycle = saved?.sleep ?? SleepCycle()
         let absence = saved.map { time.date.timeIntervalSince($0.savedAt) } ?? 0
@@ -258,10 +282,14 @@ public struct PetSimulation {
     /// Только кадры двигают кота, по отдельной дельте SpriteKit.
     public mutating func handle(
         _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0,
-        userIdle: Double = .infinity, cursorX: Double? = nil, ball: BallState = .stashed,
+        userIdle: @autoclosure () -> Double = .infinity, cursorX: Double? = nil,
+        ball: BallState = .stashed,
         at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) -> [PetCommand] {
+        // Один замер простоя на решение, без опроса на каждом кадре.
+        lazy var idle = userIdle()
+        if hasStarted && !isSuspended { sayings.advance(by: elapsed - systemSleep) }
         let previousDeadline = nextDeadline
         let wasSleeping = sleep.isSleeping
         let crossedPhase = advanceNeeds(
@@ -287,7 +315,7 @@ public struct PetSimulation {
         let wasStarted = hasStarted
         var timerFired = false
         switch event {
-        case .autosave, .status, .systemWake:
+        case .autosave, .status, .systemWake, .manualSaying:
             break
         case .suspend:
             guard !isSuspended else { return [] }
@@ -364,10 +392,11 @@ public struct PetSimulation {
         case .idlePauseFinished:
             timerFired = true
             if sleep.isSleeping || crossedPhase { break }
-            if startLunchHintIfDue(userIdle: userIdle, using: &rng) { break }
+            let absence = isWaitingForLunch || needsCursor(for: event) ? idle : .infinity
+            if startLunchHintIfDue(userIdle: absence, using: &rng) { break }
             motion.idlePauseFinished(
                 sleep: sleep, localHour: localTime.hour, lunch: expectsLunch,
-                cursorX: cursorX, userIdle: userIdle,
+                cursorX: cursorX, userIdle: absence,
                 untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }
 
@@ -391,6 +420,18 @@ public struct PetSimulation {
         if motion.bowl != previousBowl { commands.append(.bowl(motion.bowl)) }
         let changed = hasStarted != wasStarted || motion.animation != previousAnimation
         if changed { commands.append(.play(motion.animation)) }
+        // Окончание каждого моргания возвращает sit. Достаточно одной попытки в начале.
+        let newStep =
+            changed && wasStarted && motion.animation != .pose(.sit)
+            && event != .resume && event != .systemWake
+        if newStep || event == .manualSaying, let moment = sayingMoment,
+            let text = sayings.choose(
+                for: moment, mood: sleep.mood, hour: localTime.hour, manual: event == .manualSaying,
+                present: (0..<(motion.brain?.temperament.ownerAwayAfter ?? 0)).contains(idle),
+                using: &rng)
+        {
+            commands.append(.say(text))
+        }
         // За паузу могли смениться несколько фаз и поза осталась прежней.
         // Таймер Dispatch не отсчитывает сон Mac, поэтому после пробуждения сверяем срок.
         let resting: Bool
