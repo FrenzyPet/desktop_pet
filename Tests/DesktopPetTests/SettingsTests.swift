@@ -1,0 +1,194 @@
+import AppKit
+import PetCore
+import SpriteKit
+import SwiftUI
+import Testing
+
+@testable import DesktopPet
+
+@MainActor
+private func openSettings(_ overlay: Overlay) throws -> NSHostingController<SettingsView> {
+    let menu = overlay.makeMenu()
+    let index = menu.indexOfItem(withTitle: "Настройки")
+    try #require(index >= 0)
+    menu.performActionForItem(at: index)
+    let panel = try #require(overlay.settingsPanel)
+    #expect(panel.isVisible)
+    return try #require(panel.contentViewController as? NSHostingController<SettingsView>)
+}
+
+private func pixels(_ image: CGImage?) throws -> Data {
+    let bitmap = NSBitmapImageRep(cgImage: try #require(image))
+    return try #require(bitmap.representation(using: .png, properties: [:]))
+}
+
+@MainActor
+@Test func tryingColorsIsLocalToOnePanelUntilApplied() throws {
+    _ = NSApplication.shared
+    #expect(try Overlay(previewClip: "sit").makeMenu().item(withTitle: "Настройки") == nil)
+    #expect(try Overlay(fps: 60).makeMenu().item(withTitle: "Настройки") == nil)
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    try store.save(PetState(sleep: SleepCycle(), savedAt: Date(), coat: "silver", eyes: "green"))
+    let before = try Data(contentsOf: url)
+    let overlay = try Overlay(store: store)
+    defer { overlay.settingsPanel?.close() }
+    let host = try openSettings(overlay)
+    let preview = host.rootView.preview
+    let pet = overlay.scene.pet
+    let original = pet.texture
+    overlay.settingsPanel?.layoutIfNeeded()
+    #expect(host.view.bounds.width >= host.view.fittingSize.width)
+    #expect(host.view.bounds.height >= host.view.fittingSize.height)
+    #expect(try pixels(preview.image) == pixels(pet.portrait))
+    let palette = try #require(pet.palette)
+    #expect(Set(SettingsView.coats.map(\.key)) == Set(palette.coats.keys))
+    #expect(Set(SettingsView.eyes.map(\.key)) == Set(palette.eyes.keys))
+    #expect(palette.coats.values.allSatisfy { $0["fur"] != nil })
+    var images = Set<Data>()
+    for coat in SettingsView.coats.map(\.key) {
+        preview.select(coat: coat)
+        for eyes in SettingsView.eyes.map(\.key) {
+            preview.select(eyes: eyes)
+            #expect(preview.pet.coat == coat && preview.pet.eyes == eyes)
+            images.insert(try pixels(preview.image))
+        }
+    }
+    #expect(images.count == palette.coats.count * palette.eyes.count)
+    preview.select(coat: "ginger", eyes: "amber")
+    #expect(try openSettings(overlay) === host)
+    #expect(pet.coat == "silver" && pet.eyes == "green")
+    #expect(pet.texture === original)
+    host.rootView.cancel()
+    #expect(overlay.settingsPanel == nil)
+    #expect(try Data(contentsOf: url) == before)
+    let reopened = try openSettings(overlay).rootView.preview
+    #expect(reopened.pet.coat == "silver" && reopened.pet.eyes == "green")
+    reopened.select(coat: "ginger")
+    overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    #expect(overlay.settingsPanel == nil)
+    let saved = try #require(try store.load())
+    #expect(saved.coat == "silver" && saved.eyes == "green")
+}
+
+@MainActor
+@Test func applyingColorsPreservesSleepAndUpdatesStatusAndSave() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    let overlay = try Overlay(store: store, now: { .init(total: 14 * 3600, awake: 14 * 3600) })
+    let scene = overlay.scene
+    let controller = try #require(scene.controller)
+    let view = SKView(frame: CGRect(x: 0, y: 0, width: 600, height: 300))
+    view.presentScene(scene)
+    defer { view.presentScene(nil) }
+    controller.place(in: view.bounds)
+    controller.start(walkingTo: nil)
+    try #require(controller.simulation.isNapping)
+    let wake = controller.simulation.timeUntilTransition
+    let pet = scene.pet
+    let breath = try #require(pet.pendingFrame)
+    let position = pet.position
+    let settings = try openSettings(overlay).rootView
+    defer { overlay.settingsPanel?.close() }
+    settings.preview.select(coat: "silver", eyes: "green")
+    let preview = settings.preview.pet
+    let panel = NSPanel(
+        contentRect: CGRect(x: 300, y: 400, width: 30, height: 24),
+        styleMask: .borderless, backing: .buffered, defer: false)
+    panel.orderFrontRegardless()
+    defer { panel.orderOut(nil) }
+    let menu = overlay.makeMenu(relativeTo: panel.contentView)
+    menu.performActionForItem(at: menu.indexOfItem(withTitle: "Статус Сенеки"))
+    let status = try #require(
+        overlay.statusPopover.contentViewController as? NSHostingController<StatusView>)
+    let before = try pixels(status.rootView.portrait)
+    view.isPaused = true
+    settings.apply(preview)
+    let applied = try #require(try store.load())
+    #expect(applied.coat == "silver" && applied.eyes == "green")
+    #expect(applied.sleep.isSleeping)
+    #expect(overlay.settingsPanel == nil && !view.isPaused)
+    #expect(controller.simulation.isNapping && controller.simulation.timeUntilTransition == wake)
+    #expect(pet.position == position && pet.pendingFrame === breath)
+    try preview.play("sleep")
+    #expect(pet.texture === preview.texture)
+    #expect(try pixels(status.rootView.portrait) != before)
+    #expect(try pixels(status.rootView.portrait) == pixels(preview.portrait))
+    overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    let restored = try Overlay(store: store)
+    #expect(restored.scene.pet.coat == "silver" && restored.scene.pet.eyes == "green")
+}
+
+@MainActor
+@Test func appliedSheetKeepsCurrentTailAndLook() throws {
+    _ = NSApplication.shared
+    let pet = try PetSprite()
+    let preview = try PetSprite(coat: "silver", eyes: "green")
+    for sprite in [pet, preview] {
+        try sprite.play("sit")
+        sprite.tail = .raised
+        sprite.look = .init(x: 1, y: -1, ear: -1)
+    }
+    pet.applyAppearance(of: preview)
+    #expect(pet.texture === preview.texture)
+    pet.look = nil
+    preview.look = nil
+    #expect(pet.texture === preview.texture)
+    let tail = pet.texture
+    pet.tail = nil
+    preview.tail = nil
+    #expect(pet.texture === preview.texture && pet.texture !== tail)
+}
+
+@MainActor
+@Test func applyingWhileHiddenSavesCurrentTimeAndShowsNewColorsOnResume() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    var time = 0.0
+    let overlay = try Overlay(store: store, now: { .init(total: time, awake: time) })
+    let scene = overlay.scene
+    let controller = try #require(scene.controller)
+    let menu = overlay.makeMenu()
+    overlay.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification))
+    defer {
+        overlay.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        scene.view?.window?.orderOut(nil)
+    }
+    let toggle = menu.indexOfItem(withTitle: "Спрятать Сенеку")
+    try #require(toggle >= 0)
+    menu.performActionForItem(at: toggle)
+    time = 25
+    let settings = try openSettings(overlay).rootView
+    settings.preview.select(eyes: "green")
+    settings.apply(settings.preview.pet)
+    let saved = try #require(try store.load())
+    #expect(saved.savedAt == PetController.EventTime.noon().local.date.addingTimeInterval(time))
+    #expect(saved.coat == "ginger" && saved.eyes == "green")
+    #expect(controller.simulation.isSuspended && scene.view == nil)
+    menu.performActionForItem(at: toggle)
+    #expect(!controller.simulation.isSuspended && scene.view != nil)
+    #expect(try pixels(scene.pet.portrait) == pixels(settings.preview.image))
+}
+
+@MainActor
+@Test func applyingColorsLeavesUnreadableSaveAlone() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let original = Data("{".utf8)
+    try original.write(to: url)
+    let overlay = try Overlay(store: PetStore(url: url))
+    defer { overlay.settingsPanel?.close() }
+    let settings = try openSettings(overlay).rootView
+    settings.preview.select(coat: "silver")
+    settings.apply(settings.preview.pet)
+    #expect(overlay.scene.pet.coat == "silver")
+    #expect(try Data(contentsOf: url) == original)
+}

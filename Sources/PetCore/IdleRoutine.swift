@@ -1,5 +1,5 @@
 /// Пауза в секундах от конца предыдущей вставки. Иногда Сенека долго смотрит в одну точку.
-struct IdleRoutine {
+package struct IdleRoutine {
     enum Gesture {
         case gaze, blink, tailTwitch, earTwitch
 
@@ -26,11 +26,13 @@ struct IdleRoutine {
     ]
     private var index = 0
 
-    func pause(using rng: inout some RandomNumberGenerator) -> Double {
+    package init() {}
+
+    package func pause(using rng: inout some RandomNumberGenerator) -> Double {
         Double.random(in: Self.steps[index].pause, using: &rng)
     }
 
-    mutating func nextClip(for mood: Mood) -> String {
+    package mutating func nextClip(for mood: Mood) -> String {
         let clip = Self.steps[index].gesture.clip(for: mood)
         index = (index + 1) % Self.steps.count
         return clip

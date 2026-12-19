@@ -77,11 +77,17 @@ final class PetSprite: SKSpriteNode {
 
     let manifest: AnimationManifest
     let bowl = FoodBowl()
+    private(set) var palette: SpritePalette?
     private(set) var coat: String?
     private(set) var eyes: String?
-    private let textures: [SKTexture]
-    private let variants: [Mood.Tail: [Int: Int]]
-    private let looks: [Int: [CursorAttention.Look: Int]]
+    // Номера добавленных кадров взгляда и хвоста относятся только к своему листу.
+    private struct Sheet {
+        let textures: [SKTexture]
+        let mask: CGContext
+        let variants: [Mood.Tail: [Int: Int]]
+        let looks: [Int: [CursorAttention.Look: Int]]
+    }
+    private var sheet: Sheet
     private var baseIndex = 0
     private(set) var mouth = CGPoint.zero
     private var lift = 0
@@ -92,7 +98,6 @@ final class PetSprite: SKSpriteNode {
     private var activeOverlay: SKSpriteNode?
     private var timedClip: TimedClip?
     private(set) var pendingFrame: DispatchWorkItem?
-    private let mask: CGContext
     private var index = 0
 
     convenience init(
@@ -122,6 +127,7 @@ final class PetSprite: SKSpriteNode {
         try self.init(
             manifest: manifest, image: loadImage(manifest.sheet),
             colors: palette.replacements(coat: coat, eyes: eyes))
+        self.palette = palette
         self.coat = coat
         self.eyes = eyes
         let names = manifest.clips.values.flatMap { $0.frames.compactMap(\.overlay) }
@@ -163,11 +169,10 @@ final class PetSprite: SKSpriteNode {
         mask.draw(image, in: CGRect(x: 0, y: extraHeight, width: image.width, height: image.height))
         try SpritePalette.apply(colors, to: mask, rows: image.height)
         mask.clear(CGRect(x: 0, y: 0, width: image.width, height: extraHeight))
-        variants = try manifest.appendTails(to: mask, originalHeight: image.height)
-        looks = try manifest.appendLooks(
+        let variants = try manifest.appendTails(to: mask, originalHeight: image.height)
+        let looks = try manifest.appendLooks(
             to: mask, start: image.height / manifest.height * columns + tailCount, tails: variants)
         guard let sheet = mask.makeImage() else { throw SpriteError.invalidSheet(manifest.sheet) }
-        self.mask = mask
 
         let w = manifest.width
         let h = manifest.height
@@ -181,7 +186,7 @@ final class PetSprite: SKSpriteNode {
                 textures.append(texture)
             }
         }
-        self.textures = textures
+        self.sheet = Sheet(textures: textures, mask: mask, variants: variants, looks: looks)
         super.init(texture: textures[0], color: .clear, size: CGSize(width: w, height: h))
         anchorPoint = CGPoint(
             x: CGFloat(manifest.pivot.x) / CGFloat(w), y: CGFloat(manifest.pivot.y) / CGFloat(h))
@@ -192,7 +197,21 @@ final class PetSprite: SKSpriteNode {
 
     var portrait: CGImage? {
         guard let frame = manifest.clips["sit"]?.frames.first else { return nil }
-        return textures[frame.index].cgImage()
+        return image(for: frame)
+    }
+
+    func image(for frame: AnimationManifest.Clip.Frame) -> CGImage {
+        sheet.textures[frame.index].cgImage()
+    }
+
+    func applyAppearance(of preview: PetSprite) {
+        guard coat != preview.coat || eyes != preview.eyes else { return }
+        coat = preview.coat
+        eyes = preview.eyes
+        sheet = preview.sheet
+        // Сохраняем текущий шаг анимации, таймер дыхания и положение на сцене.
+        updateTexture()
+        (scene as? OverlayScene)?.requestFrame()
     }
 
     func play(_ name: String, completion: (@MainActor @Sendable () -> Void)? = nil) throws {
@@ -285,11 +304,11 @@ final class PetSprite: SKSpriteNode {
     }
 
     private func updateTexture() {
-        let body = tail.flatMap { variants[$0]?[baseIndex] } ?? baseIndex
-        let next = look.flatMap { looks[body]?[$0] } ?? body
-        guard next != index else { return }
+        let body = tail.flatMap { sheet.variants[$0]?[baseIndex] } ?? baseIndex
+        let next = look.flatMap { sheet.looks[body]?[$0] } ?? body
+        guard next != index || texture !== sheet.textures[next] else { return }
         index = next
-        texture = textures[index]
+        texture = sheet.textures[index]
     }
 
     func show(_ frame: AnimationManifest.Clip.Frame) {
@@ -318,6 +337,7 @@ final class PetSprite: SKSpriteNode {
         let y = point.y + CGFloat(manifest.pivot.y - lift)
         guard x >= 0, x < CGFloat(w), y >= 0, y < CGFloat(h) else { return false }
         // Строки PNG идут сверху вниз, локальная ось Y спрайта направлена вверх.
+        let mask = sheet.mask
         let columns = mask.width / w
         let row = index / columns * h + h - 1 - Int(y)
         let column = index % columns * w + Int(x)
