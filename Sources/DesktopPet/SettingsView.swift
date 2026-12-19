@@ -31,7 +31,11 @@ final class AppearancePreview {
 
 struct SettingsView: View {
     static let coats = [(key: "ginger", title: "Рыжий"), (key: "silver", title: "Серебристый")]
-    static let eyes = [(key: "amber", title: "Янтарные"), (key: "green", title: "Зелёные")]
+    static let eyes = [
+        (key: "copper", title: "Медные"), (key: "amber", title: "Янтарные"),
+        (key: "gold", title: "Золотые"), (key: "green", title: "Зелёные"),
+        (key: "blue", title: "Голубые"),
+    ]
 
     @Bindable var preview: AppearancePreview
     let apply: (PetSprite) -> Void
@@ -40,21 +44,47 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 18) {
             AppearancePortrait(preview: preview)
-            Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                GridRow {
-                    Text("Окрас").gridColumnAlignment(.leading)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Окрас").font(.headline)
+                HStack(spacing: 10) {
                     ForEach(Self.coats, id: \.key) { coat in
-                        let fur = preview.pet.palette?.coats[coat.key]?["fur"]
-                        choice(coat.title, fur, preview.pet.coat == coat.key) {
+                        let selected = preview.pet.coat == coat.key
+                        choice(coat.title, selected) {
+                            HStack(spacing: 7) {
+                                swatch(preview.pet.palette?.coats[coat.key]?["fur"], size: 14)
+                                Text(coat.title)
+                                Spacer(minLength: 0)
+                                checkmark(selected)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                        } action: {
                             preview.select(coat: coat.key)
                         }
                     }
                 }
-                GridRow {
-                    Text("Глаза")
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Глаза").font(.headline)
+                HStack(spacing: 6) {
                     ForEach(Self.eyes, id: \.key) { eyes in
-                        let iris = preview.pet.palette?.eyes[eyes.key]
-                        choice(eyes.title, iris, preview.pet.eyes == eyes.key) {
+                        let selected = preview.pet.eyes == eyes.key
+                        choice(eyes.title, selected) {
+                            VStack(spacing: 5) {
+                                swatch(preview.pet.palette?.eyes[eyes.key], size: 24)
+                                    .overlay {
+                                        Capsule().fill(.black.opacity(0.82)).frame(
+                                            width: 7, height: 18)
+                                        Circle().fill(.white).frame(width: 4, height: 4).offset(
+                                            x: -3, y: -5)
+                                    }
+                                Text(eyes.title).font(.callout)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 62)
+                            .overlay(alignment: .topTrailing) {
+                                checkmark(selected).padding(5)
+                            }
+                        } action: {
                             preview.select(eyes: eyes.key)
                         }
                     }
@@ -68,38 +98,41 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 412)
+        .frame(width: 424)
         .alert("Не удалось примерить цвета", isPresented: $preview.failed) {
             Button("Закрыть", role: .cancel) {}
         }
     }
 
+    private func swatch(_ hex: String?, size: CGFloat) -> some View {
+        let rgb = UInt32(hex ?? "", radix: 16) ?? 0
+        let color = Color(
+            .sRGB, red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
+            blue: Double(rgb & 255) / 255)
+        return Circle().fill(color).frame(width: size, height: size)
+            .overlay(Circle().strokeBorder(.black.opacity(0.12)))
+    }
+
+    private func checkmark(_ selected: Bool) -> some View {
+        Image(systemName: "checkmark").font(.caption.bold())
+            .foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
+    }
+
     private func choice(
-        _ title: String, _ hex: String?, _ selected: Bool, action: @escaping () -> Void
+        _ title: String, _ selected: Bool, @ViewBuilder label: () -> some View,
+        action: @escaping () -> Void
     ) -> some View {
         let border = RoundedRectangle(cornerRadius: 9)
         return Button(action: action) {
-            HStack(spacing: 7) {
-                if let hex, let rgb = UInt32(hex, radix: 16) {
-                    let color = Color(
-                        .sRGB, red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
-                        blue: Double(rgb & 255) / 255)
-                    Circle().fill(color).frame(width: 14, height: 14)
-                        .overlay(Circle().strokeBorder(.black.opacity(0.12)))
-                }
-                Text(title)
-                Spacer(minLength: 0)
-                Image(systemName: "checkmark").font(.caption.bold())
-                    .foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(
-                selected ? Color.accentColor.opacity(0.1) : Color.primary.opacity(0.04),
-                in: border
-            )
-            .overlay(border.strokeBorder(selected ? Color.accentColor : .secondary.opacity(0.2)))
-            .contentShape(border)
+            label()
+                .background(
+                    selected ? Color.accentColor.opacity(0.1) : Color.primary.opacity(0.04),
+                    in: border
+                )
+                .overlay(
+                    border.strokeBorder(selected ? Color.accentColor : .secondary.opacity(0.2))
+                )
+                .contentShape(border)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
