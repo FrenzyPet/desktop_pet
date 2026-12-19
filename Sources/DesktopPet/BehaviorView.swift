@@ -122,6 +122,7 @@ struct BehaviorView: View {
         case .cursorDart: "Охота на курсор"
         case .typing: "Тихая компания"
         case .greeting: "Встреча хозяина"
+        case .appSwitch: "Смена приложения"
         case .automatic(let choice, _, _): "\(choice.title) · самостоятельно"
         }
     }
@@ -134,6 +135,8 @@ struct BehaviorView: View {
         case .cursorDart: return "Курсор мелькнул рядом с мордочкой"
         case .typing: return "Хозяин печатает. Полежу рядом"
         case .greeting: return "Хозяин вернулся. Пойду поздороваюсь"
+        case .appSwitch(false): return "Что там изменилось?"
+        case .appSwitch(true): return "Пойду посмотрю поближе"
         case .spontaneous(.ball(.lazy)): return "Решил слегка толкнуть мячик"
         case .spontaneous(.ball(.classic)): return "Захотел погонять мячик"
         case .spontaneous(.ball(.kitten)): return "На минутку вспомнил детство"
@@ -225,6 +228,7 @@ extension PetCommand.Animation {
         case .transition: "Садится"
         case .eat: "Ест"
         case .idleClip("blink"): "Моргает"
+        case .idleClip("glance"), .idleClip("loafGlance"): "Поворачивает голову"
         case .idleClip("slowBlink"), .idleClip("loafBlink"): "Медленно моргает"
         case .idleClip("contemplate"): "Смотрит вдаль"
         case .idleClip("longLook"): "Смотрит на тебя"

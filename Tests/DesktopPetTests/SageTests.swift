@@ -5,6 +5,35 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+@Test func workspaceActivationTriggersAGlanceOnlyForAnotherRegularApp() throws {
+    _ = NSApplication.shared
+    let overlay = try Overlay(now: PetController.EventTime.noon)
+    let controller = try #require(overlay.scene.controller)
+    overlay.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification))
+    defer {
+        overlay.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        overlay.scene.view?.window?.orderOut(nil)
+    }
+    let workspace = NSWorkspace.shared
+    func activate(_ app: NSRunningApplication) {
+        workspace.notificationCenter.post(
+            name: NSWorkspace.didActivateApplicationNotification, object: workspace,
+            userInfo: [NSWorkspace.applicationUserInfoKey: app])
+    }
+    activate(.current)
+    #expect(controller.currentBehavior().animation == .pose(.sit))
+    let other = try #require(
+        workspace.runningApplications.first {
+            $0.activationPolicy == .regular && $0 != .current
+        })
+    activate(other)
+    #expect(controller.currentBehavior().animation == .idleClip("glance"))
+    #expect(overlay.scene.pet.pendingFrame != nil && !controller.needsUpdate)
+}
+
+@MainActor
 @Test func onlyLingeringOnTheCatTriggersOneBlinkAndPettingStillWorks() throws {
     _ = NSApplication.shared
     let pet = try PetSprite()
@@ -52,9 +81,13 @@ import Testing
     let view = SKView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
     view.presentScene(scene)
     defer { view.presentScene(nil) }
-    for name in BehaviorSnapshot.Sage.allCases.map(\.rawValue) + ["loafBlink"] {
+    let gestures = ["loafBlink", "glance", "loafGlance"]
+    for name in BehaviorSnapshot.Sage.allCases.map(\.rawValue) + gestures {
         let clip = try #require(pet.manifest.clips[name])
-        let pose = name == "contemplate" || name == "loafBlink" ? "loaf" : "sit"
+        let pose = name == "contemplate" || name.hasPrefix("loaf") ? "loaf" : "sit"
+        if name == "glance" || name == "loafGlance" {
+            #expect(clip.frames.reduce(0) { $0 + $1.ms } <= 2000)
+        }
         let base = try #require(pet.manifest.clips[pose]?.frames.first?.index)
         #expect(!clip.loop && clip.frames.first?.index == base && clip.frames.last?.index == base)
         var finished = false

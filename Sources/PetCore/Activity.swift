@@ -22,7 +22,7 @@ struct Activity {
         case ball(BallStep)
         case pounce(Pounce)
         case loaf(seconds: Double)
-        case loafBlink
+        case loafBlink, glance, loafGlance
         case hide(Hiding)
         case idleClip(String)
         case habit(BehaviorSnapshot.Habit)
@@ -40,6 +40,8 @@ struct Activity {
             case .pounce: .pose(.pounce)
             case .loaf: .pose(.loaf)
             case .loafBlink: .idleClip("loafBlink")
+            case .glance: .idleClip("glance")
+            case .loafGlance: .idleClip("loafGlance")
             case .hide(let hiding): hiding.animation
             case .idleClip(let name): .idleClip(name)
             case .habit(let gesture): .idleClip(gesture.rawValue)
@@ -70,6 +72,11 @@ struct Activity {
     var next: Activity? {
         guard let first = remaining.first else { return nil }
         return Activity(priority, first, then: remaining.dropFirst(), sage: isSage)
+    }
+
+    /// После короткого жеста возвращаемся к оставшейся части отдыха.
+    func inserting(_ gesture: Step) -> Activity {
+        Activity(priority, gesture, then: [step] + remaining, sage: isSage)
     }
 
     var isHiding: Bool {
@@ -117,7 +124,9 @@ struct Activity {
         switch step {
         case .ball(.search), .ball(.carry), .ball(.chase), .ball(.pursue), .ball(.fetch):
             return request == .meal
-        case .ball, .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .purr, .hunt: return true
+        case .ball, .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .glance, .loafGlance,
+            .purr, .hunt:
+            return true
         case .walk where request == .play: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
             // Зов к миске сохраняет текущий подъём или меняет цель прямо на ходу.

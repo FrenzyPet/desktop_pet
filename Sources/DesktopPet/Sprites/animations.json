@@ -782,6 +782,28 @@
         { "index": 0, "ms": 50 }
       ]
     },
+    "glance": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 100 },
+        { "index": 126, "ms": 150 },
+        { "index": 125, "ms": 110 },
+        { "index": 124, "ms": 1010 },
+        { "index": 125, "ms": 140 },
+        { "index": 126, "ms": 160 },
+        { "index": 0, "ms": 110 }
+      ]
+    },
+    "loafGlance": {
+      "loop": false,
+      "frames": [
+        { "index": 3, "ms": 140 },
+        { "index": 131, "ms": 180 },
+        { "index": 128, "ms": 1150 },
+        { "index": 131, "ms": 210 },
+        { "index": 3, "ms": 120 }
+      ]
+    },
     "slowBlink": {
       "loop": false,
       "frames": [
