@@ -39,7 +39,7 @@ struct PetStatus: Equatable {
 
 struct StatusView: View {
     var status: PetStatus
-    let portrait: CGImage?
+    var portrait: CGImage?
     let controller: PetController
     let close: () -> Void
 

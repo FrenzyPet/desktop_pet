@@ -13,6 +13,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private let view = OverlayView()
     private weak var statusButton: NSView?
     let statusPopover = NSPopover()
+    private(set) var settingsPanel: NSPanel?
     private(set) var behaviorPanel: NSPanel?
     private(set) var statusClickMonitor: Any?
     let scene: OverlayScene
@@ -64,6 +65,9 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             ).target = self
             menu.addItem(
                 withTitle: ballTitle, action: #selector(toggleBall(_:)), keyEquivalent: ""
+            ).target = self
+            menu.addItem(
+                withTitle: "Настройки", action: #selector(showSettings), keyEquivalent: ","
             ).target = self
             menu.addItem(
                 withTitle: "Отладка Сенеки", action: #selector(showBehavior), keyEquivalent: ""
@@ -124,6 +128,30 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         scene.controller?.feed()
     }
 
+    @objc private func showSettings() {
+        if let settingsPanel {
+            settingsPanel.makeKeyAndOrderFront(nil)
+            return
+        }
+        let settings = SettingsView(
+            preview: AppearancePreview(pet: scene.pet),
+            apply: { [weak self] preview in
+                guard let self else { return }
+                scene.pet.applyAppearance(of: preview)
+                if let host = statusPopover.contentViewController
+                    as? NSHostingController<StatusView>
+                {
+                    host.rootView.portrait = scene.pet.portrait
+                }
+                settingsPanel?.close()
+            },
+            cancel: { [weak self] in self?.settingsPanel?.close() })
+        let panel = makePanel(
+            title: "Настройки Сенеки", host: NSHostingController(rootView: settings))
+        settingsPanel = panel
+        panel.makeKeyAndOrderFront(nil)
+    }
+
     @objc private func showBehavior() {
         guard let controller = scene.controller else { return }
         // Пока кот скрыт, без автосохранения могло не прийти ни одного события.
@@ -135,17 +163,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         let host = NSHostingController(
             rootView: BehaviorView(
                 snapshot: snapshot, say: controller.showSaying, run: controller.startActivity))
-        host.view.setFrameSize(host.view.fittingSize)
-        let panel = NSPanel(
-            contentRect: host.view.bounds,
-            styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
-        panel.title = "Отладка Сенеки"
-        panel.isFloatingPanel = true
-        panel.hidesOnDeactivate = false
-        panel.isReleasedWhenClosed = false
-        panel.contentViewController = host
-        panel.delegate = self
-        panel.center()
+        let panel = makePanel(title: "Отладка Сенеки", host: host)
         behaviorPanel = panel
         controller.onBehaviorChange = { [weak host] snapshot in
             guard let host, host.rootView.snapshot != snapshot else { return }
@@ -154,10 +172,28 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         panel.orderFrontRegardless()
     }
 
+    private func makePanel(title: String, host: NSViewController) -> NSPanel {
+        host.view.setFrameSize(host.view.fittingSize)
+        let panel = NSPanel(
+            contentRect: host.view.bounds,
+            styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.title = title
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.contentViewController = host
+        panel.delegate = self
+        panel.center()
+        return panel
+    }
+
     func windowWillClose(_ notification: Notification) {
-        guard notification.object as? NSPanel === behaviorPanel else { return }
-        scene.controller?.onBehaviorChange = nil
-        behaviorPanel = nil
+        guard let panel = notification.object as? NSPanel else { return }
+        if panel === settingsPanel { settingsPanel = nil }
+        if panel === behaviorPanel {
+            scene.controller?.onBehaviorChange = nil
+            behaviorPanel = nil
+        }
     }
 
     @objc private func showStatus() {
@@ -312,6 +348,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     func applicationWillTerminate(_ notification: Notification) {
         statusPopover.close()
+        settingsPanel?.close()
         behaviorPanel?.close()
         stopMonitoringMouse()
         scene.controller?.terminate()
