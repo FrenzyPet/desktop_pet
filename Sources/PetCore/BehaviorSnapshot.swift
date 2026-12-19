@@ -31,7 +31,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
         case spontaneous(Candidate)
         case manual(Candidate)
         case hiding(HidingReason)
-        case cursorDart, sharedBall
+        case cursorDart, sharedBall, typing
     }
 
     public enum HidingReason: Equatable, Sendable {

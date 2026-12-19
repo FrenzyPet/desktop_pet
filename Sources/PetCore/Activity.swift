@@ -167,10 +167,24 @@ struct Activity {
                 .quiet, .transition(from: .sit, to: .loaf),
                 then: [.sage(scene), .transition(from: .loaf, to: .sit)], sage: true)
         }
-        guard let path else { return Activity(.quiet, .sage(scene), sage: true) }
+        return visit(path, then: .sage(scene))
+    }
+
+    static let companyInterval = 5.0
+
+    static func keepCompany(_ path: Walk?) -> Activity {
+        visit(
+            path, then: .transition(from: .sit, to: .loaf),
+            remaining: [.loaf(seconds: companyInterval), .transition(from: .loaf, to: .sit)])
+    }
+
+    private static func visit(
+        _ path: Walk?, then first: Step, remaining: ArraySlice<Step> = []
+    ) -> Activity {
+        guard let path else { return Activity(.quiet, first, then: remaining, sage: true) }
         return Activity(
             .quiet, .transition(from: .sit, to: .walk),
-            then: [.walk(path), .transition(from: .walk, to: .sit), .sage(scene)], sage: true)
+            then: [.walk(path), .transition(from: .walk, to: .sit), first] + remaining, sage: true)
     }
 
     static func stroll(_ path: Walk, loafFor seconds: Double? = nil) -> Activity {

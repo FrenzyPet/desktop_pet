@@ -120,6 +120,7 @@ struct BehaviorView: View {
         case .hiding: "Прятки · самостоятельно"
         case .sharedBall: "Совместная игра"
         case .cursorDart: "Охота на курсор"
+        case .typing: "Тихая компания"
         case .automatic(let choice, _, _): "\(choice.title) · самостоятельно"
         }
     }
@@ -130,6 +131,7 @@ struct BehaviorView: View {
         case .manual: return "Сравнение оценок пропущено"
         case .sharedBall: return "Хозяин взял мячик"
         case .cursorDart: return "Курсор мелькнул рядом с мордочкой"
+        case .typing: return "Хозяин печатает. Полежу рядом"
         case .spontaneous(.ball(.lazy)): return "Решил слегка толкнуть мячик"
         case .spontaneous(.ball(.classic)): return "Захотел погонять мячик"
         case .spontaneous(.ball(.kitten)): return "На минутку вспомнил детство"
