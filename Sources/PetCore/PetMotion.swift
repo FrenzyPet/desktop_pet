@@ -317,14 +317,18 @@ struct PetMotion {
 
     mutating func glance() {
         let response: Activity
+        let sitting: Bool
         switch state {
-        case .sitting: response = Activity(.quiet, .glance, sage: true)
+        case .sitting:
+            response = Activity(.quiet, .glance, sage: true)
+            sitting = true
         case .acting(let activity):
             guard case .loaf = activity.step else { return }
             response = activity.inserting(.loafGlance)
+            sitting = false
         default: return
         }
-        guard brain?.beginGlance() == true else { return }
+        guard brain?.beginGlance(replacingDecision: sitting) == true else { return }
         state = .acting(response)
     }
 

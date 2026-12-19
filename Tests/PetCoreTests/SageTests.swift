@@ -123,7 +123,7 @@ private struct Scene {
         return
     }
     try #require(scene.send(.applicationChanged, after: 3).first == .play(loafGlance))
-    #expect(scene.pet.restingPose == .loaf)
+    #expect(scene.pet.restingPose == .loaf && scene.snapshot.lastDecision == .manual(.settle))
     #expect(!scene.pet.needsCursor(for: .animationFinished(loafGlance)))
     var hovered = scene
     #expect(hovered.send(.hover).first == .play(loafBlink))

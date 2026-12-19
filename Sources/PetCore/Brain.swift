@@ -226,10 +226,11 @@ struct Brain {
             ? .contemplate : nil
     }
 
-    mutating func beginGlance() -> Bool {
+    /// Взгляд из буханки не заменяет причину отдыха, ради которого Сенека лёг.
+    mutating func beginGlance(replacingDecision: Bool) -> Bool {
         guard glanceCooldown == 0 else { return false }
         glanceCooldown = temperament.glanceBreak
-        lastDecision = .appSwitch(visiting: false)
+        if replacingDecision { lastDecision = .appSwitch(visiting: false) }
         return true
     }
 
