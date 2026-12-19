@@ -449,6 +449,8 @@ public struct PetSimulation {
         }
 
         if hasStarted && !isSuspended {
+            // Сенека ныряет в ответ на курсор сразу или после показа ушек.
+            if ownerWasAway && motion.isDucking { ownerWasAway = false }
             if !isTyping { motion.endCompanyApproach() }
             motion.syncRoutine(
                 sleeping: sleep.isSleeping, lunch: expectsLunch,

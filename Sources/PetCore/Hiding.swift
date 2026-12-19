@@ -34,6 +34,7 @@ struct Hiding {
 
     var animation: PetCommand.Animation { clip.map { .idleClip($0.rawValue) } ?? .pose(.hide) }
     var watchesCursor: Bool { clip == .peekEars || clip == .peek || clip == .duck }
+    var isDucking: Bool { clip == .duck }
 
     mutating func advance(by seconds: Double) {
         guard seconds.isFinite, seconds > 0 else { return }

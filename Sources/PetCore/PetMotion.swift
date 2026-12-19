@@ -101,6 +101,7 @@ struct PetMotion {
     }
 
     var watchesCursor: Bool { shelter?.watchesCursor == true }
+    var isDucking: Bool { shelter?.isDucking == true }
     var inShelter: Bool { shelter != nil }
 
     /// Короткие вставки скрывают взгляд, но не заканчивают отдых на месте.
