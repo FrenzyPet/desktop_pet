@@ -181,6 +181,10 @@ struct Activity {
 
     static let companyInterval = 5.0
 
+    static func greet(_ path: Walk?) -> Activity {
+        visit(path, then: .habit(.stretch), remaining: [.sage(.slowBlink)])
+    }
+
     static func keepCompany(_ path: Walk?) -> Activity {
         visit(
             path, then: .transition(from: .sit, to: .loaf),

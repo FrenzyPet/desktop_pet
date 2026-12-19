@@ -193,6 +193,11 @@ struct Brain {
         if choice == .zoomies { zoomiesCooldown = temperament.zoomiesBreak }
     }
 
+    private func canVisit(distance: Double?, untilPhaseChange: Double) -> Bool {
+        guard let distance, visitCooldown == 0 else { return false }
+        return untilPhaseChange >= temperament.sageWindow + distance / Walk.speed
+    }
+
     func sageChoice(
         needs: Needs, mood: Mood, localHour: Int, userIdle: Double,
         distance: Double?, untilPhaseChange: Double, using rng: inout some RandomNumberGenerator
@@ -201,22 +206,33 @@ struct Brain {
             untilPhaseChange >= temperament.sageWindow
         else { return nil }
         let present = (0..<temperament.ownerAwayAfter).contains(userIdle)
-        let canVisit =
-            present && visitCooldown == 0
-            && distance.map { untilPhaseChange >= temperament.sageWindow + $0 / Walk.speed } == true
+        let visit = present && canVisit(distance: distance, untilPhaseChange: untilPhaseChange)
         // Ласка и еда зависят от хозяина. Отдыхом Сенека распоряжается сам.
         // Запущенный кот уже не просит, а держится в стороне.
         if needs.satiety <= Mood.hungryThreshold || needs.mood <= Mood.boredThreshold {
-            return canVisit && requestCooldown == 0 && recent != .meal && mood != .aloof
+            return visit && requestCooldown == 0 && recent != .meal && mood != .aloof
                 ? .request : nil
         }
         guard sageCooldown == 0, mood != .aloof, mood != .hungry else { return nil }
-        if canVisit && Double.random(in: 0..<1, using: &rng) < temperament.observationChance {
+        if visit && Double.random(in: 0..<1, using: &rng) < temperament.observationChance {
             return .observe
         }
         if Double.random(in: 0..<1, using: &rng) < temperament.longLookChance { return .longLook }
         return Double.random(in: 0..<1, using: &rng) < temperament.contemplationChance
             ? .contemplate : nil
+    }
+
+    mutating func beginGreeting(distance: Double, mood: Mood, untilPhaseChange: Double) -> Bool {
+        guard mood != .aloof, mood != .hungry, mood != .sleepy, blinkCooldown == 0,
+            canVisit(distance: distance, untilPhaseChange: untilPhaseChange)
+        else { return false }
+        reset()
+        lastDecision = .greeting
+        visitCooldown = temperament.visitBreak
+        sageCooldown = temperament.sageBreak
+        habitCooldown = temperament.habitBreak
+        lastHabit = .stretch
+        return true
     }
 
     /// Даже если подойти нельзя, можно тихо устроиться на месте.
@@ -226,8 +242,8 @@ struct Brain {
         reset()
         lastDecision = .typing
         sageCooldown = temperament.sageBreak
-        guard let target, visitCooldown == 0, mood != .aloof,
-            untilPhaseChange >= temperament.sageWindow + abs(target - x) / Walk.speed
+        guard let target, mood != .aloof,
+            canVisit(distance: abs(target - x), untilPhaseChange: untilPhaseChange)
         else { return nil }
         visitCooldown = temperament.visitBreak
         return target
@@ -245,7 +261,7 @@ struct Brain {
         if scene == .request { requestCooldown = temperament.requestBreak }
     }
 
-    mutating func respondToHover() -> Bool {
+    mutating func beginBlink() -> Bool {
         guard blinkCooldown == 0 else { return false }
         blinkCooldown = temperament.blinkBreak
         return true

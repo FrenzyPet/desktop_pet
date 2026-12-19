@@ -64,6 +64,9 @@
   { "occupation": "sage", "event": "longLook", "tone": "ironic", "text": "Смотрю, как ты смотришь на меня." },
   { "occupation": "sage", "event": "observe", "tone": "stoic", "text": "Делай своё. Я посижу рядом." },
   { "occupation": "sage", "event": "observe", "tone": "ironic", "text": "Если что, я за этим слежу." },
+  { "occupation": "sage", "event": "greeting", "tone": "ironic", "text": "Ты вернулся. Я, разумеется, не ждал." },
+  { "occupation": "sage", "event": "greeting", "tone": "stoic", "text": "Хорошо, что ты здесь." },
+  { "occupation": "sage", "event": "greeting", "tone": "ironic", "text": "Я тут грел тебе место." },
 
   { "occupation": "zoomies", "tone": "ironic", "text": "Я всё время здесь сидел." },
   { "occupation": "zoomies", "tone": "ironic", "text": "Это мимо меня пробежало." },

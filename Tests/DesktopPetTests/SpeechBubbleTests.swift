@@ -150,13 +150,35 @@ private struct SpeakingScene {
     }
 
     @discardableResult
-    mutating func send(_ event: WorldEvent, after seconds: Double = 0) -> [String] {
+    mutating func send(
+        _ event: WorldEvent, after seconds: Double = 0, idle: Double = 0, cursor: Double? = nil
+    ) -> [String] {
         let time = LocalTime(date: pet.localTime.date.addingTimeInterval(seconds), zone: .gmt)
-        return pet.handle(event, elapsed: seconds, userIdle: 0, at: time, using: &rng).compactMap {
+        return pet.handle(
+            event, elapsed: seconds, userIdle: idle, cursorX: cursor, at: time, using: &rng
+        ).compactMap {
             if case .say(let text) = $0 { return text }
             return nil
         }
     }
+}
+
+@Test func greetingUsesItsOwnLinesAndTheUsualSpeechPause() throws {
+    var scene = SpeakingScene(needs: Needs())
+    scene.send(.idlePauseFinished, after: 120, idle: 120)
+    scene.send(.animationFinished(.idleClip("blink")))
+    // Уже рядом с курсором, можно поздороваться на месте.
+    let lines = scene.send(.idlePauseFinished, after: 5, cursor: 396)
+    let greeting = try #require(lines.first)
+    #expect(SayingCatalog.lines.contains { $0.event == .greeting && $0.text == greeting })
+    #expect(scene.pet.behavior(localHour: 12).animation == .idleClip("stretch"))
+    #expect(scene.send(.animationFinished(.idleClip("stretch")), after: 3).isEmpty)
+    #expect(scene.pet.behavior(localHour: 12).animation == .idleClip("slowBlink"))
+    scene.send(.animationFinished(.idleClip("slowBlink")), after: 3)
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.pet.behavior(localHour: 12).animation))
+    #expect(scene.send(.idlePauseFinished, after: 5, cursor: 396).isEmpty)
+    #expect(scene.pet.behavior(localHour: 12).animation == .idleClip("stretch"))
 }
 
 @Test func hungerAllowsSpeechOnlyOutsideTheSilentStare() throws {
