@@ -284,7 +284,7 @@ public struct PetSimulation {
             let seconds = idle()
             if expectsLunch { return (seconds, false) }
             let wasAway = ownerWasAway
-            ownerWasAway = seconds.isFinite && seconds >= temperament.ownerAwayAfter
+            ownerWasAway = seconds.isFinite && seconds >= temperament.greetingAfter
             return (seconds, wasAway && (0..<temperament.ownerAwayAfter).contains(seconds))
         default: break
         }

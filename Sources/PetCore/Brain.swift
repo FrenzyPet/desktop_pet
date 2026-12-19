@@ -37,6 +37,7 @@ struct Temperament {
     var lunchHintInterval = (20.0 * 60)...(30.0 * 60)
     var lunchHintWindow = 15.0  // На сценку с миской и ответ хозяина.
     var ownerAwayAfter = 2.0 * 60
+    var greetingAfter = 10.0 * 60
     var hidingDuration = (2.0 * 60)...(4.0 * 60)
     var hidingBreak = 20.0 * 60
     var repeatPettingWindow = 3.0 * 60

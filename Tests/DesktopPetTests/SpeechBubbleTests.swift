@@ -165,7 +165,7 @@ private struct SpeakingScene {
 
 @Test func greetingUsesItsOwnLinesAndTheUsualSpeechPause() throws {
     var scene = SpeakingScene(needs: Needs())
-    scene.send(.idlePauseFinished, after: 120, idle: 120)
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
     scene.send(.animationFinished(.idleClip("blink")))
     // Уже рядом с курсором, можно поздороваться на месте.
     let lines = scene.send(.idlePauseFinished, after: 5, cursor: 396)

@@ -47,9 +47,9 @@ private struct Scene {
 
 @Test func greetingStopsBesideTheOriginalCursorThenStretchesAndBlinks() {
     var scene = Scene()
-    scene.send(.idlePauseFinished, after: 120, idle: 120)
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
     scene.send(.animationFinished(scene.snapshot.animation))
-    scene.send(.idlePauseFinished, after: 5, idle: 125)
+    scene.send(.idlePauseFinished, after: 5, idle: 605)
     #expect(scene.snapshot.lastDecision == nil)
     scene.send(.animationFinished(scene.snapshot.animation))
     #expect(scene.send(.idlePauseFinished, after: 8, cursor: 788).first == .play(stand))
@@ -69,10 +69,22 @@ private struct Scene {
     #expect(scene.snapshot.occupation == .idle)
 }
 
-@Test(arguments: [0, 119.9, -1, Double.infinity, .nan])
-func greetingNeedsAnObservedAbsence(idle: Double) {
+@Test(arguments: [0, 119.9, 120, 599.9, -1, Double.infinity, .nan])
+func greetingNeedsTenMinutesOfObservedInactivity(idle: Double) {
     var scene = Scene()
-    scene.send(.idlePauseFinished, after: 120, idle: idle)
+    scene.send(.idlePauseFinished, after: 600, idle: idle)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    scene.send(.idlePauseFinished, after: 5, cursor: 800)
+    #expect(scene.snapshot.lastDecision == nil)
+}
+
+@Test func greetingStillRequiresRecentInputAfterTenMinutesAway() {
+    var scene = Scene()
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    // Пока Сенека был занят, хозяин вернулся и успел снова отойти.
+    scene.send(.idlePauseFinished, after: 130, cursor: 800, idle: 120)
+    #expect(scene.snapshot.lastDecision == nil)
     scene.send(.animationFinished(scene.snapshot.animation))
     scene.send(.idlePauseFinished, after: 5, cursor: 800)
     #expect(scene.snapshot.lastDecision == nil)
@@ -80,7 +92,7 @@ func greetingNeedsAnObservedAbsence(idle: Double) {
 
 @Test func greetingIsNotSavedForLaterIfTheOwnerReturnsElsewhereOrStartsTyping() {
     var scene = Scene()
-    scene.send(.idlePauseFinished, after: 120, idle: 120)
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
     scene.send(.animationFinished(scene.snapshot.animation))
     var typing = scene
     typing.send(.idlePauseFinished, after: 5, cursor: 800, keyDownCount: 12)
@@ -98,7 +110,7 @@ func greetingNeedsAnObservedAbsence(idle: Double) {
 
 @Test func greetingDoesNotSurviveHidingOrSleep() {
     var scene = Scene()
-    scene.send(.idlePauseFinished, after: 120, idle: 120)
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
     scene.send(.animationFinished(scene.snapshot.animation))
     var hidden = scene
     hidden.send(.suspend)

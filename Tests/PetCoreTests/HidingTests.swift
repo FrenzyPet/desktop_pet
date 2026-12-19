@@ -343,7 +343,7 @@ func senecaDucksOnceAndReachesOnlyIfTheCursorStayedNearby(reply: String, height:
 @Test(arguments: [false, true], [false, true])
 func onlyPlayingAtTheEdgeCancelsTheGreeting(duringEars: Bool, approaches: Bool) throws {
     var game = Game()
-    game.send(.idlePauseFinished, after: 120, idle: 120)
+    game.send(.idlePauseFinished, after: 600, idle: 600)
     game.send(.animationFinished(game.snapshot.animation))
     let remaining = try game.peek()
     let ears = WorldEvent.animationFinished(.idleClip("peekEars"))
