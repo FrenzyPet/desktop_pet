@@ -343,6 +343,16 @@ struct PetMotion {
         state = .acting(response)
     }
 
+    /// Когда печать закончилась в пути, садимся там, куда успели дойти.
+    mutating func endCompanyApproach() {
+        guard case .acting(let activity) = state, activity.approachesForCompany else { return }
+        switch activity.step {
+        case .walk, .transition(from: .walk, to: .sit):
+            state = .acting(Activity(.quiet, .transition(from: .walk, to: .sit), sage: true))
+        default: break
+        }
+    }
+
     private mutating func finishStep() {
         guard case .acting(let activity) = state else { return }
         state = activity.next.map(State.acting) ?? .sitting

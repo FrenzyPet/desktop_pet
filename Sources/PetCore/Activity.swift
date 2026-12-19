@@ -102,6 +102,15 @@ struct Activity {
         return false
     }
 
+    /// Среди визитов к курсору только «Тихая компания» заканчивается буханкой.
+    var approachesForCompany: Bool {
+        guard isSage else { return false }
+        return remaining.contains {
+            if case .transition(from: .sit, to: .loaf) = $0 { return true }
+            return false
+        }
+    }
+
     func canBeInterrupted(by request: Priority) -> Bool {
         guard request > priority else { return false }
         if request == .pickup { return true }

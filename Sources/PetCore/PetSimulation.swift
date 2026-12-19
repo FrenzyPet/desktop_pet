@@ -346,6 +346,12 @@ public struct PetSimulation {
                 facingLeft: left, facingRight: right, vertical: vertical, center: center,
                 hiding: hiding)
         case .animationFinished(let animation):
+            // Если пауза истекла во время посадки, убираем укладывание до смены шага.
+            if !isTyping, animation == previousAnimation,
+                animation == .transition(from: .walk, to: .sit)
+            {
+                motion.endCompanyApproach()
+            }
             // Завершение уже проигранного клипа может прийти во время скрытия.
             switch motion.animationFinished(animation, sleeping: sleep.isSleeping, cursorX: cursor)
             {
@@ -419,6 +425,7 @@ public struct PetSimulation {
         }
 
         if hasStarted && !isSuspended {
+            if !isTyping { motion.endCompanyApproach() }
             motion.syncRoutine(
                 sleeping: sleep.isSleeping, lunch: expectsLunch,
                 immediately: !wasStarted || event == .resume || event == .systemWake)

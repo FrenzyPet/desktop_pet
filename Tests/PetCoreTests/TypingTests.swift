@@ -22,6 +22,22 @@ import Testing
     #expect(!typing.isActive)
 }
 
+@Test func shortTypingSamplesRespectTheRateAndResetAfterAPause() {
+    var typing = TypingActivity()
+    typing.advance(by: 0) { 0 }
+    typing.advance(by: 3) { 4 }
+    typing.advance(by: 3) { 8 }
+    #expect(!typing.isActive)
+    typing.advance(by: 3) { 8 }
+    typing.advance(by: 3) { 14 }
+    #expect(!typing.isActive)
+    typing.advance(by: 3) { 20 }
+    #expect(typing.isActive)
+    typing.advance(by: 3) { 24 }
+    typing.advance(by: 12) { 24 }
+    #expect(!typing.isActive)
+}
+
 private let stand = PetCommand.Animation.transition(from: .sit, to: .walk)
 private let sit = PetCommand.Animation.transition(from: .walk, to: .sit)
 private let lie = PetCommand.Animation.transition(from: .sit, to: .loaf)
@@ -33,9 +49,12 @@ private struct Desk {
     var count: UInt32 = 100
     var snapshot: BehaviorSnapshot { pet.behavior(localHour: pet.localTime.hour) }
 
-    init(pet: PetSimulation = PetSimulation()) {
+    init(pet: PetSimulation = PetSimulation(), width: Double = 1000, center: Double = 500) {
         self.pet = pet
-        send(.place(facingLeft: 48...920, facingRight: 80...952, vertical: 20...400, center: 500))
+        send(
+            .place(
+                facingLeft: 48...(width - 80), facingRight: 80...(width - 48),
+                vertical: 20...400, center: center))
         send(.start(walkingTo: nil))
     }
 
@@ -48,6 +67,45 @@ private struct Desk {
             event, elapsed: seconds, userIdle: 0, keyDownCount: count, cursorX: cursor,
             at: pet.localTime.adding(seconds), using: &rng)
     }
+}
+
+@Test(arguments: [3, 6])
+func steadyTypingSurvivesFrequentSamplesDuringALongWalk(seconds: Int) throws {
+    var desk = Desk(width: 1920, center: 200)
+    desk.send(.idlePauseFinished, after: 6, presses: 12, cursor: 1784)
+    desk.send(.animationFinished(stand))
+    for _ in 0..<(30 / seconds) {
+        desk.send(
+            .frame(delta: Double(seconds)), after: Double(seconds), presses: UInt32(2 * seconds))
+    }
+    desk.send(.frame(delta: 1), after: 1, presses: 2)
+    desk.send(.animationFinished(sit))
+    desk.send(.animationFinished(lie))
+    try #require(desk.snapshot.animation == .pose(.loaf))
+    #expect(desk.pet.isTyping)
+    #expect(desk.send(.cursorDart(x: 1784)).isEmpty)
+    #expect(desk.snapshot.animation == .pose(.loaf))
+}
+
+@Test func endingTypingStopsTheApproachWithoutLyingDown() throws {
+    var desk = Desk(width: 1920, center: 200)
+    desk.send(.idlePauseFinished, after: 4, presses: 12, cursor: 1784)
+    desk.send(.animationFinished(stand))
+    for _ in 0..<4 { desk.send(.frame(delta: 3), after: 3) }
+    try #require(desk.snapshot.animation == .pose(.walk))
+    #expect(desk.send(.frame(delta: 3), after: 3).contains(.play(sit)))
+    #expect(desk.send(.animationFinished(sit)).first == .play(.pose(.sit)))
+    #expect(desk.snapshot.occupation == .idle)
+}
+
+@Test func typingCanEndDuringTheLastStepBeforeLyingDown() throws {
+    var desk = Desk(width: 1920, center: 200)
+    desk.send(.idlePauseFinished, after: 4, presses: 12, cursor: 992)
+    desk.send(.animationFinished(stand))
+    desk.send(.frame(delta: 14.5), after: 14.5)
+    try #require(desk.snapshot.animation == sit)
+    #expect(desk.send(.animationFinished(sit), after: 0.5).first == .play(.pose(.sit)))
+    #expect(desk.snapshot.occupation == .idle)
 }
 
 @Test func typingLeadsToOneApproachAndQuietRestAcrossShortPauses() {
