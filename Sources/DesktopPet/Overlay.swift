@@ -138,6 +138,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             apply: { [weak self] preview in
                 guard let self else { return }
                 scene.pet.applyAppearance(of: preview)
+                scene.controller?.saveNow()
                 if let host = statusPopover.contentViewController
                     as? NSHostingController<StatusView>
                 {

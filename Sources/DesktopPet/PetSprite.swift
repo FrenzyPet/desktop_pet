@@ -77,6 +77,7 @@ final class PetSprite: SKSpriteNode {
 
     let manifest: AnimationManifest
     let bowl = FoodBowl()
+    private(set) var palette: SpritePalette?
     private(set) var coat: String?
     private(set) var eyes: String?
     // Номера добавленных кадров взгляда и хвоста относятся только к своему листу.
@@ -126,6 +127,7 @@ final class PetSprite: SKSpriteNode {
         try self.init(
             manifest: manifest, image: loadImage(manifest.sheet),
             colors: palette.replacements(coat: coat, eyes: eyes))
+        self.palette = palette
         self.coat = coat
         self.eyes = eyes
         let names = manifest.clips.values.flatMap { $0.frames.compactMap(\.overlay) }

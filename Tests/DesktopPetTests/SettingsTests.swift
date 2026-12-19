@@ -42,16 +42,21 @@ private func pixels(_ image: CGImage?) throws -> Data {
     #expect(host.view.bounds.width >= host.view.fittingSize.width)
     #expect(host.view.bounds.height >= host.view.fittingSize.height)
     #expect(try pixels(preview.image) == pixels(pet.portrait))
+    let palette = try #require(pet.palette)
+    #expect(Set(SettingsView.coats.map(\.key)) == Set(palette.coats.keys))
+    #expect(Set(SettingsView.eyes.map(\.key)) == Set(palette.eyes.keys))
+    #expect(palette.coats.values.allSatisfy { $0["fur"] != nil })
     var images = Set<Data>()
-    for coat in ["silver", "ginger"] {
+    for coat in SettingsView.coats.map(\.key) {
         preview.select(coat: coat)
-        for eyes in ["green", "amber"] {
+        for eyes in SettingsView.eyes.map(\.key) {
             preview.select(eyes: eyes)
             #expect(preview.pet.coat == coat && preview.pet.eyes == eyes)
             images.insert(try pixels(preview.image))
         }
     }
-    #expect(images.count == 4)
+    #expect(images.count == palette.coats.count * palette.eyes.count)
+    preview.select(coat: "ginger", eyes: "amber")
     #expect(try openSettings(overlay) === host)
     #expect(pet.coat == "silver" && pet.eyes == "green")
     #expect(pet.texture === original)
@@ -102,6 +107,9 @@ private func pixels(_ image: CGImage?) throws -> Data {
     let before = try pixels(status.rootView.portrait)
     view.isPaused = true
     settings.apply(preview)
+    let applied = try #require(try store.load())
+    #expect(applied.coat == "silver" && applied.eyes == "green")
+    #expect(applied.sleep.isSleeping)
     #expect(overlay.settingsPanel == nil && !view.isPaused)
     #expect(controller.simulation.isNapping && controller.simulation.timeUntilTransition == wake)
     #expect(pet.position == position && pet.pendingFrame === breath)
@@ -133,4 +141,54 @@ private func pixels(_ image: CGImage?) throws -> Data {
     pet.tail = nil
     preview.tail = nil
     #expect(pet.texture === preview.texture && pet.texture !== tail)
+}
+
+@MainActor
+@Test func applyingWhileHiddenSavesCurrentTimeAndShowsNewColorsOnResume() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    var time = 0.0
+    let overlay = try Overlay(store: store, now: { .init(total: time, awake: time) })
+    let scene = overlay.scene
+    let controller = try #require(scene.controller)
+    let menu = overlay.makeMenu()
+    overlay.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification))
+    defer {
+        overlay.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        scene.view?.window?.orderOut(nil)
+    }
+    let toggle = menu.indexOfItem(withTitle: "Спрятать Сенеку")
+    try #require(toggle >= 0)
+    menu.performActionForItem(at: toggle)
+    time = 25
+    let settings = try openSettings(overlay).rootView
+    settings.preview.select(eyes: "green")
+    settings.apply(settings.preview.pet)
+    let saved = try #require(try store.load())
+    #expect(saved.savedAt == PetController.EventTime.noon().local.date.addingTimeInterval(time))
+    #expect(saved.coat == "ginger" && saved.eyes == "green")
+    #expect(controller.simulation.isSuspended && scene.view == nil)
+    menu.performActionForItem(at: toggle)
+    #expect(!controller.simulation.isSuspended && scene.view != nil)
+    #expect(try pixels(scene.pet.portrait) == pixels(settings.preview.image))
+}
+
+@MainActor
+@Test func applyingColorsLeavesUnreadableSaveAlone() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let original = Data("{".utf8)
+    try original.write(to: url)
+    let overlay = try Overlay(store: PetStore(url: url))
+    defer { overlay.settingsPanel?.close() }
+    let settings = try openSettings(overlay).rootView
+    settings.preview.select(coat: "silver")
+    settings.apply(settings.preview.pet)
+    #expect(overlay.scene.pet.coat == "silver")
+    #expect(try Data(contentsOf: url) == original)
 }

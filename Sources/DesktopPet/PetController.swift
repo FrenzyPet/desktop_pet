@@ -133,12 +133,17 @@ final class PetController {
     private func scheduleAutosave() {
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
-            send(.autosave)
-            save()
+            saveNow()
             scheduleAutosave()
         }
         pendingAutosave = work
         schedule(60, work)
+    }
+
+    func saveNow() {
+        guard store != nil else { return }
+        send(.autosave)
+        save()
     }
 
     private func save() {

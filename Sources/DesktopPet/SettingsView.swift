@@ -30,6 +30,9 @@ final class AppearancePreview {
 }
 
 struct SettingsView: View {
+    static let coats = [(key: "ginger", title: "Рыжий"), (key: "silver", title: "Серебристый")]
+    static let eyes = [(key: "amber", title: "Янтарные"), (key: "green", title: "Зелёные")]
+
     @Bindable var preview: AppearancePreview
     let apply: (PetSprite) -> Void
     let cancel: () -> Void
@@ -40,32 +43,20 @@ struct SettingsView: View {
             Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                 GridRow {
                     Text("Окрас").gridColumnAlignment(.leading)
-                    choice(
-                        "Рыжий", Color(red: 0.87, green: 0.56, blue: 0.33),
-                        preview.pet.coat == "ginger"
-                    ) {
-                        preview.select(coat: "ginger")
-                    }
-                    choice(
-                        "Серебристый", Color(red: 0.63, green: 0.68, blue: 0.77),
-                        preview.pet.coat == "silver"
-                    ) {
-                        preview.select(coat: "silver")
+                    ForEach(Self.coats, id: \.key) { coat in
+                        let fur = preview.pet.palette?.coats[coat.key]?["fur"]
+                        choice(coat.title, fur, preview.pet.coat == coat.key) {
+                            preview.select(coat: coat.key)
+                        }
                     }
                 }
                 GridRow {
                     Text("Глаза")
-                    choice(
-                        "Янтарные", Color(red: 1, green: 0.8, blue: 0.32),
-                        preview.pet.eyes == "amber"
-                    ) {
-                        preview.select(eyes: "amber")
-                    }
-                    choice(
-                        "Зелёные", Color(red: 0.34, green: 0.89, blue: 0.62),
-                        preview.pet.eyes == "green"
-                    ) {
-                        preview.select(eyes: "green")
+                    ForEach(Self.eyes, id: \.key) { eyes in
+                        let iris = preview.pet.palette?.eyes[eyes.key]
+                        choice(eyes.title, iris, preview.pet.eyes == eyes.key) {
+                            preview.select(eyes: eyes.key)
+                        }
                     }
                 }
             }
@@ -84,13 +75,18 @@ struct SettingsView: View {
     }
 
     private func choice(
-        _ title: String, _ color: Color, _ selected: Bool, action: @escaping () -> Void
+        _ title: String, _ hex: String?, _ selected: Bool, action: @escaping () -> Void
     ) -> some View {
         let border = RoundedRectangle(cornerRadius: 9)
         return Button(action: action) {
             HStack(spacing: 7) {
-                Circle().fill(color).frame(width: 14, height: 14)
-                    .overlay(Circle().strokeBorder(.black.opacity(0.12)))
+                if let hex, let rgb = UInt32(hex, radix: 16) {
+                    let color = Color(
+                        .sRGB, red: Double(rgb >> 16) / 255, green: Double(rgb >> 8 & 255) / 255,
+                        blue: Double(rgb & 255) / 255)
+                    Circle().fill(color).frame(width: 14, height: 14)
+                        .overlay(Circle().strokeBorder(.black.opacity(0.12)))
+                }
                 Text(title)
                 Spacer(minLength: 0)
                 Image(systemName: "checkmark").font(.caption.bold())
