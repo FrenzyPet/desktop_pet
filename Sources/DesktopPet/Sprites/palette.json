@@ -27,6 +27,9 @@
   },
   "eyes": {
     "amber": "FFCB52",
-    "green": "57E49D"
+    "green": "57E49D",
+    "gold": "FFEC32",
+    "copper": "EF783C",
+    "blue": "59BAFF"
   }
 }

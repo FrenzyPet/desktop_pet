@@ -93,7 +93,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
     let position = pet.position
     let settings = try openSettings(overlay).rootView
     defer { overlay.settingsPanel?.close() }
-    settings.preview.select(coat: "silver", eyes: "green")
+    settings.preview.select(coat: "silver", eyes: "blue")
     let preview = settings.preview.pet
     let panel = NSPanel(
         contentRect: CGRect(x: 300, y: 400, width: 30, height: 24),
@@ -108,7 +108,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
     view.isPaused = true
     settings.apply(preview)
     let applied = try #require(try store.load())
-    #expect(applied.coat == "silver" && applied.eyes == "green")
+    #expect(applied.coat == "silver" && applied.eyes == "blue")
     #expect(applied.sleep.isSleeping)
     #expect(overlay.settingsPanel == nil && !view.isPaused)
     #expect(controller.simulation.isNapping && controller.simulation.timeUntilTransition == wake)
@@ -119,7 +119,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
     #expect(try pixels(status.rootView.portrait) == pixels(preview.portrait))
     overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     let restored = try Overlay(store: store)
-    #expect(restored.scene.pet.coat == "silver" && restored.scene.pet.eyes == "green")
+    #expect(restored.scene.pet.coat == "silver" && restored.scene.pet.eyes == "blue")
 }
 
 @MainActor
@@ -166,11 +166,11 @@ private func pixels(_ image: CGImage?) throws -> Data {
     menu.performActionForItem(at: toggle)
     time = 25
     let settings = try openSettings(overlay).rootView
-    settings.preview.select(eyes: "green")
+    settings.preview.select(eyes: "gold")
     settings.apply(settings.preview.pet)
     let saved = try #require(try store.load())
     #expect(saved.savedAt == PetController.EventTime.noon().local.date.addingTimeInterval(time))
-    #expect(saved.coat == "ginger" && saved.eyes == "green")
+    #expect(saved.coat == "ginger" && saved.eyes == "gold")
     #expect(controller.simulation.isSuspended && scene.view == nil)
     menu.performActionForItem(at: toggle)
     #expect(!controller.simulation.isSuspended && scene.view != nil)

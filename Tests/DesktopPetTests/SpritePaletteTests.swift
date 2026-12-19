@@ -3,6 +3,20 @@ import Testing
 
 @testable import DesktopPet
 
+private func rgba(_ frame: CGImage) throws -> [UInt32] {
+    let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+    var pixels = [UInt32](repeating: 0, count: frame.width * frame.height)
+    try pixels.withUnsafeMutableBytes { bytes in
+        let context = try #require(
+            CGContext(
+                data: bytes.baseAddress, width: frame.width, height: frame.height,
+                bitsPerComponent: 8, bytesPerRow: frame.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(frame, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
+    }
+    return pixels.map { $0.bigEndian }
+}
+
 @MainActor
 @Test(arguments: ["sit", "loaf", "walk", "held", "fall", "land"])
 func coatAndEyesAreIndependent(clip: String) throws {
@@ -13,17 +27,7 @@ func coatAndEyesAreIndependent(clip: String) throws {
         try pet.play(clip)
         if following { pet.look = .init(x: -1, y: 1, ear: -1) }
         let frame = try #require(pet.texture?.cgImage())
-        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
-        var pixels = [UInt32](repeating: 0, count: frame.width * frame.height)
-        try pixels.withUnsafeMutableBytes { bytes in
-            let context = try #require(
-                CGContext(
-                    data: bytes.baseAddress, width: frame.width, height: frame.height,
-                    bitsPerComponent: 8, bytesPerRow: frame.width * 4, space: space,
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(frame, in: CGRect(x: 0, y: 0, width: frame.width, height: frame.height))
-        }
-        return pixels.map { $0.bigEndian }
+        return try rgba(frame)
     }
 
     let original = try pixels()
@@ -47,6 +51,50 @@ func coatAndEyesAreIndependent(clip: String) throws {
         // В каждом глазу 4×3 пикселя, из них 2×2 занимает зрачок с бликом.
         #expect(listening.count { $0 == 0x57E4_9DFF } == 16)
         #expect(!listening.contains(0xFFCB_52FF))
+    }
+}
+
+@MainActor
+@Test(arguments: ["ginger", "silver"])
+func eyeColorFollowsCursorAndPupilDilation(coat: String) throws {
+    let base = try PetSprite(coat: coat)
+    let palette = try #require(base.palette)
+    let names = ["amber", "green", "gold", "copper", "blue"]
+    #expect(Set(names.compactMap { palette.eyes[$0] }).count == names.count)
+
+    func frames(_ pet: PetSprite) throws -> [[UInt32]] {
+        var result: [[UInt32]] = []
+        for pose in ["sit", "loaf"] {
+            try pet.play(pose)
+            for x in -1...1 {
+                for y in -1...1 {
+                    pet.look = .init(x: x, y: y, ear: x)
+                    result.append(try rgba(#require(pet.texture?.cgImage())))
+                }
+            }
+        }
+        // При охоте зрачки меняются в самих кадрах спрайт-листа.
+        var seen = Set<Int>()
+        for name in ["stalk", "stalkLoaf", "wiggle", "pounce"] {
+            let clip = try #require(pet.manifest.clips[name])
+            for frame in clip.frames where seen.insert(frame.index).inserted {
+                result.append(try rgba(pet.image(for: frame)))
+            }
+        }
+        return result
+    }
+
+    let original = try frames(base)
+    let amber: UInt32 = 0xFFCB_52FF
+    #expect(original.allSatisfy { $0.contains(amber) })
+    for name in names where name != palette.baseEyes {
+        let hex = try #require(palette.eyes[name])
+        let target = try #require(UInt32(hex, radix: 16)) << 8 | 255
+        let actual = try frames(PetSprite(coat: coat, eyes: name))
+        for (index, pixels) in original.enumerated() {
+            let expected = pixels.map { $0 == amber ? target : $0 }
+            #expect(actual[index] == expected, "Глаза \(name), кадр \(index)")
+        }
     }
 }
 
