@@ -108,8 +108,8 @@ struct PetMotion {
     var restingPose: PetCommand.Pose? {
         if case .sitting = state { return .sit }
         switch step {
-        case .idleClip, .sage(.slowBlink): return .sit
-        case .loaf, .loafBlink: return .loaf
+        case .idleClip, .sage(.slowBlink), .glance: return .sit
+        case .loaf, .loafBlink, .loafGlance: return .loaf
         default: return nil
         }
     }
@@ -315,6 +315,33 @@ struct PetMotion {
         state = .acting(.hunt(from: pose, direction: direction, jump: jump))
     }
 
+    mutating func glance() {
+        let response: Activity
+        switch state {
+        case .sitting: response = Activity(.quiet, .glance, sage: true)
+        case .acting(let activity):
+            guard case .loaf = activity.step else { return }
+            response = activity.inserting(.loafGlance)
+        default: return
+        }
+        guard brain?.beginGlance() == true else { return }
+        state = .acting(response)
+    }
+
+    mutating func visitAfterGlance(
+        cursorX: Double, localHour: Int, userIdle: Double, untilPhaseChange: Double,
+        using rng: inout some RandomNumberGenerator
+    ) {
+        // Если курсор прямо над котом, ради короткого взгляда не отходим в сторону.
+        guard let target = seat(near: cursorX),
+            abs(target - cursorX) < abs(x - cursorX),
+            brain?.visitAfterGlance(
+                distance: abs(target - x), localHour: localHour, userIdle: userIdle,
+                untilPhaseChange: untilPhaseChange, using: &rng) == true
+        else { return }
+        state = .acting(.sage(.observe, path: approach(target)))
+    }
+
     /// Медленно моргает только кот, у которого всё в порядке.
     mutating func hover(mood: Mood) {
         guard mood != .aloof, mood != .hungry else { return }
@@ -324,17 +351,16 @@ struct PetMotion {
             response = .sage(.slowBlink)
         case .acting(let activity):
             switch activity.step {
-            case .loaf(let remaining):
-                response = Activity(
-                    .quiet, .loafBlink,
-                    then: [
-                        .loaf(seconds: remaining), .transition(from: .loaf, to: .sit),
-                    ], sage: activity.isSage)
+            case .loaf:
+                response = activity.inserting(.loafBlink)
+            case .loafGlance:
+                guard let rest = activity.next else { return }
+                response = rest.inserting(.loafBlink)
             case .sage(.contemplate):
                 response = Activity(
                     .quiet, .loafBlink, then: [.transition(from: .loaf, to: .sit)], sage: true)
             // Просьбу закрывают только еда, ласка или конец взгляда.
-            case .idleClip, .sage(.longLook), .sage(.observe):
+            case .idleClip, .glance, .sage(.longLook), .sage(.observe):
                 response = .sage(.slowBlink)
             default: return
             }
@@ -385,6 +411,12 @@ struct PetMotion {
     /// При запуске и после паузы сразу показываем актуальную позу.
     /// Пропущенное пробуждение не доигрываем. Еда, перенос и прогулка сохраняются.
     mutating func syncRoutine(sleeping: Bool, lunch: Bool, immediately: Bool) {
+        if immediately || sleeping || lunch {
+            switch step {
+            case .glance, .loafGlance: finishStep()
+            default: break
+            }
+        }
         if immediately || sleeping || lunch, case .acting(let activity) = state {
             if activity.priority == .hunt {
                 state = .sitting
@@ -468,7 +500,7 @@ struct PetMotion {
                 .frame
             case .ball(.track): .after(untilPhaseChange)
             case .loaf(let seconds): .after(min(untilPhaseChange, seconds))
-            case .sage, .loafBlink: .after(untilPhaseChange)
+            case .sage, .loafBlink, .glance, .loafGlance: .after(untilPhaseChange)
             case .hide(let shelter): .after(shelter.delay(untilPhaseChange: untilPhaseChange))
             default: .none
             }
@@ -481,7 +513,7 @@ struct PetMotion {
     private var carePose: PetCommand.Pose {
         switch step {
         case .hunt(.listenLoaf), .hunt(.listenLoafBack), .hunt(.stalkLoaf), .sage(.contemplate),
-            .loafBlink:
+            .loafBlink, .loafGlance:
             return .loaf
         default: break
         }
@@ -868,6 +900,7 @@ struct PetMotion {
 
     enum Effect {
         case finishedMeal(Portion)
+        case finishedGlance
         case upset
     }
 
@@ -916,6 +949,9 @@ struct PetMotion {
                 flight.step = .pounce(jump)
                 state = .acting(flight)
             case .hide: shelter?.finishClip()
+            case .glance:
+                finishStep()
+                return .finishedGlance
             case .eat:
                 guard let portion = meal?.portion else { return nil }
                 meal = nil

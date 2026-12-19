@@ -8,6 +8,8 @@ private let lie = PetCommand.Animation.transition(from: .sit, to: .loaf)
 private let rise = PetCommand.Animation.transition(from: .loaf, to: .sit)
 private let blink = PetCommand.Animation.idleClip("slowBlink")
 private let loafBlink = PetCommand.Animation.idleClip("loafBlink")
+private let glance = PetCommand.Animation.idleClip("glance")
+private let loafGlance = PetCommand.Animation.idleClip("loafGlance")
 
 private struct Scene {
     var pet: PetSimulation
@@ -43,6 +45,127 @@ private struct Scene {
         }
         Issue.record("Сенека не выбрал занятие после восьми микродвижений")
     }
+}
+
+@Test func rapidAppSwitchesGetOneQuietGlanceWithoutRestartingIt() {
+    var scene = Scene()
+    #expect(!scene.pet.needsCursor(for: .applicationChanged))
+    #expect(scene.send(.applicationChanged).first == .play(glance))
+    #expect(scene.snapshot.lastDecision == .appSwitch(visiting: false))
+    #expect(scene.pet.restingPose == .sit && scene.pet.attentivePose == nil)
+    #expect(scene.send(.applicationChanged, after: 1).isEmpty)
+    #expect(scene.send(.animationFinished(glance), after: 1).first == .play(.pose(.sit)))
+    #expect(scene.send(.applicationChanged, after: 27).isEmpty)
+    #expect(scene.send(.applicationChanged, after: 1).first == .play(glance))
+    #expect(scene.send(.hover).first == .play(blink))
+    #expect(scene.send(.animationFinished(glance), cursor: 800).isEmpty)
+    #expect(scene.snapshot.animation == blink)
+}
+
+@Test func afterGlancingSenecaMayVisitTheCursorOnce() {
+    var scene = Scene()
+    scene.send(.applicationChanged, after: 90)
+    scene.rng = TestRandom(state: 0)  // Первый бросок попадает в 12%.
+    let finished = WorldEvent.animationFinished(glance)
+    #expect(scene.pet.needsCursor(for: finished))
+    for cursor: Double? in [nil, .nan, 500, 596] {
+        var nearby = scene
+        #expect(nearby.send(finished, cursor: cursor).first == .play(.pose(.sit)))
+    }
+    var typing = scene
+    typing.send(.status, after: 3, keyDownCount: 9)
+    #expect(typing.pet.isTyping && !typing.pet.needsCursor(for: finished))
+    #expect(typing.send(finished, cursor: 788).first == .play(.pose(.sit)))
+    #expect(scene.send(finished, after: 2, cursor: 788).first == .play(stand))
+    #expect(scene.snapshot.lastDecision == .appSwitch(visiting: true))
+    scene.send(.animationFinished(stand))
+    #expect(scene.send(.applicationChanged).isEmpty)
+    #expect(
+        scene.send(.frame(delta: 4), after: 4, cursor: 0).first
+            == .position(x: 692, y: 20, facesLeft: false))
+    let observe = PetCommand.Animation.idleClip("observe")
+    #expect(scene.send(.animationFinished(sit)).first == .play(observe))
+    scene.send(.animationFinished(observe))
+    scene.send(.applicationChanged, after: 100)
+    scene.rng = TestRandom(state: 0)
+    #expect(scene.send(finished, cursor: 200).first == .play(.pose(.sit)))
+}
+
+@Test func appVisitRespectsTheSchedulePresenceAndSharedVisitBreak() {
+    var brain = Brain(temperament: Temperament(observationChance: 1))
+    var rng = TestRandom()
+    func visit(hour: Int = 12, idle: Double = 0, deadline: Double = 34) -> Bool {
+        brain.visitAfterGlance(
+            distance: 480, localHour: hour, userIdle: idle,
+            untilPhaseChange: deadline, using: &rng)
+    }
+    #expect(!visit())
+    brain.advance(by: 90)
+    #expect(!visit(hour: 23))
+    #expect(!visit(idle: 120))
+    #expect(!visit(deadline: 33))
+    #expect(visit())
+    brain.advance(by: 599)
+    let greeted = brain.beginGreeting(distance: 0, mood: .serene, untilPhaseChange: 60)
+    #expect(!greeted)
+    brain.advance(by: 1)
+    #expect(visit())
+}
+
+@Test func loafGlanceKeepsTheRestAndYieldsToCare() throws {
+    var scene = Scene()
+    scene.send(.manualActivity(.settle))
+    scene.send(.animationFinished(stand))
+    scene.send(.frame(delta: 7))
+    scene.send(.animationFinished(sit))
+    guard case .schedule(.after(let seconds)) = scene.send(.animationFinished(lie)).last else {
+        Issue.record("Нет таймера отдыха")
+        return
+    }
+    try #require(scene.send(.applicationChanged, after: 3).first == .play(loafGlance))
+    #expect(scene.pet.restingPose == .loaf)
+    #expect(!scene.pet.needsCursor(for: .animationFinished(loafGlance)))
+    var hovered = scene
+    #expect(hovered.send(.hover).first == .play(loafBlink))
+    #expect(hovered.send(.animationFinished(loafBlink)).last == .schedule(.after(seconds - 3)))
+    var stroked = scene
+    #expect(stroked.send(.pet).first == .play(rise))
+    #expect(stroked.send(.animationFinished(rise)).first == .play(.idleClip("purr")))
+    #expect(
+        scene.send(.animationFinished(loafGlance), after: 2)
+            == [.play(.pose(.loaf)), .schedule(.after(seconds - 3))])
+    #expect(scene.send(.idlePauseFinished, after: seconds - 3).first == .play(rise))
+}
+
+@Test(arguments: [Needs(satiety: 0.2), Needs(mood: 0.1), Needs(energy: 0.2)])
+func appSwitchRequiresAnAlertAndContentCat(needs: Needs) {
+    var scene = Scene(needs: needs)
+    #expect(scene.send(.applicationChanged).isEmpty)
+    #expect(scene.snapshot.lastDecision == nil)
+}
+
+@Test func appSwitchNeverInterruptsTypingCareSleepOrAnExpectedGreeting() {
+    var scene = Scene()
+    var typing = scene
+    #expect(typing.send(.applicationChanged, after: 4, keyDownCount: 9).isEmpty)
+    #expect(typing.pet.isTyping)
+    var busy = scene
+    busy.send(.pet)
+    #expect(busy.send(.applicationChanged).isEmpty)
+    var sleepy = scene
+    #expect(sleepy.send(.applicationChanged, after: 1199).isEmpty)
+    sleepy.send(.systemWake, after: 1)
+    #expect(sleepy.send(.applicationChanged).isEmpty && sleepy.pet.isNapping)
+    var hidden = scene
+    hidden.send(.suspend)
+    #expect(hidden.send(.applicationChanged).isEmpty)
+    hidden.send(.resume)
+    #expect(hidden.snapshot.animation == .pose(.sit) && hidden.snapshot.lastDecision == nil)
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    #expect(scene.send(.applicationChanged).isEmpty)
+    scene.send(.idlePauseFinished, cursor: 788)
+    #expect(scene.snapshot.lastDecision == .greeting)
 }
 
 @Test func greetingStopsBesideTheOriginalCursorThenStretchesAndBlinks() {

@@ -59,6 +59,8 @@ final class PetController {
 
     func showSaying() { send(.manualSaying) }
 
+    func applicationChanged() { send(.applicationChanged) }
+
     private func dismissSaying() {
         guard let bubble else { return }
         pendingDismissal?.cancel()

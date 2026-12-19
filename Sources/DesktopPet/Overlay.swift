@@ -257,10 +257,21 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(systemDidWake(_:)),
             name: NSWorkspace.didWakeNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(applicationActivated(_:)),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
         for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(systemDidWake(_:)), name: name, object: nil)
         }
+    }
+
+    @objc private func applicationActivated(_ notification: Notification) {
+        guard
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey]
+                as? NSRunningApplication, app.activationPolicy == .regular, app != .current
+        else { return }
+        scene.controller?.applicationChanged()
     }
 
     @objc private func systemDidWake(_ notification: Notification) {

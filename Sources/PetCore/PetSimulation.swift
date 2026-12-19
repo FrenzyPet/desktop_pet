@@ -11,6 +11,7 @@ public enum WorldEvent: Equatable, Sendable {
     case feed
     case pet
     case hover
+    case applicationChanged
     case ballGrabbed, ballThrown
     case cursorDart(x: Double, direction: CursorAttention.Dart = .away)
     case cursorAtEdge(inset: Double, height: Double)
@@ -112,9 +113,12 @@ public struct PetSimulation {
         return motion.restingPose
     }
 
+    private var canPayAttention: Bool {
+        !isTyping && sleep.mood != .hungry && sleep.mood != .aloof
+    }
+
     public var attentivePose: PetCommand.Pose? {
-        guard !isTyping, case .pose = motion.animation, sleep.mood != .hungry, sleep.mood != .aloof
-        else { return nil }
+        guard canPayAttention, case .pose = motion.animation else { return nil }
         return restingPose
     }
 
@@ -132,12 +136,19 @@ public struct PetSimulation {
         return current.mood != sleep.mood
     }
 
+    private var canNoticeAppSwitch: Bool {
+        canPayAttention && sleep.mood != .sleepy && !ownerWasAway && !expectsLunch
+            && restingPose != nil
+    }
+
     func needsCursor(for event: WorldEvent, ownerReturned: Bool = false) -> Bool {
         switch event {
         case .idlePauseFinished:
             !isWaitingForLunch && motion.animation == .pose(.sit)
                 && (isTyping || ownerReturned || motion.brain?.readyToChoose == true)
         case .manualActivity(.sage(let scene)): scene.approachesCursor
+        case .animationFinished(.idleClip("glance")):
+            canNoticeAppSwitch && motion.animation == .idleClip("glance")
         case .animationFinished(.idleClip("wiggle")), .animationFinished(.idleClip("catchThrow")):
             true
         case .frame: motion.animation == .pose(.fetch)
@@ -382,6 +393,13 @@ public struct PetSimulation {
             switch motion.animationFinished(animation, sleeping: sleep.isSleeping, cursorX: cursor)
             {
             case .finishedMeal(let portion): sleep.finishMeal(portion)
+            case .finishedGlance:
+                if let cursor {
+                    motion.visitAfterGlance(
+                        cursorX: cursor, localHour: localTime.hour, userIdle: idle,
+                        untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date),
+                        using: &rng)
+                }
             case .upset: sleep.disturb()
             case nil: break
             }
@@ -403,6 +421,10 @@ public struct PetSimulation {
             }
         case .hover:
             if hasStarted && !sleep.isSleeping && !expectsLunch { motion.hover(mood: sleep.mood) }
+        case .applicationChanged:
+            if canNoticeAppSwitch, nextDeadline.timeIntervalSince(time.date) >= 2 {
+                motion.glance()
+            }
         case .ballGrabbed, .ballThrown:
             if hasStarted && !sleep.isSleeping && !expectsLunch {
                 motion.joinBallGame(thrown: event == .ballThrown)

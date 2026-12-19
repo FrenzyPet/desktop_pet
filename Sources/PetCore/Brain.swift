@@ -33,6 +33,7 @@ struct Temperament {
     var visitBreak = 10.0 * 60
     var requestBreak = 25.0 * 60
     var blinkBreak = 8.0
+    var glanceBreak = 30.0
     var lunchPatience = 5.0 * 60
     var lunchHintInterval = (20.0 * 60)...(30.0 * 60)
     var lunchHintWindow = 15.0  // На сценку с миской и ответ хозяина.
@@ -96,6 +97,7 @@ struct Brain {
     private var visitCooldown = 0.0
     private var requestCooldown = 0.0
     private var blinkCooldown = 0.0
+    private var glanceCooldown = 0.0
     private var hidingCooldown = 0.0
     private var pettingWarning = 0.0
 
@@ -127,6 +129,7 @@ struct Brain {
         visitCooldown = max(0, visitCooldown - seconds)
         requestCooldown = max(0, requestCooldown - seconds)
         blinkCooldown = max(0, blinkCooldown - seconds)
+        glanceCooldown = max(0, glanceCooldown - seconds)
         pettingWarning = max(0, pettingWarning - seconds)
     }
 
@@ -223,14 +226,38 @@ struct Brain {
             ? .contemplate : nil
     }
 
+    mutating func beginGlance() -> Bool {
+        guard glanceCooldown == 0 else { return false }
+        glanceCooldown = temperament.glanceBreak
+        lastDecision = .appSwitch(visiting: false)
+        return true
+    }
+
+    mutating func visitAfterGlance(
+        distance: Double, localHour: Int, userIdle: Double, untilPhaseChange: Double,
+        using rng: inout some RandomNumberGenerator
+    ) -> Bool {
+        guard sageCooldown == 0, temperament.activeHours.contains(localHour),
+            (0..<temperament.ownerAwayAfter).contains(userIdle),
+            canVisit(distance: distance, untilPhaseChange: untilPhaseChange),
+            Double.random(in: 0..<1, using: &rng) < temperament.observationChance
+        else { return false }
+        beginVisit(.appSwitch(visiting: true))
+        return true
+    }
+
+    private mutating func beginVisit(_ decision: BehaviorSnapshot.Decision) {
+        reset()
+        lastDecision = decision
+        visitCooldown = temperament.visitBreak
+        sageCooldown = temperament.sageBreak
+    }
+
     mutating func beginGreeting(distance: Double, mood: Mood, untilPhaseChange: Double) -> Bool {
         guard mood != .aloof, mood != .hungry, mood != .sleepy, blinkCooldown == 0,
             canVisit(distance: distance, untilPhaseChange: untilPhaseChange)
         else { return false }
-        reset()
-        lastDecision = .greeting
-        visitCooldown = temperament.visitBreak
-        sageCooldown = temperament.sageBreak
+        beginVisit(.greeting)
         habitCooldown = temperament.habitBreak
         lastHabit = .stretch
         return true
