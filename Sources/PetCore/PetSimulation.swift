@@ -94,6 +94,7 @@ public struct PetSimulation {
     private var consecutivePets = 0
     private var timeSincePet = 0.0
     private var lunchWait = 0.0
+    private var ownerWasAway = false
     private var typing = TypingActivity()
     public var isTyping: Bool { typing.isActive }
     private var sayings: Sayings
@@ -131,11 +132,11 @@ public struct PetSimulation {
         return current.mood != sleep.mood
     }
 
-    func needsCursor(for event: WorldEvent) -> Bool {
+    func needsCursor(for event: WorldEvent, ownerReturned: Bool = false) -> Bool {
         switch event {
         case .idlePauseFinished:
             !isWaitingForLunch && motion.animation == .pose(.sit)
-                && (isTyping || motion.brain?.readyToChoose == true)
+                && (isTyping || ownerReturned || motion.brain?.readyToChoose == true)
         case .manualActivity(.sage(let scene)): scene.approachesCursor
         case .animationFinished(.idleClip("wiggle")), .animationFinished(.idleClip("catchThrow")):
             true
@@ -267,6 +268,29 @@ public struct PetSimulation {
         .position(x: motion.x, y: motion.y, facesLeft: motion.facesLeft)
     }
 
+    /// Одно возвращение даёт одну попытку встречи. Если хозяин уже занялся котом,
+    /// здороваться после ласки, игры или кормления поздно.
+    private mutating func checkPresence(on event: WorldEvent, idle: @autoclosure () -> Double)
+        -> (absence: Double, returned: Bool)
+    {
+        if ownerWasAway && (isTyping || expectsLunch) { ownerWasAway = false }
+        switch event {
+        case .pet, .feed, .pickUp, .ballGrabbed, .ballThrown, .cursorDart, .hover:
+            ownerWasAway = false
+        case .idlePauseFinished:
+            guard !isSuspended, !sleep.isSleeping, !isTyping, motion.animation == .pose(.sit),
+                let temperament = motion.brain?.temperament
+            else { break }
+            let seconds = idle()
+            if expectsLunch { return (seconds, false) }
+            let wasAway = ownerWasAway
+            ownerWasAway = seconds.isFinite && seconds >= temperament.greetingAfter
+            return (seconds, wasAway && (0..<temperament.ownerAwayAfter).contains(seconds))
+        default: break
+        }
+        return (.infinity, false)
+    }
+
     private mutating func startLunchHintIfDue(
         userIdle: Double, using rng: inout some RandomNumberGenerator
     ) -> Bool {
@@ -302,6 +326,7 @@ public struct PetSimulation {
             to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
         if crossedPhase || event == .suspend || event == .systemWake || sleep.isSleeping {
             typing = TypingActivity()
+            ownerWasAway = false
         }
         if !sleep.isSleeping && event != .suspend,
             (hasStarted && motion.brain != nil && (!isSuspended || event == .resume))
@@ -309,8 +334,9 @@ public struct PetSimulation {
         {
             typing.advance(by: elapsed, count: keyDownCount)
         }
-        // Печать может начаться на этом тике, до очередного выбора прогулки.
-        let cursor = needsCursor(for: event) ? cursorX() : nil
+        // Печать и возвращение замечаем до очередного выбора прогулки.
+        let (absence, returned) = checkPresence(on: event, idle: idle)
+        let cursor = needsCursor(for: event, ownerReturned: returned) ? cursorX() : nil
         // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
         if crossedPhase { motion.sleepPhaseChanged(wasSleeping: wasSleeping) }
         motion.advanceMemory(by: elapsed, visible: isSuspended ? 0 : elapsed - systemSleep)
@@ -415,16 +441,16 @@ public struct PetSimulation {
         case .idlePauseFinished:
             timerFired = true
             if sleep.isSleeping || crossedPhase { break }
-            let absence =
-                !isTyping && (isWaitingForLunch || needsCursor(for: event)) ? idle : .infinity
             if startLunchHintIfDue(userIdle: absence, using: &rng) { break }
             motion.idlePauseFinished(
                 sleep: sleep, localHour: localTime.hour, lunch: expectsLunch,
-                cursorX: cursor, userIdle: absence, typing: isTyping,
+                cursorX: cursor, userIdle: absence, typing: isTyping, ownerReturned: returned,
                 untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }
 
         if hasStarted && !isSuspended {
+            // Сенека ныряет в ответ на курсор сразу или после показа ушек.
+            if ownerWasAway && motion.isDucking { ownerWasAway = false }
             if !isTyping { motion.endCompanyApproach() }
             motion.syncRoutine(
                 sleeping: sleep.isSleeping, lunch: expectsLunch,

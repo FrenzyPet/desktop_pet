@@ -32,14 +32,33 @@ private struct LunchScene {
         try #require(send(.animationFinished(sit)).contains(.play(.pose(.sit))))
     }
 
-    mutating func pause(after seconds: Double, idle: Double = 0) -> [PetCommand] {
+    mutating func pause(after seconds: Double, idle: Double = 0, cursor: Double? = nil)
+        -> [PetCommand]
+    {
         pet.handle(
-            .idlePauseFinished, elapsed: seconds, userIdle: idle,
+            .idlePauseFinished, elapsed: seconds, userIdle: idle, cursorX: cursor,
             at: pet.localTime.adding(seconds), using: &rng)
     }
 }
 
 private let hint = PetCommand.Animation.idleClip("bowlTap")
+
+@Test func lunchTakesPriorityOverGreetingAndDoesNotPostponeIt() throws {
+    var scene = LunchScene(at: utc(12))
+    scene.send(.start(walkingTo: nil))
+    let lunch = try #require(scene.pet.sleep.lunch)
+    let delay = lunch.lowerBound.timeIntervalSince(scene.pet.localTime.date)
+    _ = scene.pause(after: delay - 5, idle: 600)
+    scene.send(.animationFinished(.idleClip("blink")))
+    scene.send(.status, after: 5)
+    try scene.arrive()
+    _ = scene.pause(after: 5, cursor: 120)
+    #expect(scene.pet.isWaitingForLunch && scene.pet.behavior(localHour: 13).occupation == .lunch)
+    scene.send(.animationFinished(.idleClip("tailTwitch")))
+    scene.send(.status, after: lunch.upperBound.timeIntervalSince(scene.pet.localTime.date))
+    _ = scene.pause(after: 5, cursor: 120)
+    #expect(!scene.pet.isWaitingForLunch && scene.pet.behavior(localHour: 14).lastDecision == nil)
+}
 
 @Test(arguments: [120.0, 3600, -1, .infinity, .nan])
 func hungrySenecaWaitsQuietlyUntilOwnerReturns(idle: Double) throws {

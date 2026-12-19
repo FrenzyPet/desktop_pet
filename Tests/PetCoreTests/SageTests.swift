@@ -23,10 +23,11 @@ private struct Scene {
 
     @discardableResult
     mutating func send(
-        _ event: WorldEvent, after seconds: Double = 0, cursor: Double? = nil, idle: Double = 0
+        _ event: WorldEvent, after seconds: Double = 0, cursor: Double? = nil, idle: Double = 0,
+        keyDownCount: UInt32 = 0
     ) -> [PetCommand] {
         pet.handle(
-            event, elapsed: seconds, userIdle: idle, cursorX: cursor,
+            event, elapsed: seconds, userIdle: idle, keyDownCount: keyDownCount, cursorX: cursor,
             at: pet.localTime.adding(seconds), using: &rng)
     }
 
@@ -42,6 +43,106 @@ private struct Scene {
         }
         Issue.record("Сенека не выбрал занятие после восьми микродвижений")
     }
+}
+
+@Test func greetingStopsBesideTheOriginalCursorThenStretchesAndBlinks() {
+    var scene = Scene()
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    scene.send(.idlePauseFinished, after: 5, idle: 605)
+    #expect(scene.snapshot.lastDecision == nil)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    #expect(scene.send(.idlePauseFinished, after: 8, cursor: 788).first == .play(stand))
+    #expect(scene.snapshot.lastDecision == .greeting && scene.snapshot.occupation == .sage)
+    scene.send(.animationFinished(stand))
+    var fed = scene
+    fed.send(.feed)
+    #expect(fed.snapshot.occupation == .meal)
+    #expect(
+        scene.send(.frame(delta: 4), after: 4, cursor: 0).first
+            == .position(x: 692, y: 20, facesLeft: false))
+    let stretch = PetCommand.Animation.idleClip("stretch")
+    #expect(scene.send(.animationFinished(sit)).first == .play(stretch))
+    #expect(scene.send(.animationFinished(stretch), after: 3).first == .play(blink))
+    #expect(scene.send(.animationFinished(blink), after: 3).first == .play(.pose(.sit)))
+    #expect(scene.send(.hover).isEmpty)
+    #expect(scene.snapshot.occupation == .idle)
+}
+
+@Test(arguments: [0, 119.9, 120, 599.9, -1, Double.infinity, .nan])
+func greetingNeedsTenMinutesOfObservedInactivity(idle: Double) {
+    var scene = Scene()
+    scene.send(.idlePauseFinished, after: 600, idle: idle)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    scene.send(.idlePauseFinished, after: 5, cursor: 800)
+    #expect(scene.snapshot.lastDecision == nil)
+}
+
+@Test func greetingStillRequiresRecentInputAfterTenMinutesAway() {
+    var scene = Scene()
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    // Пока Сенека был занят, хозяин вернулся и успел снова отойти.
+    scene.send(.idlePauseFinished, after: 130, cursor: 800, idle: 120)
+    #expect(scene.snapshot.lastDecision == nil)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    scene.send(.idlePauseFinished, after: 5, cursor: 800)
+    #expect(scene.snapshot.lastDecision == nil)
+}
+
+@Test func greetingIsNotSavedForLaterIfTheOwnerReturnsElsewhereOrStartsTyping() {
+    var scene = Scene()
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    var typing = scene
+    typing.send(.idlePauseFinished, after: 5, cursor: 800, keyDownCount: 12)
+    #expect(typing.snapshot.lastDecision == .typing)
+    var elsewhere = scene
+    elsewhere.send(.idlePauseFinished, after: 5)
+    elsewhere.send(.animationFinished(elsewhere.snapshot.animation))
+    elsewhere.send(.idlePauseFinished, after: 10, cursor: 800)
+    #expect(elsewhere.snapshot.lastDecision == nil)
+    scene.send(.pet)
+    scene.send(.animationFinished(.idleClip("purr")))
+    scene.send(.idlePauseFinished, after: 5, cursor: 800)
+    #expect(scene.snapshot.lastDecision == nil)
+}
+
+@Test func greetingDoesNotSurviveHidingOrSleep() {
+    var scene = Scene()
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    var hidden = scene
+    hidden.send(.suspend)
+    hidden.send(.resume, after: 120)
+    hidden.send(.idlePauseFinished, after: 5, cursor: 800)
+    #expect(hidden.snapshot.lastDecision == nil)
+    var awake = scene
+    awake.send(.systemWake, after: 120)
+    awake.send(.idlePauseFinished, after: 5, cursor: 800)
+    #expect(awake.snapshot.lastDecision == nil)
+    scene.send(.idlePauseFinished, after: scene.pet.timeUntilTransition, cursor: 800)
+    scene.send(.animationFinished(.transition(from: .sit, to: .sleep)))
+    scene.send(.idlePauseFinished, after: 10, cursor: 800)
+    #expect(scene.pet.isNapping && scene.snapshot.lastDecision == nil)
+}
+
+@Test func greetingRespectsMoodTheScheduleAndTheSharedVisitBreak() {
+    var brain = Brain()
+    func greet(_ mood: Mood, distance: Double = 0, deadline: Double = 60) -> Bool {
+        brain.beginGreeting(distance: distance, mood: mood, untilPhaseChange: deadline)
+    }
+    for mood in [Mood.aloof, .hungry, .sleepy] {
+        #expect(!greet(mood))
+    }
+    #expect(!greet(.serene, distance: 480, deadline: 33))
+    #expect(greet(.serene, distance: 480, deadline: 34))
+    brain.advance(by: 599)
+    #expect(brain.beginCompany(from: 0, near: 480, mood: .serene, untilPhaseChange: 60) == nil)
+    brain.advance(by: 1)
+    #expect(greet(.bored))
+    brain.advance(by: 599)
+    #expect(!greet(.content))
 }
 
 @Test func hoverIsQuietAndNeverWakesOrInterruptsCare() {

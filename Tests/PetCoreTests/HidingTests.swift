@@ -21,8 +21,13 @@ private struct Game {
     }
 
     @discardableResult
-    mutating func send(_ event: WorldEvent, after seconds: Double = 0) -> [PetCommand] {
-        pet.handle(event, elapsed: seconds, using: &rng)
+    mutating func send(
+        _ event: WorldEvent, after seconds: Double = 0, idle: Double = .infinity,
+        cursor: Double? = nil
+    ) -> [PetCommand] {
+        pet.handle(
+            event, elapsed: seconds, userIdle: idle, cursorX: cursor,
+            at: pet.localTime.adding(seconds), using: &rng)
     }
 
     @discardableResult
@@ -333,6 +338,35 @@ func senecaDucksOnceAndReachesOnlyIfTheCursorStayedNearby(reply: String, height:
     #expect(game.send(.animationFinished(.idleClip("peekEars"))).first == .play(.idleClip("duck")))
     game.send(.cursorAtEdge(inset: .infinity, height: 25))
     #expect(game.send(.animationFinished(.idleClip("duck"))).first == .play(.idleClip("peekAgain")))
+}
+
+@Test(arguments: [false, true], [false, true])
+func onlyPlayingAtTheEdgeCancelsTheGreeting(duringEars: Bool, approaches: Bool) throws {
+    var game = Game()
+    game.send(.idlePauseFinished, after: 600, idle: 600)
+    game.send(.animationFinished(game.snapshot.animation))
+    let remaining = try game.peek()
+    let ears = WorldEvent.animationFinished(.idleClip("peekEars"))
+    if !duringEars { game.send(ears) }
+    // В конце клипа оболочка повторно передаёт координаты даже неподвижного курсора.
+    game.send(.cursorAtEdge(inset: approaches ? 80 : 20, height: 25))
+    game.send(.cursorAtEdge(inset: 20, height: 25))
+    if duringEars { game.send(ears) }
+    try #require(game.snapshot.animation == .idleClip(approaches ? "duck" : "peek"))
+    if approaches {
+        game.send(.animationFinished(.idleClip("duck")))
+        game.send(.animationFinished(.idleClip("reachHigh")))
+    } else {
+        game.send(.animationFinished(.idleClip("peek")))
+    }
+    game.send(.animationFinished(.idleClip("retreat")))
+    game.send(.idlePauseFinished, after: remaining)
+    game.send(.animationFinished(stand))
+    game.send(.frame(delta: 5))
+    game.send(.animationFinished(sit))
+    try #require(game.snapshot.occupation == .idle)
+    game.send(.idlePauseFinished, after: 5, idle: 0, cursor: 300)
+    #expect(game.snapshot.lastDecision == (approaches ? .manual(.hide) : .greeting))
 }
 
 @Test func withoutAnApproachSenecaWithdrawsAndStillComesBackOnTime() throws {

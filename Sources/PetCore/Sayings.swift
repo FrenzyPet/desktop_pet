@@ -18,7 +18,7 @@ public struct Saying: Decodable, Sendable {
     enum Event: String, Decodable {
         case loaf, game, solitude, overstimulated, disturbed, missed, invited, delivered
         case wash, stretch, yawn, scratch
-        case contemplate, slowBlink, longLook, observe
+        case contemplate, slowBlink, longLook, observe, greeting
     }
 
     let text: String

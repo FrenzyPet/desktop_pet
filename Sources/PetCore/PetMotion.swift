@@ -101,6 +101,7 @@ struct PetMotion {
     }
 
     var watchesCursor: Bool { shelter?.watchesCursor == true }
+    var isDucking: Bool { shelter?.isDucking == true }
     var inShelter: Bool { shelter != nil }
 
     /// Короткие вставки скрывают взгляд, но не заканчивают отдых на месте.
@@ -339,7 +340,7 @@ struct PetMotion {
             }
         default: return
         }
-        guard brain?.respondToHover() == true else { return }
+        guard brain?.beginBlink() == true else { return }
         state = .acting(response)
     }
 
@@ -373,6 +374,7 @@ struct PetMotion {
         // Прогулку могут прервать до того, как Сенека действительно уляжется.
         if case .loaf = step { brain?.reset(after: .settled) }
         if case .sage(.contemplate) = step { brain?.reset(after: .settled) }
+        if case .sage(.slowBlink) = step { _ = brain?.beginBlink() }
     }
 
     mutating func sleepPhaseChanged(wasSleeping: Bool) {
@@ -939,7 +941,7 @@ struct PetMotion {
     mutating func idlePauseFinished(
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
         cursorX: Double? = nil, userIdle: Double = .infinity, typing: Bool = false,
-        untilPhaseChange: Double = .infinity,
+        ownerReturned: Bool = false, untilPhaseChange: Double = .infinity,
         using rng: inout some RandomNumberGenerator
     ) {
         if let shelter {
@@ -970,6 +972,14 @@ struct PetMotion {
             let target = brain?.beginCompany(
                 from: x, near: seat, mood: sleep.mood, untilPhaseChange: untilPhaseChange)
             state = .acting(.keepCompany(approach(target)))
+            return
+        }
+        if ownerReturned, !lunch, let target = seat(near: cursorX),
+            brain?.beginGreeting(
+                distance: abs(target - x), mood: sleep.mood, untilPhaseChange: untilPhaseChange
+            ) == true
+        {
+            state = .acting(.greet(approach(target)))
             return
         }
         if !isWaitingForLunch, hasHidingSpot,
@@ -1043,6 +1053,7 @@ extension PetMotion {
         case (.play, .ball(.invite)): event = .invited
         case (.play, .ball(.delivered)): event = .delivered
         case (.habit, .habit(let gesture)): event = Saying.Event(rawValue: gesture.rawValue)
+        case (.sage, .habit(.stretch)): event = .greeting
         case (.sage, .sage(let scene)): event = Saying.Event(rawValue: scene.rawValue)
         default: return nil
         }
