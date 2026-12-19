@@ -131,7 +131,7 @@ public struct PetSimulation {
         return current.mood != sleep.mood
     }
 
-    public func needsCursor(for event: WorldEvent) -> Bool {
+    func needsCursor(for event: WorldEvent) -> Bool {
         switch event {
         case .idlePauseFinished:
             !isWaitingForLunch && motion.animation == .pose(.sit)
