@@ -188,3 +188,31 @@ func hidingLinesMatchTheReasonForLeaving(reason: BehaviorSnapshot.HidingReason) 
     #expect(lines.count == 2)
     #expect(lines.isSubset(of: allowed.map(\.text)))
 }
+
+@MainActor
+@Test func typingDismissesSpeechAndPausesManualSayingsOnTheExistingTick() throws {
+    _ = NSApplication.shared
+    let scene = OverlayScene(pet: try PetSprite())
+    scene.size = CGSize(width: 480, height: 240)
+    var time = 0.0
+    var count: UInt32 = 700
+    var ticks: [DispatchWorkItem] = []
+    let controller = PetController(
+        pet: scene.pet, schedule: { _, tick in ticks.append(tick) },
+        now: { .init(total: time, awake: time) })
+    controller.keyDownCount = { count }
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    try #require(ticks.count == 1)
+    controller.showSaying()
+    try #require(controller.bubble != nil)
+    time = 4
+    count += 12
+    ticks[0].perform()
+    #expect(controller.currentBehavior().lastDecision == .typing)
+    #expect(controller.bubble == nil && ticks[1].isCancelled)
+    #expect(!controller.simulation.canSay)
+    controller.showSaying()
+    #expect(controller.bubble == nil)
+}

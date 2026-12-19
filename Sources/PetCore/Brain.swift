@@ -219,6 +219,20 @@ struct Brain {
             ? .contemplate : nil
     }
 
+    /// Даже если подойти нельзя, можно тихо устроиться на месте.
+    mutating func beginCompany(
+        from x: Double, near target: Double?, mood: Mood, untilPhaseChange: Double
+    ) -> Double? {
+        reset()
+        lastDecision = .typing
+        sageCooldown = temperament.sageBreak
+        guard let target, visitCooldown == 0, mood != .aloof,
+            untilPhaseChange >= temperament.sageWindow + abs(target - x) / Walk.speed
+        else { return nil }
+        visitCooldown = temperament.visitBreak
+        return target
+    }
+
     mutating func beginSage(_ scene: BehaviorSnapshot.Sage, manual: Bool) {
         reset()
         lastDecision = manual ? .manual(.sage(scene)) : .spontaneous(.sage(scene))

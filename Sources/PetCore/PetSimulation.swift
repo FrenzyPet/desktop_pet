@@ -94,6 +94,8 @@ public struct PetSimulation {
     private var consecutivePets = 0
     private var timeSincePet = 0.0
     private var lunchWait = 0.0
+    private var typing = TypingActivity()
+    public var isTyping: Bool { typing.isActive }
     private var sayings: Sayings
     private var motion: PetMotion
     public private(set) var isSuspended = false
@@ -110,7 +112,7 @@ public struct PetSimulation {
     }
 
     public var attentivePose: PetCommand.Pose? {
-        guard case .pose = motion.animation, sleep.mood != .hungry, sleep.mood != .aloof
+        guard !isTyping, case .pose = motion.animation, sleep.mood != .hungry, sleep.mood != .aloof
         else { return nil }
         return restingPose
     }
@@ -129,9 +131,11 @@ public struct PetSimulation {
         return current.mood != sleep.mood
     }
 
-    public func needsCursor(for event: WorldEvent) -> Bool {
+    func needsCursor(for event: WorldEvent) -> Bool {
         switch event {
-        case .idlePauseFinished: !isWaitingForLunch && motion.brain?.readyToChoose == true
+        case .idlePauseFinished:
+            !isWaitingForLunch && motion.animation == .pose(.sit)
+                && (isTyping || motion.brain?.readyToChoose == true)
         case .manualActivity(.sage(let scene)): scene.approachesCursor
         case .animationFinished(.idleClip("wiggle")), .animationFinished(.idleClip("catchThrow")):
             true
@@ -179,7 +183,8 @@ public struct PetSimulation {
     }
 
     private var sayingMoment: Sayings.Moment? {
-        guard hasStarted, !isSuspended, motion.brain != nil, !sayings.lines.isEmpty else {
+        guard hasStarted, !isSuspended, !isTyping, motion.brain != nil, !sayings.lines.isEmpty
+        else {
             return nil
         }
         return motion.sayingMoment
@@ -282,7 +287,8 @@ public struct PetSimulation {
     /// Только кадры двигают кота, по отдельной дельте SpriteKit.
     public mutating func handle(
         _ event: WorldEvent, elapsed: Double, systemSleep: Double = 0,
-        userIdle: @autoclosure () -> Double = .infinity, cursorX: Double? = nil,
+        userIdle: @autoclosure () -> Double = .infinity,
+        keyDownCount: @autoclosure () -> UInt32 = 0, cursorX: @autoclosure () -> Double? = nil,
         ball: BallState = .stashed,
         at time: LocalTime,
         using rng: inout some RandomNumberGenerator
@@ -294,6 +300,17 @@ public struct PetSimulation {
         let wasSleeping = sleep.isSleeping
         let crossedPhase = advanceNeeds(
             to: time, elapsed: elapsed, offline: systemSleep, using: &rng)
+        if crossedPhase || event == .suspend || event == .systemWake || sleep.isSleeping {
+            typing = TypingActivity()
+        }
+        if !sleep.isSleeping && event != .suspend,
+            (hasStarted && motion.brain != nil && (!isSuspended || event == .resume))
+                || event == .start(walkingTo: nil)
+        {
+            typing.advance(by: elapsed, count: keyDownCount)
+        }
+        // Печать может начаться на этом тике, до очередного выбора прогулки.
+        let cursor = needsCursor(for: event) ? cursorX() : nil
         // Пока кот скрыт или Mac спит, вся дремота может пройти без смены позы.
         if crossedPhase { motion.sleepPhaseChanged(wasSleeping: wasSleeping) }
         motion.advanceMemory(by: elapsed, visible: isSuspended ? 0 : elapsed - systemSleep)
@@ -329,8 +346,14 @@ public struct PetSimulation {
                 facingLeft: left, facingRight: right, vertical: vertical, center: center,
                 hiding: hiding)
         case .animationFinished(let animation):
+            // Если пауза истекла во время посадки, убираем укладывание до смены шага.
+            if !isTyping, animation == previousAnimation,
+                animation == .transition(from: .walk, to: .sit)
+            {
+                motion.endCompanyApproach()
+            }
             // Завершение уже проигранного клипа может прийти во время скрытия.
-            switch motion.animationFinished(animation, sleeping: sleep.isSleeping, cursorX: cursorX)
+            switch motion.animationFinished(animation, sleeping: sleep.isSleeping, cursorX: cursor)
             {
             case .finishedMeal(let portion): sleep.finishMeal(portion)
             case .upset: sleep.disturb()
@@ -350,7 +373,7 @@ public struct PetSimulation {
             motion.start(walkingTo: target)
         case .manualActivity(let candidate):
             if behavior(localHour: localTime.hour).canStart(candidate) {
-                motion.startActivity(candidate, manual: true, cursorX: cursorX, using: &rng)
+                motion.startActivity(candidate, manual: true, cursorX: cursor, using: &rng)
             }
         case .hover:
             if hasStarted && !sleep.isSleeping && !expectsLunch { motion.hover(mood: sleep.mood) }
@@ -388,19 +411,21 @@ public struct PetSimulation {
             motion.release()
         case .frame(let delta):
             guard delta.isFinite, delta > 0 else { return [] }
-            motion.advance(by: delta, cursorX: cursorX)
+            motion.advance(by: delta, cursorX: cursor)
         case .idlePauseFinished:
             timerFired = true
             if sleep.isSleeping || crossedPhase { break }
-            let absence = isWaitingForLunch || needsCursor(for: event) ? idle : .infinity
+            let absence =
+                !isTyping && (isWaitingForLunch || needsCursor(for: event)) ? idle : .infinity
             if startLunchHintIfDue(userIdle: absence, using: &rng) { break }
             motion.idlePauseFinished(
                 sleep: sleep, localHour: localTime.hour, lunch: expectsLunch,
-                cursorX: cursorX, userIdle: absence,
+                cursorX: cursor, userIdle: absence, typing: isTyping,
                 untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }
 
         if hasStarted && !isSuspended {
+            if !isTyping { motion.endCompanyApproach() }
             motion.syncRoutine(
                 sleeping: sleep.isSleeping, lunch: expectsLunch,
                 immediately: !wasStarted || event == .resume || event == .systemWake)

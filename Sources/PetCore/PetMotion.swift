@@ -254,6 +254,13 @@ struct PetMotion {
         return x
     }
 
+    private mutating func approach(_ target: Double?) -> Walk? {
+        guard let target, target != x else { return nil }
+        facesLeft = target < x
+        clampPosition()
+        return target == x ? nil : Walk(from: x, to: target)
+    }
+
     mutating func startActivity(
         _ candidate: BehaviorSnapshot.Candidate, manual: Bool, invite: Bool = false,
         cursorX: Double? = nil,
@@ -261,12 +268,7 @@ struct PetMotion {
     ) {
         switch candidate {
         case .sage(let scene):
-            var path: Walk?
-            if scene.approachesCursor, let target = seat(near: cursorX), target != x {
-                facesLeft = target < x
-                clampPosition()
-                if target != x { path = Walk(from: x, to: target) }
-            }
+            let path = scene.approachesCursor ? approach(seat(near: cursorX)) : nil
             brain?.beginSage(scene, manual: manual)
             state = .acting(.sage(scene, path: path))
         case .habit(let gesture):
@@ -326,7 +328,7 @@ struct PetMotion {
                     .quiet, .loafBlink,
                     then: [
                         .loaf(seconds: remaining), .transition(from: .loaf, to: .sit),
-                    ])
+                    ], sage: activity.isSage)
             case .sage(.contemplate):
                 response = Activity(
                     .quiet, .loafBlink, then: [.transition(from: .loaf, to: .sit)], sage: true)
@@ -339,6 +341,16 @@ struct PetMotion {
         }
         guard brain?.respondToHover() == true else { return }
         state = .acting(response)
+    }
+
+    /// Когда печать закончилась в пути, садимся там, куда успели дойти.
+    mutating func endCompanyApproach() {
+        guard case .acting(let activity) = state, activity.approachesForCompany else { return }
+        switch activity.step {
+        case .walk, .transition(from: .walk, to: .sit):
+            state = .acting(Activity(.quiet, .transition(from: .walk, to: .sit), sage: true))
+        default: break
+        }
     }
 
     private mutating func finishStep() {
@@ -926,7 +938,7 @@ struct PetMotion {
 
     mutating func idlePauseFinished(
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
-        cursorX: Double? = nil, userIdle: Double = .infinity,
+        cursorX: Double? = nil, userIdle: Double = .infinity, typing: Bool = false,
         untilPhaseChange: Double = .infinity,
         using rng: inout some RandomNumberGenerator
     ) {
@@ -939,11 +951,27 @@ struct PetMotion {
             }
             return
         }
-        if case .loaf = step {
-            finishStep()
+        if case .acting(var activity) = state, case .loaf = activity.step {
+            if typing && !lunch {
+                // Продлеваем отдых без смены позы и повторного подхода к курсору.
+                activity.step = .loaf(seconds: Activity.companyInterval)
+                state = .acting(activity)
+            } else {
+                finishStep()
+            }
             return
         }
         guard canStart(.quiet), !lunch || isWaitingForLunch else { return }
+        if typing {
+            guard !lunch, let temperament = brain?.temperament,
+                untilPhaseChange >= temperament.sageWindow
+            else { return }
+            let seat = seat(near: cursorX)
+            let target = brain?.beginCompany(
+                from: x, near: seat, mood: sleep.mood, untilPhaseChange: untilPhaseChange)
+            state = .acting(.keepCompany(approach(target)))
+            return
+        }
         if !isWaitingForLunch, hasHidingSpot,
             let reason = brain?.hidingReason(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour, using: &rng)

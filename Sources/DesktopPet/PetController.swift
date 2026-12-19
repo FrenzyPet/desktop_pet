@@ -19,6 +19,9 @@ final class PetController {
 
     private let pet: PetSprite
     private var bowl: FoodBowl? { pet.bowl }
+    var keyDownCount: () -> UInt32 = {
+        CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
+    }
     // kCGAnyInputEventType из CGEventTypes.h. Содержимое событий не читаем.
     var userIdle: () -> TimeInterval = {
         guard let anyInput = CGEventType(rawValue: .max) else { return .infinity }
@@ -328,20 +331,20 @@ final class PetController {
         return (elapsed, max(0, elapsed - awake))
     }
 
+    private var cursorX: Double? {
+        guard let scene = pet.scene as? OverlayScene,
+            let point = scene.cursorPosition, scene.frame.contains(point)
+        else { return nil }
+        return point.x
+    }
+
     private func send(_ event: WorldEvent, at time: EventTime? = nil) {
         let interval = timeSinceLastEvent(at: time ?? now())
-        let sampleCursor = simulation.needsCursor(for: event)
-        var cursorX: Double?
-        if sampleCursor, let scene = pet.scene as? OverlayScene,
-            let point = scene.cursorPosition, scene.frame.contains(point)
-        {
-            cursorX = point.x
-        }
         let couldSay = onBehaviorChange != nil && simulation.canSay
         let watchedBall = simulation.watchesBall
         let commands = simulation.handle(
             event, elapsed: interval.elapsed, systemSleep: interval.systemSleep,
-            userIdle: userIdle(),
+            userIdle: userIdle(), keyDownCount: keyDownCount(),
             cursorX: cursorX, ball: (pet.scene as? OverlayScene)?.ball?.state ?? .stashed,
             at: lastEvent.local, using: &rng)
         pet.tail = simulation.sleep.mood.tail
@@ -349,8 +352,8 @@ final class PetController {
             clearAttention()
         }
         if !simulation.canPet { endStroke() }
+        if event == .suspend || event == .systemWake || simulation.isTyping { dismissSaying() }
         if case .cursorAtEdge = event, commands.isEmpty { return }
-        if event == .suspend || event == .systemWake { dismissSaying() }
         var behaviorChanged = false
         for command in commands {
             switch command {
