@@ -87,7 +87,7 @@ struct SoloPlay {
         }
         if let carryTo {
             steps += [
-                .ball(.search), .ball(.carry(Walk(from: approach, to: carryTo))), .ball(.lower),
+                .ball(.search), .ball(.carry(Walk(from: approach, to: carryTo))), .ball(.lower()),
             ]
         }
         steps.append(.ball(.ready))
@@ -118,7 +118,8 @@ struct SoloPlay {
 enum BallStep {
     case search
     case carry(Walk)
-    case lower, ready, tap
+    case lower(cursorX: Double? = nil)
+    case ready, tap
     case chase(running: Bool)
     case pin, invite, swing, smack, caught
     case nudge, stop, bat, quickPin, quickSwing

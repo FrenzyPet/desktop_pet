@@ -305,7 +305,8 @@ struct PetMotion {
         let bounds = cursorX < x ? left : right
         let start = min(max(x, bounds.lowerBound), bounds.upperBound)
         return Pounce(
-            from: start, cursorX: cursorX, bounds: bounds, roomAbove: vertical.upperBound - y)
+            from: start, cursorX: cursorX, bounds: bounds, roomAbove: vertical.upperBound - y,
+            size: size)
     }
 
     mutating func hunt(from pose: PetCommand.Pose, cursorX: Double, direction: CursorAttention.Dart)
@@ -701,6 +702,12 @@ struct PetMotion {
         }
         // Смена Space с теми же границами не должна сдвинуть кота на обратном пути.
         if leavingStash || sameBounds && !horizontal.contains(x) { return }
+        if resizing, case .ball(.lower(let cursorX?)) = step {
+            // У края после смены размера лапа может дотянуться ближе к исходной цели.
+            let target = fetchTarget(for: cursorX)
+            x = target.x
+            facesLeft = target.facesLeft
+        }
         if isHiding {
             if hasHidingSpot, let target = hiding.target(facingLeft: facesLeft) {
                 if x == oldTarget {
@@ -858,10 +865,12 @@ struct PetMotion {
         let goal = cursorX.flatMap { $0.isFinite ? $0 : nil } ?? lastX
         let target = fetchTarget(for: goal, turned: turned)
         let path = Walk(from: x, to: target.x)
+        var next = activity
         // Ограничиваем смену направления ходьбы. Поворот на месте при укладке свободен.
         if target.x != x && path.facesLeft != facesLeft {
             guard !turned else {
-                finishStep()
+                next.step = .ball(.lower())
+                state = .acting(next)
                 return
             }
             facesLeft = path.facesLeft
@@ -872,12 +881,11 @@ struct PetMotion {
         x = movement.x
         if movement.arrived {
             facesLeft = target.facesLeft
-            finishStep()
+            next.step = .ball(.lower(cursorX: goal))
         } else {
-            var next = activity
             next.step = .ball(.fetch(cursorX: goal, turned: turned))
-            state = .acting(next)
         }
+        state = .acting(next)
     }
 
     /// После отскока мячик может пролететь над головой или оказаться за спиной.

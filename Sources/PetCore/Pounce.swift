@@ -4,11 +4,14 @@ struct Pounce {
     private let target, height: Double
     private var elapsed = 0.0
 
-    init?(from x: Double, cursorX: Double, bounds: ClosedRange<Double>, roomAbove: Double) {
+    init?(
+        from x: Double, cursorX: Double, bounds: ClosedRange<Double>, roomAbove: Double,
+        size: PetSize = .regular
+    ) {
         guard cursorX.isFinite, roomAbove >= 24 else { return nil }
         start = x
-        // Даже вытянутые лапы не достают до мыши. Далеко за ней не летим.
-        let distance = min(240, abs(cursorX - x) - 56)
+        // Запас для вытянутой лапы измеряем в пикселях спрайта, дальность прыжка — в точках.
+        let distance = min(240, abs(cursorX - x) - 28 * size.scale)
         guard distance >= 48 else { return nil }
         target =
             cursorX < x

@@ -637,6 +637,26 @@ extension Game {
     #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: 200))))
 }
 
+@Test(arguments: [false, true], [0.0, 200.0])
+func resizingWhileLoweringKeepsTheFetchDestination(left: Bool, cursor: Double) throws {
+    func mirror(_ x: Double) -> Double { left ? x : 800 - x }
+    var game = Game()
+    try game.catchThrow(at: mirror(620))
+    game.send(caughtThrow, cursorX: mirror(200))
+    game.ball = .moving(x: mirror(602), height: 20)
+    game.send(.animationFinished(liftBall))
+    game.send(.frame(delta: 5), cursorX: mirror(cursor))
+    try #require(game.snapshot.animation == lowerBall)
+
+    let resize = WorldEvent.place(
+        facingLeft: 24...760, facingRight: 40...776, vertical: 20...448, center: 400,
+        hiding: .init(left: -24, right: 824), size: .small)
+    // У самого края оставляем место для носа. При 1× мячик всё ещё можно взять.
+    let drop = max(6, cursor)
+    #expect(game.send(resize) == [.position(x: mirror(drop + 18), y: 20, facesLeft: left)])
+    #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: mirror(drop)))))
+}
+
 @Test func fetchTurnsOnceAndDoesNotChaseTheCursorBackAndForth() throws {
     var game = Game()
     try game.catchThrow(at: 620)

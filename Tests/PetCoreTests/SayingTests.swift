@@ -151,5 +151,5 @@ private struct SpeakingPet {
     ]
     for animation in silent { #expect(animation.hidesSaying) }
     #expect(!PetCommand.Animation.idleClip("blink").hidesSaying)
-    #expect(!BallStep.lower.animation.hidesSaying)
+    #expect(!BallStep.lower().animation.hidesSaying)
 }

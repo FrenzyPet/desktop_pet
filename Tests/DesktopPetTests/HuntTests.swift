@@ -33,11 +33,13 @@ func turningAtTheEdgeKeepsTheDartUntilThereIsRoom(left: Bool) throws {
 }
 
 @MainActor
-@Test(arguments: [false, true])
-func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool) throws {
+@Test(arguments: [false, true], PetSize.allCases)
+func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool, size: PetSize) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let pet = try PetSprite(coat: "silver", eyes: "green")
+    pet.petSize = size
+    let scale = pet.yScale
     let scene = OverlayScene(pet: pet)
     scene.size = CGSize(width: 800, height: 400)
     renderer.scene = scene
@@ -50,10 +52,13 @@ func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool) throws {
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
     let side: CGFloat = left ? -1.0 : 1.0
-    controller.moveCursor(at: CGPoint(x: 454, y: 64), in: scene.frame)
+    let faceX = pet.position.x + 3 * scale
+    controller.moveCursor(at: CGPoint(x: faceX + 24 * scale, y: 32 * scale), in: scene.frame)
     try #require(pet.look?.ear == 1)
     time = 0.14
-    controller.moveCursor(at: CGPoint(x: 406 + side * 160, y: 64), in: scene.frame)
+    // Взмах заканчивается на высоте вытянутой лапы. Клик должен пройти сквозь сцену.
+    let cursor = CGPoint(x: faceX + side * 80 * scale, y: 3 * scale)
+    controller.moveCursor(at: cursor, in: scene.frame)
     #expect(pet.look == nil && ticks.allSatisfy(\.isCancelled))
     #expect((pet.xScale < 0) == left)
     var animation: PetCommand.Animation { controller.simulation.behavior(localHour: 12).animation }
@@ -63,6 +68,7 @@ func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool) throws {
         #expect(!controller.needsUpdate && !pet.hasActions())
         pet.resumeTimedClip()
         for frame in clip.frames {
+            if name == "miss" { #expect(!scene.hitsPet(at: cursor)) }
             let item = try #require(pet.pendingFrame)
             time += Double(frame.ms) / 1000
             item.perform()
@@ -90,13 +96,13 @@ func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool) throws {
             #expect(controller.needsUpdate)
             if pet.position.y > peak {
                 peak = pet.position.y
-                #expect(scene.hitsPet(at: CGPoint(x: pet.position.x, y: peak + 54)))
+                #expect(scene.hitsPet(at: CGPoint(x: pet.position.x, y: peak + 27 * scale)))
             }
         }
         if animation == .idleClip("miss") { break }
     }
     #expect(peak > 51 && pet.position.y == 0)
-    let landingX: CGFloat = 406 + side * (160 - 56)
+    let landingX = cursor.x - side * 28 * scale
     #expect(pet.position.x == landingX)
     try playTimedClip("miss")
     #expect(animation == .idleClip("wash"))
