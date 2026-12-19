@@ -23,6 +23,14 @@ private func pixels(_ image: CGImage?) throws -> Data {
 }
 
 @MainActor
+@Test func settingsOfferEveryCoatAndEyeColorInPalette() throws {
+    let palette = try #require(PetSprite().palette)
+    #expect(Set(SettingsView.coats.map(\.key)) == Set(palette.coats.keys))
+    #expect(Set(SettingsView.eyes.map(\.key)) == Set(palette.eyes.keys))
+    #expect(palette.coats.values.allSatisfy { $0["fur"] != nil })
+}
+
+@MainActor
 @Test func tryingColorsIsLocalToOnePanelUntilApplied() throws {
     _ = NSApplication.shared
     #expect(try Overlay(previewClip: "sit").makeMenu().item(withTitle: "Настройки") == nil)
@@ -43,9 +51,6 @@ private func pixels(_ image: CGImage?) throws -> Data {
     #expect(host.view.bounds.height >= host.view.fittingSize.height)
     #expect(try pixels(preview.image) == pixels(pet.portrait))
     let palette = try #require(pet.palette)
-    #expect(Set(SettingsView.coats.map(\.key)) == Set(palette.coats.keys))
-    #expect(Set(SettingsView.eyes.map(\.key)) == Set(palette.eyes.keys))
-    #expect(palette.coats.values.allSatisfy { $0["fur"] != nil })
     var images = Set<Data>()
     for coat in SettingsView.coats.map(\.key) {
         preview.select(coat: coat)
