@@ -622,6 +622,21 @@ extension Game {
     #expect(game.send(.ballGrabbed).contains(.play(.pose(.trackBall))))
 }
 
+@Test func resizingDuringFetchStillDeliversToTheCursor() throws {
+    var game = Game()
+    try game.catchThrow(at: 620)
+    game.send(caughtThrow, cursorX: 200)
+    game.ball = .moving(x: 602, height: 20)
+    game.send(.animationFinished(liftBall))
+    game.send(.frame(delta: 1))
+    let resize = WorldEvent.place(
+        facingLeft: 72...680, facingRight: 120...728, vertical: 20...352, center: 400,
+        hiding: .init(left: -72, right: 872), size: .large)
+    #expect(game.send(resize).isEmpty)
+    #expect(game.send(.frame(delta: 3)).contains(.position(x: 254, y: 20, facesLeft: true)))
+    #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: 200))))
+}
+
 @Test func fetchTurnsOnceAndDoesNotChaseTheCursorBackAndForth() throws {
     var game = Game()
     try game.catchThrow(at: 620)

@@ -1,7 +1,5 @@
 /// Положение игрушки сообщает сцена. На лету и в руке хозяина её не забираем.
 public enum BallState: Equatable, Sendable {
-    package static let radius = 14.0  // В точках сцены.
-
     case stashed
     case held
     case moving(x: Double, height: Double = 0)
@@ -13,6 +11,12 @@ public enum BallState: Equatable, Sendable {
         case .held, .stashed: nil
         }
     }
+}
+
+extension PetSize {
+    // Под вытянутой лапой центр мячика на 18 пикселей впереди и на 7 выше опоры.
+    var ballReach: Double { 18 * scale }
+    package var ballRadius: Double { 7 * scale }
 }
 
 extension BehaviorSnapshot.BallGame {
@@ -28,10 +32,8 @@ extension BehaviorSnapshot.BallGame {
 
 /// До первого удара нужно найти мяч и встать так, чтобы было куда бежать.
 struct SoloPlay {
-    static let reach = 36.0  // От точки опоры до центра мячика под вытянутой лапой.
-
     /// В этих границах Сенека может встать с любой стороны мячика, не задевая стену хвостом.
-    static func ballLimits(left: ClosedRange<Double>, right: ClosedRange<Double>)
+    static func ballLimits(left: ClosedRange<Double>, right: ClosedRange<Double>, reach: Double)
         -> (min: Double, max: Double)
     {
         (right.lowerBound + reach, left.upperBound - reach)
@@ -45,7 +47,7 @@ struct SoloPlay {
 
     init?(
         ball: BallState, stash: Double?, from x: Double,
-        left: ClosedRange<Double>, right: ClosedRange<Double>
+        left: ClosedRange<Double>, right: ClosedRange<Double>, size: PetSize = .regular
     ) {
         let runway: Double
         switch ball {
@@ -58,13 +60,13 @@ struct SoloPlay {
             guard runway >= 144 else { return nil }
             carryTo = facesLeft ? bounds.upperBound - 48 : bounds.lowerBound + 48
         case .resting(let ballX):
-            let limits = Self.ballLimits(left: left, right: right)
+            let limits = Self.ballLimits(left: left, right: right, reach: size.ballReach)
             // Даже из середины должно оставаться хотя бы 20 точек для короткого толчка.
             guard limits.max - limits.min >= 40, ballX >= limits.min, ballX <= limits.max else {
                 return nil
             }
-            let facingLeft = ballX + Self.reach
-            let facingRight = ballX - Self.reach
+            let facingLeft = ballX + size.ballReach
+            let facingRight = ballX - size.ballReach
             let leftRoom = facingLeft - left.lowerBound
             let rightRoom = right.upperBound - facingRight
             runway = max(leftRoom, rightRoom)
@@ -126,16 +128,18 @@ enum BallStep {
     case delivered
 
     func action(
-        at x: Double, facesLeft: Bool, left: ClosedRange<Double>, right: ClosedRange<Double>
+        at x: Double, facesLeft: Bool, left: ClosedRange<Double>, right: ClosedRange<Double>,
+        size: PetSize = .regular
     ) -> PetCommand.Ball? {
         let sign = facesLeft ? -1.0 : 1.0
         let room = facesLeft ? x - left.lowerBound : right.upperBound - x
-        let limits = SoloPlay.ballLimits(left: left, right: right)
-        let ballX = x + sign * SoloPlay.reach
+        let limits = SoloPlay.ballLimits(left: left, right: right, reach: size.ballReach)
+        let ballX = x + sign * size.ballReach
         let travel = max(0, facesLeft ? ballX - limits.min : limits.max - ballX)
         switch self {
         case .carry, .lower, .lift, .fetch: return .carry
-        case .ready, .pin, .stop, .quickPin, .caught, .caughtThrow, .delivered:
+        case .ready, .pin, .stop, .quickPin, .caught, .caughtThrow, .delivered, .invite, .swing,
+            .quickSwing:
             return .place(x: ballX)
         case .nudge: return .hit(dx: sign * min(40, travel), dy: 0)
         case .bat:
@@ -148,7 +152,7 @@ enum BallStep {
             let catchTime = 0.65
             let speed = min(500, max(90, room - 92), travel / catchTime)
             return .hit(dx: sign * speed, dy: 220)
-        case .search, .chase, .invite, .swing, .quickSwing, .track, .spring, .pursue, .awaitLanding:
+        case .search, .chase, .track, .spring, .pursue, .awaitLanding:
             return nil
         }
     }

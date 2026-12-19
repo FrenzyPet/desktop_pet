@@ -5,6 +5,7 @@ import SwiftUI
 @Observable
 final class AppearancePreview {
     private(set) var pet: PetSprite
+    var size: PetSize
     var failed = false
     var frame: AnimationManifest.Clip.Frame?
 
@@ -14,6 +15,7 @@ final class AppearancePreview {
 
     init(pet: PetSprite) {
         self.pet = pet
+        size = pet.petSize
     }
 
     func select(coat: String? = nil, eyes: String? = nil) {
@@ -25,6 +27,16 @@ final class AppearancePreview {
         } catch {
             failed = true
             NSLog("Не удалось примерить цвета Сенеки: %@", String(describing: error))
+        }
+    }
+}
+
+extension PetSize {
+    fileprivate var title: String {
+        switch self {
+        case .small: "Маленький"
+        case .regular: "Обычный"
+        case .large: "Большой"
         }
     }
 }
@@ -42,7 +54,7 @@ struct SettingsView: View {
     ]
 
     @Bindable var preview: AppearancePreview
-    let apply: (PetSprite) -> Void
+    let apply: () -> Void
     let cancel: () -> Void
 
     var body: some View {
@@ -94,11 +106,28 @@ struct SettingsView: View {
                     }
                 }
             }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Размер").font(.headline)
+                HStack(spacing: 8) {
+                    ForEach(PetSize.allCases, id: \.self) { size in
+                        let selected = preview.size == size
+                        choice(size.title, selected) {
+                            Text(size.title)
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .overlay(alignment: .trailing) {
+                                    checkmark(selected).padding(.trailing, 8)
+                                }
+                        } action: {
+                            preview.size = size
+                        }
+                    }
+                }
+            }
             Divider()
             HStack {
                 Spacer()
                 Button("Отмена", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Применить") { apply(preview.pet) }.keyboardShortcut(.defaultAction)
+                Button("Применить", action: apply).keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -163,7 +192,9 @@ private struct AppearancePortrait: View {
                 ]
             LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
             Rectangle().fill(.black.opacity(0.07)).frame(height: 36)
-            Ellipse().fill(.black.opacity(0.13)).frame(width: 214, height: 12).padding(.bottom, 16)
+            let scale = preview.size.scale
+            Ellipse().fill(.black.opacity(0.13))
+                .frame(width: 54 * scale, height: 4 * scale).padding(.bottom, 20 - 2 * scale)
             if let image = preview.image {
                 Canvas { context, size in
                     context.withCGContext { cg in
@@ -173,11 +204,11 @@ private struct AppearancePortrait: View {
                         cg.draw(image, in: CGRect(origin: .zero, size: size))
                     }
                 }
-                .aspectRatio(CGFloat(image.width) / CGFloat(image.height), contentMode: .fit)
-                .frame(height: 192).padding(.bottom, 22)
+                .frame(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+                .padding(.bottom, 20)
             }
         }
-        .frame(height: 236)
+        .frame(height: 180)
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .task(id: reduceMotion) {
             guard !reduceMotion else { return }

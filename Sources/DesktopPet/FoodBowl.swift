@@ -8,6 +8,7 @@ final class FoodBowl {
     private var isEmpty = false
     private var restingX: CGFloat = 0
     private var pixel: CGFloat = 1
+    private var shiftPixels = 0
 
     init?() {
         guard
@@ -30,6 +31,7 @@ final class FoodBowl {
     func show(empty: Bool) {
         guard empty != isEmpty else { return }
         isEmpty = empty
+        shiftPixels = 0
         node.texture = empty ? frames.last : frames.first
     }
 
@@ -38,12 +40,13 @@ final class FoodBowl {
         pixel = scale
         let offset = node.frame.width / 4
         restingX = paws.x + (scale < 0 ? -offset : offset)
-        node.position = CGPoint(x: restingX, y: paws.y)
+        node.position = CGPoint(x: restingX + CGFloat(shiftPixels) * pixel, y: paws.y)
     }
 
     /// Смещение от удара задано в пикселях кадра. Точка кормления остаётся на месте.
     func shift(by pixels: Int) {
         guard isEmpty else { return }
+        shiftPixels = pixels
         let x = restingX + CGFloat(pixels) * pixel
         if node.position.x != x { node.position.x = x }
     }

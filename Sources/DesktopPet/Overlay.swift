@@ -38,6 +38,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         let pet = try PetSprite(
             coat: coat, eyes: eyes, savedCoat: session?.saved?.coat, savedEyes: session?.saved?.eyes
         )
+        pet.petSize = session?.saved?.petSize ?? .regular
         if flip { pet.xScale *= -1 }
         if previewClip != nil, let previewMood { pet.tail = previewMood.tail }
         if previewClip == "bowlTap", let bowl = pet.bowl {
@@ -133,11 +134,13 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             settingsPanel.makeKeyAndOrderFront(nil)
             return
         }
+        let preview = AppearancePreview(pet: scene.pet)
         let settings = SettingsView(
-            preview: AppearancePreview(pet: scene.pet),
-            apply: { [weak self] preview in
+            preview: preview,
+            apply: { [weak self] in
                 guard let self else { return }
-                scene.pet.applyAppearance(of: preview)
+                scene.pet.applyAppearance(of: preview.pet)
+                scene.controller?.resize(to: preview.size)
                 scene.controller?.saveNow()
                 if let host = statusPopover.contentViewController
                     as? NSHostingController<StatusView>
@@ -411,7 +414,7 @@ final class OverlayScene: SKScene {
         requestFrame()
     }
 
-    private func followMouth() {
+    func followMouth() {
         guard let ball, ball.isCarried else { return }
         ball.node.position = pet.convert(pet.mouth, to: self)
     }
@@ -421,7 +424,7 @@ final class OverlayScene: SKScene {
     }
 
     private func addBall() {
-        guard let toy = Ball(in: playArea, near: pet.position) else { return }
+        guard let toy = Ball(in: playArea, near: pet.position, size: pet.petSize) else { return }
         ball = toy
         addChild(toy.node)
         updateWalls()

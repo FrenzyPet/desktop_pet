@@ -80,6 +80,20 @@ final class PetSprite: SKSpriteNode {
     private(set) var palette: SpritePalette?
     private(set) var coat: String?
     private(set) var eyes: String?
+    private var walking = false
+    var petSize: PetSize = .regular {
+        didSet {
+            xScale = xScale < 0 ? -petSize.scale : petSize.scale
+            yScale = petSize.scale
+            updatePace()
+        }
+    }
+
+    // Скорость движения в точках постоянна. У крупного кота шаг длиннее и реже.
+    private func updatePace() {
+        speed = walking ? PetSize.regular.scale / petSize.scale : 1
+    }
+
     // Номера добавленных кадров взгляда и хвоста относятся только к своему листу.
     private struct Sheet {
         let textures: [SKTexture]
@@ -190,7 +204,7 @@ final class PetSprite: SKSpriteNode {
         super.init(texture: textures[0], color: .clear, size: CGSize(width: w, height: h))
         anchorPoint = CGPoint(
             x: CGFloat(manifest.pivot.x) / CGFloat(w), y: CGFloat(manifest.pivot.y) / CGFloat(h))
-        setScale(2)
+        setScale(petSize.scale)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -239,6 +253,8 @@ final class PetSprite: SKSpriteNode {
             clip.frames.insert(contentsOf: airborne, at: 0)
         }
         removeAction(forKey: "clip")
+        walking = ["walk", "run", "chase", "fetch"].contains(name)
+        updatePace()
         pauseTimedClip()
         timedClip = nil
         // Для вытянутой лапы нужно больше места перед краем, чем для хвоста.

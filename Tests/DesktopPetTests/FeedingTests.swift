@@ -52,10 +52,19 @@ func lunchTapMovesTheEmptyBowlAndStopsAtTheFirstBite(left: Bool) throws {
     #expect(left ? bowl.frame.midX < rest.midX : bowl.frame.midX > rest.midX)
     #expect(scene.frame.contains(bowl.frame))
     let pending = try #require(pet.pendingFrame)
+    let offset = bowl.position.x - pet.position.x
+    controller.resize(to: .small)
+    #expect(bowl.position.x == pet.position.x + offset / 2)
+    #expect(bowl.frame.minY == pet.frame.minY && bowl.frame.width == rest.width / 2)
+    #expect(pet.pendingFrame === pending)
+    controller.resize(to: .regular)
     controller.feed()
     #expect(pending.isCancelled && pet.pendingFrame == nil)
     pending.perform()
     #expect(bowl.frame == rest && bowl.hasActions())
+    controller.resize(to: .small)
+    #expect(bowl.hasActions() && bowl.frame.width == rest.width / 2)
+    #expect(bowl.position.x == pet.position.x + (rest.midX - pet.position.x) / 2)
     #expect(controller.currentBehavior().animation == .eat && reads == 1)
 }
 

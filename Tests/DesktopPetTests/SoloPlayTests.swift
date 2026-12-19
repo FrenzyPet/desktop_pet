@@ -79,7 +79,7 @@ private func playBall(_ game: BehaviorSnapshot.BallGame, fps: Int, left: Bool) t
                 #expect(abs((point.x - scene.pet.position.x) * sign - 36) < 0.1)
                 let travel = abs(point.x - (lastX ?? point.x))
                 // На узкой сцене для короткого толчка достаточно диаметра мячика.
-                #expect(travel > (game == .classic ? 40 : 2 * BallState.radius))
+                #expect(travel > (game == .classic ? 40 : 2 * PetSize.regular.ballRadius))
                 if game == .lazy { #expect(travel < 48) }
                 #expect(scene.playArea.contains(scene.pet.frame))
                 lastX = nil
@@ -250,4 +250,37 @@ func soloPlayLetsTheOwnerTakeTheBallFromSenecasMouth(left: Bool) throws {
     }
     #expect(scene.frame.contains(scene.pet.frame))
     #expect(controller.currentBehavior().canPlayBall)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func resizingDuringCarryKeepsTheBallInTheMouthThenUnderThePaw(left: Bool) throws {
+    let (renderer, scene, controller) = try makeBallScene(width: 720, left: left)
+    controller.startActivity(.ball(.lazy))
+    let pet = scene.pet
+    var resized = false
+    for tick in 0...1200 {
+        renderer.update(atTime: 1 + Double(tick) / 60)
+        guard let ball = scene.ball else { continue }
+        if !resized && ball.isCarried && scene.playArea.contains(pet.frame) {
+            for size in [PetSize.small, .large] {
+                controller.resize(to: size)
+                try #require(scene.ball === ball && ball.isCarried && !ball.isMoving)
+                #expect(ball.node.position == pet.convert(pet.mouth, to: scene))
+                #expect(ball.node.size.width == CGFloat(14 * size.scale))
+            }
+            resized = true
+        }
+        if resized && !ball.isCarried {
+            #expect(ball.node.frame.minY == scene.playArea.minY)
+            #expect(ball.node.position.x == pet.position.x + 18 * pet.xScale)
+            try #require(controller.currentBehavior().animation == .idleClip("watchBall"))
+            controller.resize(to: .small)
+            #expect(controller.currentBehavior().animation == .idleClip("watchBall"))
+            #expect(ball.node.position.x == pet.position.x + 18 * pet.xScale)
+            #expect(ball.node.frame.minY == scene.playArea.minY)
+            return
+        }
+    }
+    Issue.record("Сенека не донёс мячик после смены размера")
 }

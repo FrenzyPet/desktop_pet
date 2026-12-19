@@ -118,6 +118,7 @@ func legacyStateKeepsSleepAndGainsPaletteDefaults(sleeping: Bool, elapsed: Int) 
     try Data(json.utf8).write(to: url)
     let session = try store.open()
     let legacy = try #require(session.saved)
+    #expect(legacy.petSize == .regular)
     #expect(legacy.coat == nil && legacy.eyes == nil)
     let controller = PetController(
         pet: try PetSprite(), session: session,

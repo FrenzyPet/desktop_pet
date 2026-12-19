@@ -37,6 +37,7 @@ final class PetController {
     private var pendingDismissal: DispatchWorkItem?
     private(set) var bubble: SpeechBubble?
     private var workArea: CGRect = .zero
+    private var screenWidth: CGFloat?
     private var pendingAutosave: DispatchWorkItem?
     private var stroke: PettingGesture?
     private var attention = CursorAttention()
@@ -151,15 +152,27 @@ final class PetController {
             try store?.save(
                 PetState(
                     sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
-                    eyes: pet.eyes))
+                    eyes: pet.eyes, petSize: pet.petSize))
         } catch {
             NSLog("Не удалось сохранить состояние Сенеки: %@", String(describing: error))
         }
     }
 
+    func resize(to size: PetSize) {
+        guard size != pet.petSize else { return }
+        pet.petSize = size
+        let scene = pet.scene as? OverlayScene
+        scene?.ball?.resize(for: size)
+        if !workArea.isEmpty { place(in: workArea, screenWidth: screenWidth) }
+        scene?.followMouth()
+        scene?.updateMouseTarget()
+        scene?.requestFrame()
+    }
+
     func place(in visible: CGRect, screenWidth: CGFloat? = nil) {
         endStroke()
         workArea = visible
+        self.screenWidth = screenWidth
         // При отражении спрайта отступы от точки опоры меняются местами.
         let width = pet.frame.width
         let tail = CGFloat(pet.manifest.pivot.x) * abs(pet.xScale)
@@ -180,7 +193,7 @@ final class PetController {
         send(
             .place(
                 facingLeft: range(nose, tail), facingRight: range(tail, nose),
-                vertical: floor...ceiling, center: visible.midX, hiding: hiding))
+                vertical: floor...ceiling, center: visible.midX, hiding: hiding, size: pet.petSize))
     }
 
     func start(walkingTo target: Double?) {
