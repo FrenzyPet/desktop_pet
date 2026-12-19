@@ -1,4 +1,5 @@
 import AppKit
+import PetCore
 import SpriteKit
 import Testing
 
@@ -169,11 +170,12 @@ func mouseTargetStaysUntilRelease(startInside: Bool) throws {
 }
 
 @MainActor
-@Test(arguments: [0.0, 380.0, 1000.0])
-func walkFitsVisibleFrameAndReturnsToSit(target: Double) throws {
+@Test(arguments: [0.0, 380.0, 1000.0], PetSize.allCases)
+func walkFitsVisibleFrameAndReturnsToSit(target: Double, size: PetSize) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let pet = try PetSprite()
+    pet.petSize = size
     let scene = OverlayScene(pet: pet)
     scene.size = CGSize(width: 600, height: 300)
     renderer.scene = scene
