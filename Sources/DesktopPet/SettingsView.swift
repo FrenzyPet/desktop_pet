@@ -30,7 +30,11 @@ final class AppearancePreview {
 }
 
 struct SettingsView: View {
-    static let coats = [(key: "ginger", title: "Рыжий"), (key: "silver", title: "Серебристый")]
+    static let coats = [
+        (key: "ginger", title: "Рыжий"), (key: "silver", title: "Серебристый"),
+        (key: "brownTabby", title: "Коричневый табби"),
+        (key: "blackSmoke", title: "Чёрный дымчатый"),
+    ]
     static let eyes = [
         (key: "copper", title: "Медные"), (key: "amber", title: "Янтарные"),
         (key: "gold", title: "Золотые"), (key: "green", title: "Зелёные"),
@@ -46,7 +50,7 @@ struct SettingsView: View {
             AppearancePortrait(preview: preview)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Окрас").font(.headline)
-                HStack(spacing: 10) {
+                LazyVGrid(columns: [GridItem(spacing: 10), GridItem()], spacing: 8) {
                     ForEach(Self.coats, id: \.key) { coat in
                         let selected = preview.pet.coat == coat.key
                         choice(coat.title, selected) {

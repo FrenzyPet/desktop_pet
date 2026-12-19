@@ -23,6 +23,24 @@
       "light": "C4D0DF",
       "ruff": "DFE8F2",
       "cream": "F7FBFF"
+    },
+    "brownTabby": {
+      "deepShadow": "422E30",
+      "stripes": "49302A",
+      "shadow": "79513C",
+      "fur": "A57950",
+      "light": "D4A56E",
+      "ruff": "EBC794",
+      "cream": "FFE8BF"
+    },
+    "blackSmoke": {
+      "deepShadow": "34323F",
+      "stripes": "514F60",
+      "shadow": "403E4E",
+      "fur": "514F60",
+      "light": "747484",
+      "ruff": "A6A7B3",
+      "cream": "DADAE2"
     }
   },
   "eyes": {
