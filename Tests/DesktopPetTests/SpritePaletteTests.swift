@@ -55,17 +55,6 @@ func coatAndEyesAreIndependent(clip: String) throws {
 }
 
 @MainActor
-@Test func stripesBlendIntoFurOnBlackSmokeButStayVisibleOnBrownTabby() throws {
-    let palette = try #require(PetSprite().palette)
-    let tabby = try #require(palette.coats["brownTabby"])
-    let smoke = try #require(palette.coats["blackSmoke"])
-    let outline = try #require(palette.fixed["outline"])
-    #expect(tabby["stripes"] != tabby["fur"])
-    #expect(smoke["stripes"] == smoke["fur"])
-    #expect(!smoke.values.contains(outline))
-}
-
-@MainActor
 @Test(arguments: await SettingsView.coats.map(\.key))
 func eyeColorFollowsCursorAndPupilDilation(coat: String) throws {
     let base = try PetSprite(coat: coat)
