@@ -55,11 +55,11 @@ func coatAndEyesAreIndependent(clip: String) throws {
 }
 
 @MainActor
-@Test(arguments: ["ginger", "silver"])
+@Test(arguments: await SettingsView.coats.map(\.key))
 func eyeColorFollowsCursorAndPupilDilation(coat: String) throws {
     let base = try PetSprite(coat: coat)
     let palette = try #require(base.palette)
-    let names = ["amber", "green", "gold", "copper", "blue"]
+    let names = SettingsView.eyes.map(\.key)
     #expect(Set(names.compactMap { palette.eyes[$0] }).count == names.count)
 
     func frames(_ pet: PetSprite) throws -> [[UInt32]] {
