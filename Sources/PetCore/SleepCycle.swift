@@ -10,6 +10,10 @@ enum Portion {
 public struct SleepCycle: Codable, Sendable {
     // До M3 в сохранениях версии 1 расписания не было.
     private(set) var schedule: DaySchedule?
+    private var nearby: [DaySchedule] = []
+    public private(set) var dayShift: DayShift = .regular
+    /// Сдвиг плана, по которому Сенека живёт сейчас. Выбор хозяина начинает действовать позже.
+    var currentShift: DayShift { schedule?.activeShift ?? .regular }
     private(set) var zone: TimeZone?
     public private(set) var isSleeping: Bool
     private var baseMood: Mood
@@ -33,7 +37,8 @@ public struct SleepCycle: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schedule, zone, isSleeping, phaseStart, elapsed, satietyChange, moodChange,
+        case schedule, nearby, dayShift, zone, isSleeping, phaseStart, elapsed, satietyChange,
+            moodChange,
             upsetRemaining, lastLunchDay, lunchHintRemaining
         case baseMood = "mood"
     }
@@ -56,6 +61,7 @@ public struct SleepCycle: Codable, Sendable {
             lunchHintRemaining = seconds
         }
         moodChange = try values.decodeIfPresent(Needs.Change.self, forKey: .moodChange)
+        dayShift = (try? values.decode(DayShift.self, forKey: .dayShift)) ?? .regular
         // План можно выбрать заново. В первых сборках с расписанием пояс ещё не сохраняли.
         let savedZone = try? values.decode(TimeZone.self, forKey: .zone)
         if let plan = try? values.decode(DaySchedule.self, forKey: .schedule), plan.isValid,
@@ -63,6 +69,12 @@ public struct SleepCycle: Codable, Sendable {
         {
             schedule = plan
             zone = savedZone
+            if let plans = try? values.decode([DaySchedule].self, forKey: .nearby),
+                plans.count <= 4, plans.allSatisfy(\.isValid),
+                Set(plans.map(\.day) + [plan.day]).count == plans.count + 1
+            {
+                nearby = plans.sorted { $0.day < $1.day }
+            }
         }
         // Только в старом цикле 20/40 длительность фазы ограничивалась этими значениями.
         let legacy = !values.contains(.schedule) && !values.contains(.zone)
@@ -101,9 +113,17 @@ public struct SleepCycle: Codable, Sendable {
         }
     }
 
-    mutating func align(at time: LocalTime, using rng: inout some RandomNumberGenerator) -> Date {
+    mutating func align(
+        at time: LocalTime, changingShiftTo newShift: DayShift? = nil,
+        using rng: inout some RandomNumberGenerator
+    ) -> Date {
         zone = time.zone
-        let phase = DaySchedule.phase(at: time, schedule: &schedule, using: &rng)
+        // После 06:00 план мог ещё не создаться, если таймер ждёт подъёма.
+        // В таком случае сегодняшний день уже начался по прежней настройке.
+        let phase = DaySchedule.phase(
+            at: time, schedule: &schedule, nearby: &nearby, shift: dayShift, newShift: newShift,
+            using: &rng)
+        if let newShift { dayShift = newShift }
         lunch = phase.lunch
         if isSleeping != phase.sleeping {
             phaseStart = baseNeeds

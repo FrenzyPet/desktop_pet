@@ -24,6 +24,7 @@ public enum WorldEvent: Equatable, Sendable {
     case animationFinished(PetCommand.Animation)
     case idlePauseFinished
     case systemWake
+    case setDayShift(DayShift)
     case autosave
     case status
     case suspend
@@ -206,6 +207,13 @@ public struct PetSimulation {
 
     public var canSay: Bool { sayingMoment != nil }
 
+    /// Часы активности `Brain` заданы для обычного режима. «Жаворонок» в 07:00 живёт
+    /// как обычный кот в 09:00, поэтому переводим местный час в час его распорядка.
+    /// Реплики остаются на настоящих часах.
+    private func routineHour(_ localHour: Int) -> Int {
+        (localHour - sleep.currentShift.rawValue / 60 + 24) % 24
+    }
+
     public func behavior(localHour: Int) -> BehaviorSnapshot {
         let visible = visibleMotion
         let blocker = manualActivityBlocker
@@ -214,7 +222,7 @@ public struct PetSimulation {
         return BehaviorSnapshot(
             occupation: visible.occupation, animation: visible.animation,
             scores: visible.brain?.scores(
-                needs: sleep.needs, mood: sleep.mood, localHour: localHour),
+                needs: sleep.needs, mood: sleep.mood, localHour: routineHour(localHour)),
             lastDecision: visible.brain?.lastDecision, blocker: blocker,
             canSay: canSay, canHide: blocker == nil && visible.hasHidingSpot,
             canRun: blocker == nil && visible.hasRoomToRun,
@@ -372,6 +380,8 @@ public struct PetSimulation {
         let wasStarted = hasStarted
         var timerFired = false
         switch event {
+        case .setDayShift(let shift):
+            transition = sleep.align(at: localTime, changingShiftTo: shift, using: &rng)
         case .autosave, .status, .systemWake, .manualSaying:
             break
         case .suspend:
@@ -399,7 +409,7 @@ public struct PetSimulation {
             case .finishedGlance:
                 if let cursor {
                     motion.visitAfterGlance(
-                        cursorX: cursor, localHour: localTime.hour, userIdle: idle,
+                        cursorX: cursor, localHour: routineHour(localTime.hour), userIdle: idle,
                         untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date),
                         using: &rng)
                 }
@@ -472,7 +482,7 @@ public struct PetSimulation {
             if sleep.isSleeping || crossedPhase { break }
             if startLunchHintIfDue(userIdle: absence, using: &rng) { break }
             motion.idlePauseFinished(
-                sleep: sleep, localHour: localTime.hour, lunch: expectsLunch,
+                sleep: sleep, localHour: routineHour(localTime.hour), lunch: expectsLunch,
                 cursorX: cursor, userIdle: absence, typing: isTyping, ownerReturned: returned,
                 untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }

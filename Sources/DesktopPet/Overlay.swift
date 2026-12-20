@@ -158,7 +158,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             settingsPanel.makeKeyAndOrderFront(nil)
             return
         }
-        let preview = AppearancePreview(pet: scene.pet)
+        let preview = AppearancePreview(
+            pet: scene.pet, dayShift: scene.controller?.simulation.sleep.dayShift ?? .regular)
         let login = loginItem.map { LoginPreference(item: $0) }
         let welcome = firstLaunch != nil
         let settings = SettingsView(
@@ -191,7 +192,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             startOverlay(firstMeeting: true)
         } else {
             scene.controller?.resize(to: preview.size)
-            scene.controller?.saveNow()
+            scene.controller?.saveNow(dayShift: preview.dayShift)
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
             }
