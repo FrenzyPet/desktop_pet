@@ -8,7 +8,7 @@ final class Ball {
     static let friction: CGFloat = 0.6
 
     let node: SKSpriteNode
-    private let radius = BallState.radius
+    private var radius: CGFloat
     private var area: CGRect
     private var grabOffset: CGVector?
     private var samples: [(point: CGPoint, time: TimeInterval)] = []
@@ -25,7 +25,8 @@ final class Ball {
     var isHeld: Bool { grabOffset != nil }
     var isMoving: Bool { node.physicsBody != nil }
 
-    init?(in area: CGRect, near pet: CGPoint) {
+    init?(in area: CGRect, near pet: CGPoint, size: PetSize = .regular) {
+        radius = size.ballRadius
         guard
             let url = Bundle.module.url(
                 forResource: "ball", withExtension: "png", subdirectory: "Sprites"),
@@ -48,6 +49,15 @@ final class Ball {
                 ? area.midX : min(area.maxX - radius, max(area.minX + radius, point.x)),
             y: area.height < 2 * radius
                 ? area.midY : min(area.maxY - radius, max(area.minY + radius, point.y)))
+    }
+
+    func resize(for size: PetSize) {
+        radius = size.ballRadius
+        node.size = CGSize(width: radius * 2, height: radius * 2)
+        resize(to: area)
+        if let body = node.physicsBody {
+            launch(body.velocity)
+        }
     }
 
     func resize(to area: CGRect) {

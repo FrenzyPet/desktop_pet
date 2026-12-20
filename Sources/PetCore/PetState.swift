@@ -1,20 +1,40 @@
 import Foundation
 
+public enum PetSize: String, CaseIterable, Sendable {
+    case small, regular, large
+
+    /// Сколько точек рабочего стола занимает один пиксель пробного листа.
+    package var scale: Double {
+        switch self {
+        case .small: 1
+        case .regular: 2
+        case .large: 3
+        }
+    }
+}
+
 /// Сохраняем ход сна, потребности и внешность. При запуске движение начинается заново.
 public struct PetState: Codable, Sendable {
     public static let currentVersion = 1
     public let version: Int
     public let savedAt: Date
     public let sleep: SleepCycle
-    // В ранних сохранениях версии 1 ключей палитры ещё нет.
+    // В ранних сохранениях версии 1 настроек внешности ещё нет.
     public let coat: String?
     public let eyes: String?
 
-    public init(sleep: SleepCycle, savedAt: Date, coat: String? = nil, eyes: String? = nil) {
+    private let size: String?
+    public var petSize: PetSize { size.flatMap(PetSize.init(rawValue:)) ?? .regular }
+
+    public init(
+        sleep: SleepCycle, savedAt: Date, coat: String? = nil, eyes: String? = nil,
+        petSize: PetSize = .regular
+    ) {
         version = Self.currentVersion
         self.savedAt = savedAt
         self.sleep = sleep
         self.coat = coat
         self.eyes = eyes
+        size = petSize.rawValue
     }
 }

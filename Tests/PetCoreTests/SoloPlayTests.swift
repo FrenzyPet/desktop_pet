@@ -375,6 +375,14 @@ private let spring = PetCommand.Animation.idleClip("springBall")
         ])
     game.ball = .moving(x: 412, height: 110)
     #expect(game.send(.frame(delta: 0.1)).isEmpty)
+    // Ожидание приземления — часть погони. После смены размера ловим на новом расстоянии.
+    var resized = game
+    let smaller = WorldEvent.place(
+        facingLeft: 24...760, facingRight: 40...776, vertical: 20...448, center: 400,
+        hiding: .init(left: -24, right: 824), size: .small)
+    #expect(resized.send(smaller).isEmpty)
+    resized.ball = .resting(x: 412)
+    #expect(resized.send(.frame(delta: 0.1)).contains(.play(.idleClip("catchThrow"))))
     var intercepted = game
     intercepted.ball = .held
     let hold = intercepted.send(.ballGrabbed)
@@ -620,6 +628,41 @@ extension Game {
     #expect(game.snapshot.occupation == .idle)
     game.ball = .held
     #expect(game.send(.ballGrabbed).contains(.play(.pose(.trackBall))))
+}
+
+@Test func resizingDuringFetchStillDeliversToTheCursor() throws {
+    var game = Game()
+    try game.catchThrow(at: 620)
+    game.send(caughtThrow, cursorX: 200)
+    game.ball = .moving(x: 602, height: 20)
+    game.send(.animationFinished(liftBall))
+    game.send(.frame(delta: 1))
+    let resize = WorldEvent.place(
+        facingLeft: 72...680, facingRight: 120...728, vertical: 20...352, center: 400,
+        hiding: .init(left: -72, right: 872), size: .large)
+    #expect(game.send(resize).isEmpty)
+    #expect(game.send(.frame(delta: 3)).contains(.position(x: 254, y: 20, facesLeft: true)))
+    #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: 200))))
+}
+
+@Test(arguments: [false, true], [0.0, 200.0])
+func resizingWhileLoweringKeepsTheFetchDestination(left: Bool, cursor: Double) throws {
+    func mirror(_ x: Double) -> Double { left ? x : 800 - x }
+    var game = Game()
+    try game.catchThrow(at: mirror(620))
+    game.send(caughtThrow, cursorX: mirror(200))
+    game.ball = .moving(x: mirror(602), height: 20)
+    game.send(.animationFinished(liftBall))
+    game.send(.frame(delta: 5), cursorX: mirror(cursor))
+    try #require(game.snapshot.animation == lowerBall)
+
+    let resize = WorldEvent.place(
+        facingLeft: 24...760, facingRight: 40...776, vertical: 20...448, center: 400,
+        hiding: .init(left: -24, right: 824), size: .small)
+    // У самого края оставляем место для носа. При 1× мячик всё ещё можно взять.
+    let drop = max(6, cursor)
+    #expect(game.send(resize) == [.position(x: mirror(drop + 18), y: 20, facesLeft: left)])
+    #expect(game.send(.animationFinished(lowerBall)).contains(.ball(.place(x: mirror(drop)))))
 }
 
 @Test func fetchTurnsOnceAndDoesNotChaseTheCursorBackAndForth() throws {

@@ -35,6 +35,7 @@ struct PetMotion {
     private var right = 0.0...0.0
     private var vertical = 0.0...0.0
     private var placed = false
+    private(set) var size = PetSize.regular
     private var hiding = HidingSpots()
     private var ball = BallState.stashed
     // У пустой миски есть цель, но ещё нет порции.
@@ -163,7 +164,7 @@ struct PetMotion {
     }
 
     var soloPlay: SoloPlay? {
-        SoloPlay(ball: ball, stash: nearestStash, from: x, left: left, right: right)
+        SoloPlay(ball: ball, stash: nearestStash, from: x, left: left, right: right, size: size)
     }
 
     mutating func observeBall(_ sample: BallState) {
@@ -213,7 +214,7 @@ struct PetMotion {
 
     var ballAction: PetCommand.Ball? {
         guard case .ball(let step) = step else { return nil }
-        return step.action(at: x, facesLeft: facesLeft, left: left, right: right)
+        return step.action(at: x, facesLeft: facesLeft, left: left, right: right, size: size)
     }
 
     var isFetching: Bool {
@@ -226,7 +227,9 @@ struct PetMotion {
         // Мячик хозяина оставляем на полу даже там, где тесно для самостоятельной игры.
         if fetching { return .ball(.drop) }
         // Если за упавшим мячиком не встать для следующей игры, оставляем его в тайнике.
-        if SoloPlay(ball: .resting(x: ballX), stash: nil, from: x, left: left, right: right) != nil
+        if SoloPlay(
+            ball: .resting(x: ballX), stash: nil, from: x, left: left, right: right, size: size)
+            != nil
         {
             return .ball(.drop)
         }
@@ -302,7 +305,8 @@ struct PetMotion {
         let bounds = cursorX < x ? left : right
         let start = min(max(x, bounds.lowerBound), bounds.upperBound)
         return Pounce(
-            from: start, cursorX: cursorX, bounds: bounds, roomAbove: vertical.upperBound - y)
+            from: start, cursorX: cursorX, bounds: bounds, roomAbove: vertical.upperBound - y,
+            size: size)
     }
 
     mutating func hunt(from pose: PetCommand.Pose, cursorX: Double, direction: CursorAttention.Dart)
@@ -661,15 +665,31 @@ struct PetMotion {
     /// Оболочка рассчитывает допустимые координаты лап для обоих направлений.
     mutating func place(
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
-        vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init()
+        vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init(),
+        size: PetSize = .regular
     ) {
+        let resizing = self.size != size
+        self.size = size
         let sameBounds =
             placed && left == facingLeft && right == facingRight && self.hiding == hiding
-        if case .acting(let activity) = state, activity.priority == .hunt || activity.isBallGame {
+        // В погоне следующий кадр пересчитает цель с учётом нового размера.
+        // Если мячик уже пойман, он остаётся в зубах или под лапой.
+        // Перенос Dock по-прежнему прерывает игру.
+        let keepGame =
+            switch (step, ballAction) {
+            case (.ball(.chase), _), (.ball(.pursue), _), (.ball(.awaitLanding), _),
+                (_, .carry), (_, .place):
+                resizing
+            default: false
+            }
+        if case .acting(let activity) = state,
+            activity.priority == .hunt || activity.isBallGame && !keepGame
+        {
             if sameBounds && self.vertical == vertical { return }
             state = .sitting
             clampPosition()
         }
+        let leavingStash = keepGame && !horizontal.contains(x)
         let oldTarget = self.hiding.target(facingLeft: facesLeft)
         self.hiding = hiding
         left = facingLeft
@@ -684,7 +704,13 @@ struct PetMotion {
         default: y = vertical.lowerBound
         }
         // Смена Space с теми же границами не должна сдвинуть кота на обратном пути.
-        if sameBounds && !horizontal.contains(x) { return }
+        if leavingStash || sameBounds && !horizontal.contains(x) { return }
+        if resizing, case .ball(.lower(let cursorX?)) = step {
+            // У края после смены размера лапа может дотянуться ближе к исходной цели.
+            let target = fetchTarget(for: cursorX)
+            x = target.x
+            facesLeft = target.facesLeft
+        }
         if isHiding {
             if hasHidingSpot, let target = hiding.target(facingLeft: facesLeft) {
                 if x == oldTarget {
@@ -787,7 +813,7 @@ struct PetMotion {
             case .ball(.chase(let running)):
                 // Цель пересчитываем по настоящему положению мячика после отскоков.
                 guard let ballX = ball.x else { return }
-                let target = ballX + (facesLeft ? SoloPlay.reach : -SoloPlay.reach)
+                let target = ballX + (facesLeft ? size.ballReach : -size.ballReach)
                 let end = min(max(target, horizontal.lowerBound), horizontal.upperBound)
                 movement = Walk(from: x, to: end, running: running).advance(
                     from: x, by: seconds, toward: end)
@@ -813,7 +839,7 @@ struct PetMotion {
     private func fetchTarget(for cursorX: Double, turned: Bool = false)
         -> (x: Double, facesLeft: Bool, dropX: Double)
     {
-        let reach = SoloPlay.reach
+        let reach = size.ballReach
         let dropLeft = min(max(cursorX, left.lowerBound - reach), left.upperBound - reach)
         let dropRight = min(max(cursorX, right.lowerBound + reach), right.upperBound + reach)
         let leftError = abs(dropLeft - cursorX)
@@ -832,7 +858,7 @@ struct PetMotion {
     private func shouldFetch(toward cursorX: Double) -> Bool {
         guard cursorX.isFinite, let ballX = ball.x else { return false }
         let distance = abs(cursorX - ballX)
-        return distance > BallState.radius
+        return distance > size.ballRadius
             && abs(fetchTarget(for: cursorX).dropX - cursorX) < distance
     }
 
@@ -842,10 +868,12 @@ struct PetMotion {
         let goal = cursorX.flatMap { $0.isFinite ? $0 : nil } ?? lastX
         let target = fetchTarget(for: goal, turned: turned)
         let path = Walk(from: x, to: target.x)
+        var next = activity
         // Ограничиваем смену направления ходьбы. Поворот на месте при укладке свободен.
         if target.x != x && path.facesLeft != facesLeft {
             guard !turned else {
-                finishStep()
+                next.step = .ball(.lower())
+                state = .acting(next)
                 return
             }
             facesLeft = path.facesLeft
@@ -856,18 +884,17 @@ struct PetMotion {
         x = movement.x
         if movement.arrived {
             facesLeft = target.facesLeft
-            finishStep()
+            next.step = .ball(.lower(cursorX: goal))
         } else {
-            var next = activity
             next.step = .ball(.fetch(cursorX: goal, turned: turned))
-            state = .acting(next)
         }
+        state = .acting(next)
     }
 
     /// После отскока мячик может пролететь над головой или оказаться за спиной.
     private mutating func pursueBall(by seconds: Double, activity: Activity) {
         guard let ballX = ball.x else { return }
-        let reach = SoloPlay.reach
+        let reach = size.ballReach
         let height: Double
         if case .moving(_, let h) = ball { height = h } else { height = 0 }
         let inReach = height <= 8

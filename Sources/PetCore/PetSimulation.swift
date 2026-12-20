@@ -4,7 +4,8 @@ import Foundation
 public enum WorldEvent: Equatable, Sendable {
     case place(
         facingLeft: ClosedRange<Double>, facingRight: ClosedRange<Double>,
-        vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init())
+        vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init(),
+        size: PetSize = .regular)
     case start(walkingTo: Double?)
     case manualSaying
     case manualActivity(BehaviorSnapshot.Candidate)
@@ -361,6 +362,7 @@ public struct PetSimulation {
             if timeSincePet >= Self.pettingBreak { consecutivePets = 0 }
         }
         let previousPosition = position
+        let previousSize = motion.size
         let previousBowl = motion.bowl
         let previousAnimation = motion.animation
         let previousBall = motion.ballAction
@@ -378,10 +380,10 @@ public struct PetSimulation {
         case .resume:
             guard isSuspended else { return [] }
             isSuspended = false
-        case .place(let left, let right, let vertical, let center, let hiding):
+        case .place(let left, let right, let vertical, let center, let hiding, let size):
             motion.place(
                 facingLeft: left, facingRight: right, vertical: vertical, center: center,
-                hiding: hiding)
+                hiding: hiding, size: size)
         case .animationFinished(let animation):
             // Если пауза истекла во время посадки, убираем укладывание до смены шага.
             if !isTyping, animation == previousAnimation,
@@ -490,7 +492,9 @@ public struct PetSimulation {
                 commands.append(command)
             }
         }
-        if motion.bowl != previousBowl { commands.append(.bowl(motion.bowl)) }
+        if motion.bowl != previousBowl || motion.size != previousSize && motion.bowl != nil {
+            commands.append(.bowl(motion.bowl))
+        }
         let changed = hasStarted != wasStarted || motion.animation != previousAnimation
         if changed { commands.append(.play(motion.animation)) }
         // Окончание каждого моргания возвращает sit. Достаточно одной попытки в начале.

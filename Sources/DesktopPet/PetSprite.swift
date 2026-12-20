@@ -80,6 +80,19 @@ final class PetSprite: SKSpriteNode {
     private(set) var palette: SpritePalette?
     private(set) var coat: String?
     private(set) var eyes: String?
+    private var strideClip: AnimationManifest.Clip?
+    var petSize: PetSize = .regular {
+        didSet {
+            xScale = xScale < 0 ? -petSize.scale : petSize.scale
+            yScale = petSize.scale
+            if let strideClip,
+                let current = strideClip.frames.firstIndex(where: { $0.index == baseIndex })
+            {
+                runFrames(strideClip, startingAt: current)
+            }
+        }
+    }
+
     // Номера добавленных кадров взгляда и хвоста относятся только к своему листу.
     private struct Sheet {
         let textures: [SKTexture]
@@ -190,7 +203,7 @@ final class PetSprite: SKSpriteNode {
         super.init(texture: textures[0], color: .clear, size: CGSize(width: w, height: h))
         anchorPoint = CGPoint(
             x: CGFloat(manifest.pivot.x) / CGFloat(w), y: CGFloat(manifest.pivot.y) / CGFloat(h))
-        setScale(2)
+        setScale(petSize.scale)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -239,6 +252,7 @@ final class PetSprite: SKSpriteNode {
             clip.frames.insert(contentsOf: airborne, at: 0)
         }
         removeAction(forKey: "clip")
+        strideClip = nil
         pauseTimedClip()
         timedClip = nil
         // Для вытянутой лапы нужно больше места перед краем, чем для хвоста.
@@ -253,11 +267,22 @@ final class PetSprite: SKSpriteNode {
             return
         }
 
+        if ["walk", "run", "chase", "fetch"].contains(name) { strideClip = clip }
+        runFrames(clip, completion: completion)
+    }
+
+    private func runFrames(
+        _ clip: AnimationManifest.Clip, startingAt start: Int = 0,
+        completion: (@MainActor @Sendable () -> Void)? = nil
+    ) {
+        // Меняем длину пауз шага. Смена скорости узла при подъёме может заморозить цикл.
+        let durationScale = strideClip == nil ? 1 : petSize.scale / PetSize.regular.scale
         let sequence = SKAction.sequence(
-            clip.frames.flatMap { frame in
-                [
+            clip.frames.indices.flatMap { offset -> [SKAction] in
+                let frame = clip.frames[(start + offset) % clip.frames.count]
+                return [
                     SKAction.run { [weak self] in self?.show(frame) },
-                    SKAction.wait(forDuration: Double(frame.ms) / 1000),
+                    SKAction.wait(forDuration: Double(frame.ms) / 1000 * durationScale),
                 ]
             })
         if clip.loop {

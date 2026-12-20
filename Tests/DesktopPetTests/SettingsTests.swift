@@ -31,7 +31,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
 }
 
 @MainActor
-@Test func tryingColorsIsLocalToOnePanelUntilApplied() throws {
+@Test func tryingAppearanceIsLocalToOnePanelUntilApplied() throws {
     _ = NSApplication.shared
     #expect(try Overlay(previewClip: "sit").makeMenu().item(withTitle: "Настройки") == nil)
     #expect(try Overlay(fps: 60).makeMenu().item(withTitle: "Настройки") == nil)
@@ -50,6 +50,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
     #expect(host.view.bounds.width >= host.view.fittingSize.width)
     #expect(host.view.bounds.height >= host.view.fittingSize.height)
     #expect(try pixels(preview.image) == pixels(pet.portrait))
+    preview.size = .small
     let palette = try #require(pet.palette)
     var images = Set<Data>()
     for coat in SettingsView.coats.map(\.key) {
@@ -64,12 +65,14 @@ private func pixels(_ image: CGImage?) throws -> Data {
     preview.select(coat: "ginger", eyes: "amber")
     #expect(try openSettings(overlay) === host)
     #expect(pet.coat == "silver" && pet.eyes == "green")
+    #expect(preview.size == .small && pet.petSize == .regular)
     #expect(pet.texture === original)
     host.rootView.cancel()
     #expect(overlay.settingsPanel == nil)
     #expect(try Data(contentsOf: url) == before)
     let reopened = try openSettings(overlay).rootView.preview
     #expect(reopened.pet.coat == "silver" && reopened.pet.eyes == "green")
+    #expect(reopened.size == .regular)
     reopened.select(coat: "ginger")
     overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     #expect(overlay.settingsPanel == nil)
@@ -78,7 +81,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
 }
 
 @MainActor
-@Test func applyingColorsPreservesSleepAndUpdatesStatusAndSave() throws {
+@Test func applyingAppearancePreservesSleepAndUpdatesStatusAndSave() throws {
     _ = NSApplication.shared
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
@@ -98,6 +101,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
     let position = pet.position
     let settings = try openSettings(overlay).rootView
     defer { overlay.settingsPanel?.close() }
+    settings.preview.size = .large
     settings.preview.select(coat: "silver", eyes: "blue")
     let preview = settings.preview.pet
     let panel = NSPanel(
@@ -111,9 +115,10 @@ private func pixels(_ image: CGImage?) throws -> Data {
         overlay.statusPopover.contentViewController as? NSHostingController<StatusView>)
     let before = try pixels(status.rootView.portrait)
     view.isPaused = true
-    settings.apply(preview)
+    settings.apply()
     let applied = try #require(try store.load())
     #expect(applied.coat == "silver" && applied.eyes == "blue")
+    #expect(applied.petSize == .large && pet.yScale == 3)
     #expect(applied.sleep.isSleeping)
     #expect(overlay.settingsPanel == nil && !view.isPaused)
     #expect(controller.simulation.isNapping && controller.simulation.timeUntilTransition == wake)
@@ -124,6 +129,7 @@ private func pixels(_ image: CGImage?) throws -> Data {
     #expect(try pixels(status.rootView.portrait) == pixels(preview.portrait))
     overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     let restored = try Overlay(store: store)
+    #expect(restored.scene.pet.yScale == 3)
     #expect(restored.scene.pet.coat == "silver" && restored.scene.pet.eyes == "blue")
 }
 
@@ -171,14 +177,17 @@ private func pixels(_ image: CGImage?) throws -> Data {
     menu.performActionForItem(at: toggle)
     time = 25
     let settings = try openSettings(overlay).rootView
+    settings.preview.size = .small
     settings.preview.select(eyes: "gold")
-    settings.apply(settings.preview.pet)
+    settings.apply()
     let saved = try #require(try store.load())
     #expect(saved.savedAt == PetController.EventTime.noon().local.date.addingTimeInterval(time))
     #expect(saved.coat == "ginger" && saved.eyes == "gold")
+    #expect(saved.petSize == .small)
     #expect(controller.simulation.isSuspended && scene.view == nil)
     menu.performActionForItem(at: toggle)
     #expect(!controller.simulation.isSuspended && scene.view != nil)
+    #expect(scene.pet.yScale == 1 && scene.pet.frame.minY == scene.playArea.minY)
     #expect(try pixels(scene.pet.portrait) == pixels(settings.preview.image))
 }
 
@@ -193,7 +202,42 @@ private func pixels(_ image: CGImage?) throws -> Data {
     defer { overlay.settingsPanel?.close() }
     let settings = try openSettings(overlay).rootView
     settings.preview.select(coat: "silver")
-    settings.apply(settings.preview.pet)
+    settings.apply()
     #expect(overlay.scene.pet.coat == "silver")
     #expect(try Data(contentsOf: url) == original)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
+    _ = NSApplication.shared
+    let overlay = try Overlay(flip: left, now: PetController.EventTime.noon)
+    let scene = overlay.scene
+    let pet = scene.pet
+    let controller = try #require(scene.controller)
+    scene.size = CGSize(width: 720, height: 360)
+    let area = scene.frame.insetBy(dx: 30, dy: 35)
+    // Ставим маленького кота носом к краю, затем увеличиваем на месте.
+    controller.resize(to: .small)
+    controller.place(in: CGRect(x: left ? 0 : 660, y: 35, width: 60, height: 290))
+    controller.place(in: area, screenWidth: scene.size.width)
+    controller.start(walkingTo: nil)
+    controller.showSaying()
+    let bubble = try #require(controller.bubble)
+    for size in PetSize.allCases {
+        let settings = try openSettings(overlay).rootView
+        settings.preview.size = size
+        settings.apply()
+        let scale = CGFloat(size.scale)
+        let signed = left ? -scale : scale
+        #expect(pet.frame.width == CGFloat(pet.manifest.width) * scale)
+        #expect(pet.frame.minY == area.minY)
+        #expect(left ? pet.frame.minX == area.minX : pet.frame.maxX == area.maxX)
+        #expect(pet.texture?.filteringMode == .nearest)
+        let face = CGPoint(x: pet.position.x + 3 * signed, y: area.minY + 30 * scale)
+        let corner = CGPoint(x: pet.position.x - 35 * signed, y: area.minY + 40 * scale)
+        #expect(scene.hitsPet(at: face) && !scene.hitsPet(at: corner))
+        let bounds = bubble.node.calculateAccumulatedFrame()
+        #expect(!bubble.node.isHidden && area.contains(bounds) && bounds.minY > pet.frame.maxY)
+    }
 }

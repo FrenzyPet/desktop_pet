@@ -36,6 +36,43 @@ func idleMotionReturnsToSit(_ name: String) throws {
 }
 
 @MainActor
+@Test(arguments: ["walk", "run", "chase", "fetch"])
+func resizingMidStrideKeepsThePoseAndChangesTheCadence(name: String) throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    renderer.scene = scene
+    try pet.play(name)
+    let frames = try #require(pet.manifest.clips[name]?.frames)
+    let cycle = Double(frames.reduce(0) { $0 + $1.ms }) / 1000
+    var time = 1.0
+    let tick = 1.0 / 120
+    func advance() {
+        time += tick
+        renderer.update(atTime: time)
+    }
+    let first = pet.texture
+    for _ in 0..<120 where pet.texture === first { advance() }
+    let pose = try #require(pet.texture)
+    try #require(pose !== first)
+    for size in [PetSize.small, .large, .regular] {
+        pet.petSize = size
+        advance()
+        #expect(pet.texture === pose)
+        let start = time
+        let duration = cycle * size.scale / PetSize.regular.scale
+        for _ in frames {
+            let previous = pet.texture
+            while pet.texture === previous && time - start < duration + 2 * tick { advance() }
+            try #require(pet.texture !== previous)
+        }
+        #expect(pet.texture === pose)
+        #expect(abs(time - start - duration) <= 2 * tick)
+    }
+}
+
+@MainActor
 @Test func runningLiftsBothTheSpriteAndItsClickMask() throws {
     let pet = try PetSprite(coat: "silver", eyes: "green")
     let manifest = pet.manifest

@@ -167,7 +167,7 @@ struct Activity {
         Activity(
             .play, .ball(.lift),
             then: [
-                .ball(.fetch(cursorX: cursorX, turned: false)), .ball(.lower), .ball(.delivered),
+                .ball(.fetch(cursorX: cursorX, turned: false)), .ball(.delivered),
             ])
     }
 
