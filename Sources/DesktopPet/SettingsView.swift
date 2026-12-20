@@ -6,7 +6,7 @@ import SwiftUI
 @Observable
 final class AppearancePreview {
     enum Failure: Identifiable {
-        case colors, existingSave, save, login
+        case colors, existingSave, save, enableLogin, disableLogin
         var id: Self { self }
     }
 
@@ -164,11 +164,12 @@ struct SettingsView: View {
                         "Проверьте свободное место и права на запись в папку DesktopPet. "
                             + "Затем снова нажмите «Познакомиться»."),
                     dismissButton: .cancel(Text("Вернуться к примерке")))
-            case .login:
+            case .enableLogin, .disableLogin:
                 Alert(
                     title: Text(
-                        login?.enabled == true
-                            ? "Не удалось выключить автозапуск" : "Автозапуск не включён"),
+                        failure == .disableLogin
+                            ? "Не удалось подтвердить отключение автозапуска"
+                            : "Не удалось подтвердить включение автозапуска"),
                     message: Text("Проверьте объекты входа в системных настройках macOS."),
                     primaryButton: .default(Text("Настройки macOS…")) {
                         cancel()

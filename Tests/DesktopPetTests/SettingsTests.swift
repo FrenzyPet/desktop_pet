@@ -11,6 +11,7 @@ final class TestLoginItem: LoginItem {
     var status = SMAppService.Status.notRegistered
     var changes: [Bool] = []
     var deny = false
+    var statusOnUnregisterFailure = SMAppService.Status.enabled
 
     func register() throws {
         changes.append(true)
@@ -19,7 +20,10 @@ final class TestLoginItem: LoginItem {
 
     func unregister() throws {
         changes.append(false)
-        if deny { throw POSIXError(.EPERM) }
+        if deny {
+            status = statusOnUnregisterFailure
+            throw POSIXError(.EPERM)
+        }
         status = .notRegistered
     }
 }
@@ -225,6 +229,31 @@ func loginAtMeetingAndInSettingsChangesOnlyOnConfirmation(initial: SMAppService.
 }
 
 @MainActor
+@Test(arguments: ["beforeApply", "onReturn", "afterFailure"])
+func loginCannotConfirmDisablingWhenServiceIsMissing(when: String) throws {
+    _ = NSApplication.shared
+    let item = TestLoginItem()
+    item.status = .enabled
+    let overlay = try Overlay(loginItem: item)
+    defer { overlay.settingsPanel?.close() }
+    let settings = try openSettings(overlay).rootView
+    let login = try #require(settings.login)
+    login.enabled = false
+    if when == "afterFailure" {
+        item.deny = true
+        item.statusOnUnregisterFailure = .notFound
+    } else {
+        item.status = .notFound
+        if when == "onReturn" { login.refresh() }
+    }
+    settings.apply()
+    #expect(item.changes == (when == "afterFailure" ? [false] : []))
+    #expect(login.status == .notFound)
+    #expect(settings.preview.failure == .disableLogin)
+    #expect(overlay.settingsPanel?.isVisible == true)
+}
+
+@MainActor
 @Test(arguments: [false, true])
 func loginFailureShowsActualStateAndDoesNotUndoMeeting(wasEnabled: Bool) throws {
     _ = NSApplication.shared
@@ -243,7 +272,7 @@ func loginFailureShowsActualStateAndDoesNotUndoMeeting(wasEnabled: Bool) throws 
     welcome.login?.enabled = !wasEnabled
     welcome.apply()
     #expect(item.changes == [!wasEnabled])
-    #expect(welcome.preview.failure == .login)
+    #expect(welcome.preview.failure == (wasEnabled ? .disableLogin : .enableLogin))
     #expect(welcome.login?.enabled == wasEnabled)
     #expect(overlay.scene.controller != nil && overlay.scene.view != nil)
     #expect(try PetStore(url: url).load() != nil)

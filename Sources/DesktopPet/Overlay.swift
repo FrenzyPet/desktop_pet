@@ -196,9 +196,12 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
                 host.rootView.portrait = scene.pet.portrait
             }
         }
-        if let login, !login.apply() {
-            preview.failure = .login
-            return
+        if let login {
+            let requested = login.enabled
+            guard login.apply() else {
+                preview.failure = requested ? .enableLogin : .disableLogin
+                return
+            }
         }
         settingsPanel?.close()
     }

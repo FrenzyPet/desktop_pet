@@ -29,6 +29,8 @@ final class LoginPreference {
     func refresh() {
         let current = item.status
         guard current != status else { return }
+        // Ошибка поиска при возврате в окно не должна стирать неподтверждённый выбор.
+        if current == .notFound && enabled != (status == .enabled) { return }
         status = current
         enabled = current == .enabled
     }
@@ -36,12 +38,12 @@ final class LoginPreference {
     func apply() -> Bool {
         guard enabled != (status == .enabled) else { return true }
         let requested = enabled
-        refresh()
+        let current = item.status
         do {
             // У свежей сборки с подписью ad-hoc до первой регистрации бывает .notFound.
-            if requested && (status == .notRegistered || status == .notFound) {
+            if requested && (current == .notRegistered || current == .notFound) {
                 try item.register()
-            } else if !requested && status == .enabled {
+            } else if !requested && current == .enabled {
                 try item.unregister()
             }
         } catch {
@@ -49,6 +51,6 @@ final class LoginPreference {
         }
         status = item.status
         enabled = status == .enabled
-        return enabled == requested
+        return status == (requested ? .enabled : .notRegistered)
     }
 }
