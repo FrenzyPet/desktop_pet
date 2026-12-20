@@ -672,21 +672,24 @@ struct PetMotion {
         self.size = size
         let sameBounds =
             placed && left == facingLeft && right == facingRight && self.hiding == hiding
-        // При смене размера мячик остаётся в зубах или под лапой.
+        // В погоне следующий кадр пересчитает цель с учётом нового размера.
+        // Если мячик уже пойман, он остаётся в зубах или под лапой.
         // Перенос Dock по-прежнему прерывает игру.
-        let keepBall =
-            switch ballAction {
-            case .carry, .place: resizing
-            case .hit, .drop, nil: false
+        let keepGame =
+            switch (step, ballAction) {
+            case (.ball(.chase), _), (.ball(.pursue), _), (.ball(.awaitLanding), _),
+                (_, .carry), (_, .place):
+                resizing
+            default: false
             }
         if case .acting(let activity) = state,
-            activity.priority == .hunt || activity.isBallGame && !keepBall
+            activity.priority == .hunt || activity.isBallGame && !keepGame
         {
             if sameBounds && self.vertical == vertical { return }
             state = .sitting
             clampPosition()
         }
-        let leavingStash = keepBall && !horizontal.contains(x)
+        let leavingStash = keepGame && !horizontal.contains(x)
         let oldTarget = self.hiding.target(facingLeft: facesLeft)
         self.hiding = hiding
         left = facingLeft

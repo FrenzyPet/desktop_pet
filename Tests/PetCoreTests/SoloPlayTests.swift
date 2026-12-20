@@ -375,6 +375,14 @@ private let spring = PetCommand.Animation.idleClip("springBall")
         ])
     game.ball = .moving(x: 412, height: 110)
     #expect(game.send(.frame(delta: 0.1)).isEmpty)
+    // Ожидание приземления — часть погони. После смены размера ловим на новом расстоянии.
+    var resized = game
+    let smaller = WorldEvent.place(
+        facingLeft: 24...760, facingRight: 40...776, vertical: 20...448, center: 400,
+        hiding: .init(left: -24, right: 824), size: .small)
+    #expect(resized.send(smaller).isEmpty)
+    resized.ball = .resting(x: 412)
+    #expect(resized.send(.frame(delta: 0.1)).contains(.play(.idleClip("catchThrow"))))
     var intercepted = game
     intercepted.ball = .held
     let hold = intercepted.send(.ballGrabbed)

@@ -253,6 +253,49 @@ func soloPlayLetsTheOwnerTakeTheBallFromSenecasMouth(left: Bool) throws {
 }
 
 @MainActor
+@Test(arguments: [false, true], PetSize.allCases)
+func resizingDuringChaseStillCatchesTheSameBall(thrown: Bool, size: PetSize) throws {
+    let (renderer, scene, controller) = try makeBallScene(width: 1200, left: false)
+    controller.resize(to: size)
+    scene.toggleBall()
+    let ball = try #require(scene.ball)
+    if thrown {
+        ball.pickUp(at: ball.node.position, time: 0)
+        controller.ballGrabbed()
+        ball.drag(to: CGPoint(x: 920, y: 60), time: 0.3)
+        controller.ballReleased(thrown: ball.release(at: CGPoint(x: 930, y: 60), time: 0.35))
+    } else {
+        scene.apply(.place(x: 540))
+        controller.ballChanged()
+        controller.startActivity(.ball(.classic))
+    }
+
+    var chaseFrames = 0
+    let resizeAt = thrown ? 30 : 2
+    let next: PetSize = size == .large ? .small : .large
+    for tick in 0...900 {
+        renderer.update(atTime: 1 + Double(tick) / 60)
+        let animation = controller.simulation.behavior(localHour: 12).animation
+        if animation == .pose(.chase) {
+            chaseFrames += 1
+            if chaseFrames == resizeAt {
+                controller.resize(to: next)
+                try #require(controller.currentBehavior().animation == .pose(.chase))
+                #expect(controller.needsUpdate)
+            }
+        }
+        if animation == .idleClip(thrown ? "catchThrow" : "pinBall") {
+            #expect(chaseFrames >= resizeAt)
+            #expect(scene.ball === ball && !ball.isMoving)
+            #expect(scene.playArea.contains(scene.pet.frame))
+            #expect(abs(ball.node.position.x - scene.pet.position.x - 18 * scene.pet.xScale) < 0.1)
+            return
+        }
+    }
+    Issue.record("Сенека не поймал мячик после смены размера")
+}
+
+@MainActor
 @Test(arguments: [false, true])
 func resizingDuringCarryKeepsTheBallInTheMouthThenUnderThePaw(left: Bool) throws {
     let (renderer, scene, controller) = try makeBallScene(width: 720, left: left)
