@@ -1,11 +1,12 @@
 import PetCore
+import ServiceManagement
 import SwiftUI
 
 @MainActor
 @Observable
 final class AppearancePreview {
     enum Failure: Identifiable {
-        case colors, existingSave, save
+        case colors, existingSave, save, login
         var id: Self { self }
     }
 
@@ -59,12 +60,13 @@ struct SettingsView: View {
     ]
 
     @Bindable var preview: AppearancePreview
+    let login: LoginPreference?
     let welcome: Bool
     let apply: () -> Void
     let cancel: () -> Void
 
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: login == nil ? 18 : 14) {
             AppearancePortrait(preview: preview)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Окрас").font(.headline)
@@ -129,6 +131,9 @@ struct SettingsView: View {
                     }
                 }
             }
+            if let login {
+                LoginRow(login: login)
+            }
             Divider()
             HStack {
                 Spacer()
@@ -159,6 +164,17 @@ struct SettingsView: View {
                         "Проверьте свободное место и права на запись в папку DesktopPet. "
                             + "Затем снова нажмите «Познакомиться»."),
                     dismissButton: .cancel(Text("Вернуться к примерке")))
+            case .login:
+                Alert(
+                    title: Text(
+                        login?.enabled == true
+                            ? "Не удалось выключить автозапуск" : "Автозапуск не включён"),
+                    message: Text("Проверьте объекты входа в системных настройках macOS."),
+                    primaryButton: .default(Text("Настройки macOS…")) {
+                        cancel()
+                        SMAppService.openSystemSettingsLoginItems()
+                    },
+                    secondaryButton: .cancel(Text("Закрыть"), action: cancel))
             }
         }
     }
@@ -196,6 +212,32 @@ struct SettingsView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct LoginRow: View {
+    @Bindable var login: LoginPreference
+
+    var body: some View {
+        HStack {
+            switch login.status {
+            case .enabled, .notRegistered, .notFound:
+                Toggle(isOn: $login.enabled) {
+                    Text("Запускать Сенеку при входе в macOS")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
+            case .requiresApproval:
+                Text("Автозапуск выключен в macOS")
+                Spacer()
+                Button("Настройки macOS…") { SMAppService.openSystemSettingsLoginItems() }
+                    .buttonStyle(.link)
+            default:
+                Text("Автозапуск недоступен").foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .frame(height: 26)
     }
 }
 

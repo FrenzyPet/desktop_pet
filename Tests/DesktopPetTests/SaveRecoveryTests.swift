@@ -36,7 +36,8 @@ func firstMeetingPreservesFileRestoredDuringPreview(damaged: Bool) throws {
     let directory = files.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? files.removeItem(at: directory) }
     let store = PetStore(url: directory.appending(path: "state.json"))
-    let overlay = try Overlay(store: store, now: PetController.EventTime.noon)
+    let item = TestLoginItem()
+    let overlay = try Overlay(store: store, loginItem: item, now: PetController.EventTime.noon)
     defer {
         overlay.applicationWillTerminate(
             Notification(name: NSApplication.willTerminateNotification))
@@ -46,10 +47,12 @@ func firstMeetingPreservesFileRestoredDuringPreview(damaged: Bool) throws {
     let menu = overlay.makeMenu()
     welcome.preview.select(coat: "silver", eyes: "green")
     welcome.preview.size = .large
+    welcome.login?.enabled = true
     // Файл на месте каталога мешает записи даже при запуске теста с полными правами.
     try Data().write(to: directory)
     welcome.apply()
     #expect(welcome.preview.failure == .save)
+    #expect(item.changes.isEmpty)
     #expect(overlay.scene.controller == nil && overlay.scene.view == nil)
     #expect(menu.item(withTitle: "Познакомиться с Сенекой") != nil)
     #expect(overlay.settingsPanel?.isVisible == true)
@@ -57,6 +60,7 @@ func firstMeetingPreservesFileRestoredDuringPreview(damaged: Bool) throws {
     try files.removeItem(at: directory)
     welcome.preview.failure = nil
     welcome.apply()
+    #expect(item.changes == [true])
     let saved = try #require(try store.load())
     #expect(saved.coat == "silver" && saved.eyes == "green" && saved.petSize == .large)
     #expect(overlay.settingsPanel == nil && overlay.scene.view != nil)
