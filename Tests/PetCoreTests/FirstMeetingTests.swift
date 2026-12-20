@@ -31,6 +31,7 @@ func firstMeetingEndsInTheCurrentRoutine(time: LocalTime) {
             .position(x: 424, y: 20, facesLeft: true), .play(sit), .schedule(.none),
         ])
     #expect(send(.animationFinished(sit)) == [.play(look), .schedule(.none)])
+    #expect(pet.behavior(localHour: time.hour).occupation == .idle)
     #expect(send(.applicationChanged).isEmpty)
     #expect(!pet.isNapping && !pet.isWaitingForLunch)
     let result = send(.animationFinished(look), after: 2)

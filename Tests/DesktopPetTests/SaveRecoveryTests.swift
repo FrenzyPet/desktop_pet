@@ -114,6 +114,24 @@ func invalidSaveExplainsTheProblemAndSurvivesQuit(json: String, message: String)
 }
 
 @MainActor
+@Test func danglingSymlinkIsUnreadableInsteadOfFirstMeeting() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    let url = directory.appending(path: "state.json")
+    try FileManager.default.createSymbolicLink(
+        at: url, withDestinationURL: directory.appending(path: "missing.json"))
+    let overlay = try Overlay(store: PetStore(url: url))
+    // Без знакомства кот выходит сразу, а сохранение отключено с понятной причиной.
+    #expect(overlay.scene.controller != nil)
+    #expect(overlay.makeMenu().item(withTitle: "Не удалось прочитать файл") != nil)
+    overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    let target = try FileManager.default.destinationOfSymbolicLink(atPath: url.path)
+    #expect(target.hasSuffix("missing.json"))
+}
+
+@MainActor
 @Test func movingDamagedFileAsideRestoresSavingOnNextLaunch() throws {
     _ = NSApplication.shared
     let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

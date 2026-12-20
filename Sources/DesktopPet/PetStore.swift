@@ -47,6 +47,11 @@ struct PetStore {
             }
             return try decoder.decode(PetState.self, from: data)
         } catch CocoaError.fileReadNoSuchFile {
+            // Битая символическая ссылка читается как отсутствующий файл, но занимает путь:
+            // знакомство не смогло бы записать первый снимок и повторялось бы при каждом запуске.
+            if (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil {
+                throw LoadError.unreadable
+            }
             return nil
         }
     }

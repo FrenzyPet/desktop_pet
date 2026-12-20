@@ -140,6 +140,7 @@ struct PetMotion {
                 if case .wake = activity.step { return .waking }
                 if case .habit = activity.step { return .habit }
                 if case .idleClip = activity.step { return .idle }
+                if case .lookAround = activity.step { return .idle }
                 return .stroll
             }
         }
