@@ -511,3 +511,32 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
         #expect(!bubble.node.isHidden && area.contains(bounds) && bounds.minY > pet.frame.maxY)
     }
 }
+
+@MainActor
+@Test func dayShiftWaitsForApplyAndSurvivesRestart() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    let noon = PetController.EventTime.noon()
+    try store.save(PetState(sleep: SleepCycle(), savedAt: noon.local.date))
+    let overlay = try Overlay(store: store, now: { noon })
+    let controller = try #require(overlay.scene.controller)
+    let original = controller.simulation.timeUntilTransition
+    let settings = try openSettings(overlay).rootView
+    #expect(settings.preview.dayShift == .regular)
+    settings.preview.dayShift = .early
+    controller.saveNow()
+    #expect(try store.load()?.sleep.dayShift == .regular)
+    settings.cancel()
+    let reopened = try openSettings(overlay).rootView
+    #expect(reopened.preview.dayShift == .regular)
+    reopened.preview.dayShift = .late
+    reopened.apply()
+    #expect(try store.load()?.sleep.dayShift == .late)
+    #expect(controller.simulation.timeUntilTransition == original)
+    let restored = try Overlay(store: store, now: { noon })
+    defer { restored.settingsPanel?.close() }
+    #expect(try openSettings(restored).rootView.preview.dayShift == .late)
+    #expect(restored.scene.controller?.simulation.timeUntilTransition == original)
+}

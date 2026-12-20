@@ -151,9 +151,13 @@ final class PetController {
         schedule(60, work)
     }
 
-    func saveNow() {
-        guard store != nil else { return }
-        send(.autosave)
+    func saveNow(dayShift: DayShift? = nil) {
+        if let dayShift, dayShift != simulation.sleep.dayShift {
+            send(.setDayShift(dayShift))
+        } else {
+            guard store != nil else { return }
+            send(.autosave)
+        }
         save()
     }
 

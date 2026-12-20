@@ -307,3 +307,18 @@ func servingTimeDecidesPortionAcrossEndOfBreak(beforeEnd: Bool) throws {
     #expect(scene.pet.isWaitingForLunch)
     #expect(abs(scene.pet.sleep.needs.satiety - (0.6 - 0.025 * (delay + 1) / 3600)) < 1e-12)
 }
+
+@Test func dayShiftDoesNotInterruptOrRepeatLunch() throws {
+    var scene = LunchScene()
+    scene.send(.start(walkingTo: nil))
+    try scene.arrive()
+    let lunch = try #require(scene.pet.sleep.lunch)
+    #expect(scene.send(.setDayShift(.late)).isEmpty)
+    #expect(scene.pet.isWaitingForLunch && scene.pet.sleep.lunch == lunch)
+    scene.send(.status, after: lunch.upperBound.timeIntervalSince(scene.pet.localTime.date))
+    #expect(!scene.pet.isWaitingForLunch)
+    scene.send(.systemWake, after: utc(15, 30).date.timeIntervalSince(scene.pet.localTime.date))
+    #expect(!scene.pet.isWaitingForLunch)
+    scene.send(.systemWake, after: 24 * 3600)
+    #expect(scene.pet.isWaitingForLunch)
+}

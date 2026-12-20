@@ -24,6 +24,7 @@ public enum WorldEvent: Equatable, Sendable {
     case animationFinished(PetCommand.Animation)
     case idlePauseFinished
     case systemWake
+    case setDayShift(DayShift)
     case autosave
     case status
     case suspend
@@ -372,6 +373,8 @@ public struct PetSimulation {
         let wasStarted = hasStarted
         var timerFired = false
         switch event {
+        case .setDayShift(let shift):
+            transition = sleep.align(at: localTime, changingShiftTo: shift, using: &rng)
         case .autosave, .status, .systemWake, .manualSaying:
             break
         case .suspend:

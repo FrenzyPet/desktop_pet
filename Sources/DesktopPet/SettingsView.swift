@@ -12,6 +12,7 @@ final class AppearancePreview {
 
     private(set) var pet: PetSprite
     var size: PetSize
+    var dayShift: DayShift
     var failure: Failure?
     var frame: AnimationManifest.Clip.Frame?
 
@@ -19,7 +20,8 @@ final class AppearancePreview {
         frame.map(pet.image(for:)) ?? pet.portrait
     }
 
-    init(pet: PetSprite) {
+    init(pet: PetSprite, dayShift: DayShift) {
+        self.dayShift = dayShift
         self.pet = pet
         size = pet.petSize
     }
@@ -47,6 +49,31 @@ extension PetSize {
     }
 }
 
+extension DayShift {
+    fileprivate var title: String {
+        switch self {
+        case .early: "Жаворонок"
+        case .regular: "Обычный кот"
+        case .late: "Сова"
+        }
+    }
+
+    fileprivate var summary: String {
+        switch self {
+        case .early: "Весь день на 2 часа раньше"
+        case .regular: "Обычное расписание"
+        case .late: "Весь день на 2 часа позже"
+        }
+    }
+
+    fileprivate var wakeTime: String {
+        func clock(_ minutes: Int) -> String {
+            String(format: "%02d:%02d", minutes / 60, minutes % 60)
+        }
+        return "\(clock(wakeWindow.lowerBound))–\(clock(wakeWindow.upperBound))"
+    }
+}
+
 struct SettingsView: View {
     static let coats = [
         (key: "ginger", title: "Рыжий"), (key: "silver", title: "Серебристый"),
@@ -66,7 +93,7 @@ struct SettingsView: View {
     let cancel: () -> Void
 
     var body: some View {
-        VStack(spacing: login == nil ? 18 : 14) {
+        VStack(spacing: welcome ? (login == nil ? 18 : 14) : 12) {
             AppearancePortrait(preview: preview)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Окрас").font(.headline)
@@ -116,20 +143,10 @@ struct SettingsView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Размер").font(.headline)
-                HStack(spacing: 8) {
-                    ForEach(PetSize.allCases, id: \.self) { size in
-                        let selected = preview.size == size
-                        choice(size.title, selected) {
-                            Text(size.title)
-                                .frame(maxWidth: .infinity, minHeight: 34)
-                                .overlay(alignment: .trailing) {
-                                    checkmark(selected).padding(.trailing, 8)
-                                }
-                        } action: {
-                            preview.size = size
-                        }
-                    }
-                }
+                options(PetSize.allCases, selection: $preview.size, title: \.title)
+            }
+            if !welcome {
+                daySchedule
             }
             if let login {
                 LoginRow(login: login)
@@ -176,6 +193,41 @@ struct SettingsView: View {
                         SMAppService.openSystemSettingsLoginItems()
                     },
                     secondaryButton: .cancel(Text("Закрыть"), action: cancel))
+            }
+        }
+    }
+
+    private var daySchedule: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Распорядок дня").font(.headline)
+                Spacer()
+                Text("Подъём \(preview.dayShift.wakeTime)")
+                    .monospacedDigit().foregroundStyle(.secondary)
+            }
+            options(DayShift.allCases, selection: $preview.dayShift, title: \.title)
+            Text("\(preview.dayShift.summary). Смена режима в 06:00.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func options<Value: Hashable>(
+        _ values: [Value], selection: Binding<Value>, title: KeyPath<Value, String>
+    ) -> some View {
+        HStack(spacing: 8) {
+            ForEach(values, id: \.self) { value in
+                let selected = selection.wrappedValue == value
+                let label = value[keyPath: title]
+                choice(label, selected) {
+                    Text(label)
+                        .padding(.trailing, 8)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .overlay(alignment: .trailing) {
+                            checkmark(selected).padding(.trailing, 8)
+                        }
+                } action: {
+                    selection.wrappedValue = value
+                }
             }
         }
     }

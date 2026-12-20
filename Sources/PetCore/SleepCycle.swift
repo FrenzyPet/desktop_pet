@@ -10,6 +10,7 @@ enum Portion {
 public struct SleepCycle: Codable, Sendable {
     // До M3 в сохранениях версии 1 расписания не было.
     private(set) var schedule: DaySchedule?
+    public private(set) var dayShift: DayShift = .regular
     private(set) var zone: TimeZone?
     public private(set) var isSleeping: Bool
     private var baseMood: Mood
@@ -33,7 +34,7 @@ public struct SleepCycle: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schedule, zone, isSleeping, phaseStart, elapsed, satietyChange, moodChange,
+        case schedule, dayShift, zone, isSleeping, phaseStart, elapsed, satietyChange, moodChange,
             upsetRemaining, lastLunchDay, lunchHintRemaining
         case baseMood = "mood"
     }
@@ -56,6 +57,7 @@ public struct SleepCycle: Codable, Sendable {
             lunchHintRemaining = seconds
         }
         moodChange = try values.decodeIfPresent(Needs.Change.self, forKey: .moodChange)
+        dayShift = (try? values.decode(DayShift.self, forKey: .dayShift)) ?? .regular
         // План можно выбрать заново. В первых сборках с расписанием пояс ещё не сохраняли.
         let savedZone = try? values.decode(TimeZone.self, forKey: .zone)
         if let plan = try? values.decode(DaySchedule.self, forKey: .schedule), plan.isValid,
@@ -101,9 +103,17 @@ public struct SleepCycle: Codable, Sendable {
         }
     }
 
-    mutating func align(at time: LocalTime, using rng: inout some RandomNumberGenerator) -> Date {
+    mutating func align(
+        at time: LocalTime, changingShiftTo newShift: DayShift? = nil,
+        using rng: inout some RandomNumberGenerator
+    ) -> Date {
         zone = time.zone
-        let phase = DaySchedule.phase(at: time, schedule: &schedule, using: &rng)
+        // После 06:00 план мог ещё не создаться, если таймер ждёт подъёма.
+        // В таком случае сегодняшний день уже начался по прежней настройке.
+        let shift = dayShift
+        if let newShift { dayShift = newShift }
+        let phase = DaySchedule.phase(
+            at: time, schedule: &schedule, shift: shift, nextShift: dayShift, using: &rng)
         lunch = phase.lunch
         if isSleeping != phase.sleeping {
             phaseStart = baseNeeds

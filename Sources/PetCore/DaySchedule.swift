@@ -19,12 +19,27 @@ public struct LocalTime: Sendable {
     public var hour: Int { calendar.component(.hour, from: date) }
 }
 
-/// Минуты от местной полуночи. Отбой в 00:30 записан как 1470 минут предыдущего дня.
+/// Сдвиг всего дня в минутах. Даже при смене режима в 06:00 Сенека ещё спит.
+public enum DayShift: Int, CaseIterable, Codable, Sendable {
+    case early = -120
+    case regular = 0
+    case late = 120
+
+    package var wakeWindow: ClosedRange<Int> {
+        let morning = DaySchedule.morning
+        return (morning.lowerBound + rawValue)...(morning.upperBound + rawValue)
+    }
+}
+
+/// Базовые минуты от местной полуночи. Отбой в 00:30 записан как 1470 минут предыдущего дня.
 struct DaySchedule: Codable, Equatable, Sendable {
     let day: Int
     let wake, lunch, lunchEnd, nap, eveningNap, bedtime, nextWake: Int
 
-    private static let morning = 540...625  // 09:00–10:25
+    // В ранних файлах версии 1 все часы соответствуют обычному дню.
+    let shift: DayShift?
+
+    fileprivate static let morning = 540...625  // 09:00–10:25
     private static let lunchStart = 770...790  // 12:50–13:10
     private static let lunchFinish = 830...850  // 13:50–14:10
     private static let afternoon = 870...900  // 14:30–15:00
@@ -42,7 +57,7 @@ struct DaySchedule: Codable, Equatable, Sendable {
     /// Между последним возможным отбоем и самым ранним подъёмом кот точно спит.
     /// Обновляем план в этом промежутке, сохраняя уже выбранный утренний подъём.
     static func phase(
-        at time: LocalTime, schedule: inout DaySchedule?,
+        at time: LocalTime, schedule: inout DaySchedule?, shift: DayShift, nextShift: DayShift,
         using rng: inout some RandomNumberGenerator
     ) -> (sleeping: Bool, until: Date, lunch: Range<Date>) {
         let calendar = time.calendar
@@ -67,12 +82,13 @@ struct DaySchedule: Codable, Equatable, Sendable {
                 nap: Int.random(in: afternoon, using: &rng),
                 eveningNap: Int.random(in: evening, using: &rng),
                 bedtime: Int.random(in: night, using: &rng),
-                nextWake: nextWake ?? Int.random(in: morning, using: &rng))
+                nextWake: nextWake ?? Int.random(in: morning, using: &rng), shift: shift)
             schedule = plan
         }
 
         // При смене смещения между отбоем и подъёмом к полуночи нельзя просто прибавить секунды.
-        func date(_ minutes: Int) -> Date {
+        func date(_ baseMinutes: Int, shift: DayShift = plan.shift ?? .regular) -> Date {
+            let minutes = baseMinutes + shift.rawValue
             let offset = minutes / 1440 - (afterMidnight ? 1 : 0)
             let base = calendar.date(byAdding: .day, value: offset, to: time.date)!
             let moment = calendar.date(
@@ -91,6 +107,7 @@ struct DaySchedule: Codable, Equatable, Sendable {
             let deadline = date(end)
             if time.date < deadline { return (sleeping, deadline, lunch) }
         }
-        return (true, date(1440 + plan.nextWake), lunch)
+        // Подъём уже относится к следующему плану. Один таймер на всю ночь, без тика в 06:00.
+        return (true, date(1440 + plan.nextWake, shift: nextShift), lunch)
     }
 }
