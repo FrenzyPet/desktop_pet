@@ -373,3 +373,23 @@ func shiftedBedtimeInMissingOrRepeatedHour(instant: String, minutes: Int) throws
     _ = pet.handle(.systemWake, elapsed: 0, at: east, using: &rng)
     #expect(pet.sleep.schedule == today && pet.sleep.dayShift == .late)
 }
+
+@Test(arguments: DayShift.allCases)
+func activeHoursMoveWithTheDayShift(shift: DayShift) throws {
+    var rng = TestRandom()
+    var pet = PetSimulation(at: utc(5), using: &rng)
+    _ = pet.handle(.setDayShift(shift), elapsed: 0, using: &rng)
+    _ = pet.handle(.status, elapsed: pet.timeUntilTransition, using: &rng)
+    try #require(pet.sleep.schedule?.shift == shift && !pet.sleep.isSleeping)
+    _ = pet.handle(
+        .place(facingLeft: 50...920, facingRight: 80...950, vertical: 20...400, center: 500),
+        elapsed: 0, using: &rng)
+    _ = pet.handle(.start(walkingTo: nil), elapsed: 0, using: &rng)
+    func settle(_ hour: Int) throws -> Double {
+        try #require(pet.behavior(localHour: (hour + shift.rawValue / 60 + 24) % 24).scores).settle
+    }
+    // Часы обычного режима: дневное окно 9..<23 сдвигается вместе с подъёмом и отбоем.
+    let day = try settle(15)
+    #expect(try settle(9) == day && settle(22) == day)
+    #expect(try settle(8) > day && settle(23) > day)
+}

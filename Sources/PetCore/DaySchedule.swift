@@ -38,7 +38,7 @@ struct DaySchedule: Codable, Equatable, Sendable {
 
     // В ранних файлах версии 1 все часы соответствуют обычному дню.
     private(set) var shift: DayShift?
-    private var activeShift: DayShift { shift ?? .regular }
+    var activeShift: DayShift { shift ?? .regular }
 
     fileprivate static let morning = 540...625  // 09:00–10:25
     private static let lunchStart = 770...790  // 12:50–13:10

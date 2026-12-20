@@ -12,6 +12,8 @@ public struct SleepCycle: Codable, Sendable {
     private(set) var schedule: DaySchedule?
     private var nearby: [DaySchedule] = []
     public private(set) var dayShift: DayShift = .regular
+    /// Сдвиг плана, по которому Сенека живёт сейчас. Выбор хозяина начинает действовать позже.
+    var currentShift: DayShift { schedule?.activeShift ?? .regular }
     private(set) var zone: TimeZone?
     public private(set) var isSleeping: Bool
     private var baseMood: Mood
