@@ -288,3 +288,88 @@ func shiftedBedtimeInMissingOrRepeatedHour(instant: String, minutes: Int) throws
     #expect(
         restored.sleep.isSleeping && restored.timeUntilTransition == pet.timeUntilTransition - 1800)
 }
+
+@Test func dayShiftStaysPendingWhenMovingWestAcrossSix() throws {
+    var rng = TestRandom()
+    let morning = utc(6, 15)
+    let west = LocalTime(
+        date: morning.date, zone: try #require(TimeZone(secondsFromGMT: -5 * 3600)))
+    var pet = PetSimulation(at: morning, using: &rng)
+    let today = try #require(pet.sleep.schedule)
+    let remaining = pet.timeUntilTransition
+    _ = pet.handle(.setDayShift(.late), elapsed: 0, using: &rng)
+    _ = pet.handle(.systemWake, elapsed: 0, at: west, using: &rng)
+    #expect(pet.sleep.isSleeping && pet.sleep.schedule?.shift == .regular)
+    #expect(pet.timeUntilTransition == remaining + 5 * 3600)
+
+    let data = try JSONEncoder().encode(PetState(sleep: pet.sleep, savedAt: west.date))
+    let state = try JSONDecoder().decode(PetState.self, from: data)
+    var restored = PetSimulation(saved: state, at: west, using: &rng)
+    let seed = rng.state
+    _ = restored.handle(.systemWake, elapsed: 0, at: morning, using: &rng)
+    #expect(restored.sleep.schedule == today && restored.timeUntilTransition == remaining)
+    #expect(rng.state == seed && restored.sleep.dayShift == .late)
+    _ = restored.handle(.systemWake, elapsed: 86400, systemSleep: 86400, using: &rng)
+    #expect(restored.sleep.schedule?.shift == .late)
+}
+
+@Test func dayShiftBeforeSixPreservesTheNightAcrossRestartAndFlight() throws {
+    var rng = TestRandom()
+    var pet = PetSimulation(at: utc(5, 59), using: &rng)
+    let night = try #require(pet.sleep.schedule)
+    _ = pet.handle(.setDayShift(.late), elapsed: 0, using: &rng)
+    _ = pet.handle(.autosave, elapsed: 16 * 60, using: &rng)
+    let saved = PetState(sleep: pet.sleep, savedAt: pet.localTime.date)
+    var restored = PetSimulation(saved: saved, at: pet.localTime, using: &rng)
+    let morning = try #require(restored.sleep.schedule)
+    let west = LocalTime(
+        date: saved.savedAt, zone: try #require(TimeZone(secondsFromGMT: -5 * 3600)))
+    _ = pet.handle(.systemWake, elapsed: 0, at: west, using: &rng)
+    _ = restored.handle(.systemWake, elapsed: 0, at: west, using: &rng)
+    #expect(restored.sleep.schedule == night && restored.sleep.isSleeping)
+    #expect(restored.timeUntilTransition == pet.timeUntilTransition)
+    // Новый выбор до местных 06:00 заменяет сдвиг уже знакомого утреннего плана.
+    _ = restored.handle(.setDayShift(.early), elapsed: 0, using: &rng)
+    #expect(restored.timeUntilTransition == pet.timeUntilTransition - 4 * 3600)
+    _ = restored.handle(.status, elapsed: restored.timeUntilTransition, using: &rng)
+    #expect(restored.sleep.schedule?.shift == .early && !restored.sleep.isSleeping)
+    #expect(restored.sleep.schedule?.wake == morning.wake)
+}
+
+@Test func shiftedBedtimeInMissingHalfHourUsesFirstAvailableMinute() throws {
+    struct FixedRandom: RandomNumberGenerator {
+        mutating func next() -> UInt64 { UInt64.max / 8 * 5 }
+    }
+    // На острове Лорд-Хау за 01:59 наступает 02:30. Отбой выбран на 02:15.
+    let start = LocalTime(
+        date: try #require(ISO8601DateFormatter().date(from: "2026-10-03T15:00:00Z")),
+        zone: try #require(TimeZone(identifier: "Australia/Lord_Howe")))
+    var rng = FixedRandom()
+    var pet = PetSimulation(at: start.adding(-21 * 3600), using: &rng)
+    _ = pet.handle(.setDayShift(.late), elapsed: 0, using: &rng)
+    _ = pet.handle(.systemWake, elapsed: 21 * 3600, systemSleep: 21 * 3600, using: &rng)
+    try #require(pet.sleep.schedule?.bedtime == 1455)
+    #expect(!pet.sleep.isSleeping && pet.timeUntilTransition == 1800)
+    _ = pet.handle(.status, elapsed: 1799, using: &rng)
+    #expect(!pet.sleep.isSleeping && pet.timeUntilTransition == 1)
+    _ = pet.handle(.status, elapsed: 1, using: &rng)
+    #expect(pet.sleep.isSleeping)
+    let saved = PetState(sleep: pet.sleep, savedAt: pet.localTime.date)
+    let restored = PetSimulation(saved: saved, at: start.adding(3600), using: &rng)
+    #expect(
+        restored.sleep.isSleeping && restored.timeUntilTransition == pet.timeUntilTransition - 1800)
+}
+
+@Test func dayShiftSurvivesTwoDayBoundariesAcrossTheDateLine() throws {
+    let date = utc(16, 15).date
+    let east = LocalTime(date: date, zone: try #require(TimeZone(secondsFromGMT: 14 * 3600)))
+    let west = LocalTime(date: date, zone: try #require(TimeZone(secondsFromGMT: -12 * 3600)))
+    var rng = TestRandom()
+    var pet = PetSimulation(at: east, using: &rng)
+    let today = try #require(pet.sleep.schedule)
+    _ = pet.handle(.setDayShift(.late), elapsed: 0, at: east, using: &rng)
+    _ = pet.handle(.systemWake, elapsed: 0, at: west, using: &rng)
+    #expect(pet.sleep.schedule?.day == today.day - 2 && pet.sleep.schedule?.shift == .regular)
+    _ = pet.handle(.systemWake, elapsed: 0, at: east, using: &rng)
+    #expect(pet.sleep.schedule == today && pet.sleep.dayShift == .late)
+}

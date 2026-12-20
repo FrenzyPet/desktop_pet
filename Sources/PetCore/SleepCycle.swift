@@ -10,6 +10,7 @@ enum Portion {
 public struct SleepCycle: Codable, Sendable {
     // До M3 в сохранениях версии 1 расписания не было.
     private(set) var schedule: DaySchedule?
+    private var nearby: [DaySchedule] = []
     public private(set) var dayShift: DayShift = .regular
     private(set) var zone: TimeZone?
     public private(set) var isSleeping: Bool
@@ -34,7 +35,8 @@ public struct SleepCycle: Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schedule, dayShift, zone, isSleeping, phaseStart, elapsed, satietyChange, moodChange,
+        case schedule, nearby, dayShift, zone, isSleeping, phaseStart, elapsed, satietyChange,
+            moodChange,
             upsetRemaining, lastLunchDay, lunchHintRemaining
         case baseMood = "mood"
     }
@@ -65,6 +67,12 @@ public struct SleepCycle: Codable, Sendable {
         {
             schedule = plan
             zone = savedZone
+            if let plans = try? values.decode([DaySchedule].self, forKey: .nearby),
+                plans.count <= 4, plans.allSatisfy(\.isValid),
+                Set(plans.map(\.day) + [plan.day]).count == plans.count + 1
+            {
+                nearby = plans.sorted { $0.day < $1.day }
+            }
         }
         // Только в старом цикле 20/40 длительность фазы ограничивалась этими значениями.
         let legacy = !values.contains(.schedule) && !values.contains(.zone)
@@ -110,10 +118,10 @@ public struct SleepCycle: Codable, Sendable {
         zone = time.zone
         // После 06:00 план мог ещё не создаться, если таймер ждёт подъёма.
         // В таком случае сегодняшний день уже начался по прежней настройке.
-        let shift = dayShift
-        if let newShift { dayShift = newShift }
         let phase = DaySchedule.phase(
-            at: time, schedule: &schedule, shift: shift, nextShift: dayShift, using: &rng)
+            at: time, schedule: &schedule, nearby: &nearby, shift: dayShift, newShift: newShift,
+            using: &rng)
+        if let newShift { dayShift = newShift }
         lunch = phase.lunch
         if isSleeping != phase.sleeping {
             phaseStart = baseNeeds
