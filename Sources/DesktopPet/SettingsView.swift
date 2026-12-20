@@ -54,6 +54,7 @@ struct SettingsView: View {
     ]
 
     @Bindable var preview: AppearancePreview
+    let welcome: Bool
     let apply: () -> Void
     let cancel: () -> Void
 
@@ -126,8 +127,9 @@ struct SettingsView: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Отмена", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Применить", action: apply).keyboardShortcut(.defaultAction)
+                Button(welcome ? "Выйти" : "Отмена", action: cancel).keyboardShortcut(.cancelAction)
+                Button(welcome ? "Познакомиться" : "Применить", action: apply)
+                    .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)

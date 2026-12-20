@@ -66,6 +66,8 @@ func invalidSaveExplainsTheProblemAndSurvivesQuit(json: String, message: String)
 
     let second = try Overlay(store: store, eyes: "green")
     #expect(second.makeMenu().item(withTitle: "Сохранение отключено") == nil)
+    try openWelcome(second).apply()
+    defer { second.scene.view?.window?.orderOut(nil) }
     second.applicationWillTerminate(quit)
     #expect(try store.load()?.eyes == "green")
     let restored = try Overlay(store: store)

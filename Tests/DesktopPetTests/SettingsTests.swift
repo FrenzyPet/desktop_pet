@@ -7,6 +7,85 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+func openWelcome(_ overlay: Overlay) throws -> SettingsView {
+    let menu = overlay.makeMenu()
+    overlay.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification))
+    let panel = try #require(overlay.settingsPanel)
+    #expect(panel.isVisible)
+    let index = menu.indexOfItem(withTitle: "Познакомиться с Сенекой")
+    try #require(index >= 0)
+    menu.performActionForItem(at: index)
+    #expect(overlay.settingsPanel === panel)
+    let host = try #require(panel.contentViewController as? NSHostingController<SettingsView>)
+    #expect(host.rootView.welcome)
+    return host.rootView
+}
+
+@MainActor
+@Test(arguments: [0.0, 14 * 3600.0])
+func firstMeetingStartsAtConfirmationAndSavesImmediately(time: Double) throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    var clock = PetController.EventTime.noon()
+    let overlay = try Overlay(store: store, now: { clock })
+    let menu = overlay.makeMenu()
+    let scene = overlay.scene
+    defer {
+        overlay.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        scene.view?.window?.orderOut(nil)
+    }
+    let welcome = try openWelcome(overlay)
+    #expect(
+        menu.items.compactMap { $0.isSeparatorItem ? nil : $0.title } == [
+            "Познакомиться с Сенекой", "Выйти",
+        ])
+    welcome.preview.select(coat: "blackSmoke", eyes: "blue")
+    welcome.preview.size = .large
+    clock = .init(total: time, awake: time)
+    #expect(scene.controller == nil && scene.view == nil)
+    #expect(try store.load() == nil)
+    welcome.apply()
+    #expect(overlay.settingsPanel == nil && scene.view?.window?.isVisible == true)
+    #expect(menu.item(withTitle: "Настройки") != nil)
+    #expect(menu.item(withTitle: "Познакомиться с Сенекой") == nil)
+    #expect(scene.pet.coat == "blackSmoke" && scene.pet.eyes == "blue")
+    #expect(scene.pet.petSize == .large && scene.pet.frame.minY == scene.playArea.minY)
+    let saved = try #require(try store.load())
+    #expect(saved.coat == "blackSmoke" && saved.eyes == "blue" && saved.petSize == .large)
+    #expect(saved.savedAt == clock.local.date && saved.sleep.needs == Needs())
+    #expect(saved.sleep.isSleeping == (time > 0))
+    let restored = try Overlay(store: store, now: { clock })
+    #expect(restored.scene.controller != nil)
+    #expect(restored.scene.pet.petSize == .large && restored.scene.pet.eyes == "blue")
+    #expect(restored.makeMenu().item(withTitle: "Познакомиться с Сенекой") == nil)
+}
+
+@MainActor
+@Test(arguments: ["button", "close", "quit"])
+func leavingBeforeMeetingDoesNotCreateSave(action: String) throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    let overlay = try Overlay(store: store)
+    var quits = 0
+    overlay.quit = { quits += 1 }
+    let welcome = try openWelcome(overlay)
+    welcome.preview.select(eyes: "gold")
+    if action == "button" { welcome.cancel() }
+    if action == "close" { overlay.settingsPanel?.close() }
+    overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    #expect(quits == (action == "quit" ? 0 : 1))
+    #expect(overlay.settingsPanel == nil && overlay.scene.controller == nil)
+    #expect(try store.load() == nil)
+    #expect(try Overlay(store: store).makeMenu().item(withTitle: "Познакомиться с Сенекой") != nil)
+}
+
+@MainActor
 private func openSettings(_ overlay: Overlay) throws -> NSHostingController<SettingsView> {
     let menu = overlay.makeMenu()
     let index = menu.indexOfItem(withTitle: "Настройки")
@@ -86,7 +165,9 @@ private func pixels(_ image: CGImage?) throws -> Data {
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
-    let overlay = try Overlay(store: store, now: { .init(total: 14 * 3600, awake: 14 * 3600) })
+    let night = PetController.EventTime(total: 14 * 3600, awake: 14 * 3600)
+    try store.save(PetState(sleep: SleepCycle(), savedAt: night.local.date))
+    let overlay = try Overlay(store: store, now: { night })
     let scene = overlay.scene
     let controller = try #require(scene.controller)
     let view = SKView(frame: CGRect(x: 0, y: 0, width: 600, height: 300))
@@ -161,6 +242,8 @@ private func pixels(_ image: CGImage?) throws -> Data {
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
     var time = 0.0
+    try store.save(
+        PetState(sleep: SleepCycle(), savedAt: PetController.EventTime.noon().local.date))
     let overlay = try Overlay(store: store, now: { .init(total: time, awake: time) })
     let scene = overlay.scene
     let controller = try #require(scene.controller)
