@@ -614,11 +614,7 @@ struct PetMotion {
         if case .acting(let activity) = state, activity.isHiding || activity.seekingBall {
             turnAtEdge()
         }
-        let distance = portion == nil ? 96.0 : 120.0
-        let target =
-            facesLeft
-            ? max(horizontal.lowerBound, horizontal.upperBound - distance)
-            : min(horizontal.upperBound, horizontal.lowerBound + distance)
+        let target = targetFromEdge(distance: portion == nil ? 96 : 120)
         let path = Walk(from: x, to: target)
         if let portion {
             meal = (target, portion)
@@ -629,6 +625,12 @@ struct PetMotion {
         } else {
             state = .acting(.stroll(path))
         }
+    }
+
+    private func targetFromEdge(distance: Double) -> Double {
+        facesLeft
+            ? max(horizontal.lowerBound, horizontal.upperBound - distance)
+            : min(horizontal.upperBound, horizontal.lowerBound + distance)
     }
 
     var bowl: PetCommand.Bowl? {
@@ -742,6 +744,20 @@ struct PetMotion {
         } else {
             brain = Brain()
         }
+    }
+
+    mutating func firstMeeting() {
+        start(walkingTo: nil)
+        guard placed else { return }
+        guard hasHidingSpot, let edge = nearestStash else {
+            state = .acting(Activity(.quiet, .lookAround))
+            return
+        }
+        // Как при выходе из укрытия, но первый кадр уже на ходу.
+        facesLeft = edge < x
+        x = edge
+        turnAtEdge()
+        state = .acting(.entrance(Walk(from: x, to: targetFromEdge(distance: 96))))
     }
 
     mutating func walk(to target: Double, loafFor seconds: Double? = nil) {
@@ -990,8 +1006,12 @@ struct PetMotion {
                 finishStep()
                 return .finishedMeal(portion)
             case .transition(from: .walk, to: .sit) where sleeping && !isHiding:
-                // Пока шли, пришло время сна. Из посадки сразу сворачиваемся клубком.
-                state = .sitting
+                // Даже ночью при первом знакомстве успеваем осмотреться перед сном.
+                if case .lookAround = activity.next?.step {
+                    finishStep()
+                } else {
+                    state = .sitting
+                }
             default: finishStep()
             }
         default: break

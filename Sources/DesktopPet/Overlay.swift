@@ -184,7 +184,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             }
             self.firstLaunch = nil
             updateMenu()
-            startOverlay()
+            startOverlay(firstMeeting: true)
         } else {
             scene.controller?.resize(to: preview.size)
             scene.controller?.saveNow()
@@ -312,7 +312,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         startOverlay()
     }
 
-    private func startOverlay() {
+    private func startOverlay(firstMeeting: Bool = false) {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
@@ -337,9 +337,9 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             let move = SKAction.moveBy(x: 128, y: 0, duration: 2)
             scene.pet.run(.repeatForever(.sequence([move, move.reversed()])))
         }
-        showOverlay()
         let target = UserDefaults.standard.string(forKey: "OverlayWalkTo").flatMap(Double.init)
-        scene.controller?.start(walkingTo: target)
+        scene.controller?.start(walkingTo: target, firstMeeting: firstMeeting)
+        showOverlay()
 
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(applicationDidChangeScreenParameters(_:)),

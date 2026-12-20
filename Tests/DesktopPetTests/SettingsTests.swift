@@ -54,6 +54,8 @@ func firstMeetingStartsAtConfirmationAndSavesImmediately(time: Double) throws {
     #expect(menu.item(withTitle: "Познакомиться с Сенекой") == nil)
     #expect(scene.pet.coat == "blackSmoke" && scene.pet.eyes == "blue")
     #expect(scene.pet.petSize == .large && scene.pet.frame.minY == scene.playArea.minY)
+    #expect(scene.controller?.currentBehavior().animation == .pose(.walk))
+    #expect(!scene.playArea.contains(scene.pet.frame))
     let saved = try #require(try store.load())
     #expect(saved.coat == "blackSmoke" && saved.eyes == "blue" && saved.petSize == .large)
     #expect(saved.savedAt == clock.local.date && saved.sleep.needs == Needs())
@@ -62,6 +64,51 @@ func firstMeetingStartsAtConfirmationAndSavesImmediately(time: Double) throws {
     #expect(restored.scene.controller != nil)
     #expect(restored.scene.pet.petSize == .large && restored.scene.pet.eyes == "blue")
     #expect(restored.makeMenu().item(withTitle: "Познакомиться с Сенекой") == nil)
+    restored.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification))
+    defer {
+        restored.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        restored.scene.view?.window?.orderOut(nil)
+    }
+    #expect(restored.scene.playArea.contains(restored.scene.pet.frame))
+    #expect(
+        restored.scene.controller?.currentBehavior().animation == .pose(time > 0 ? .sleep : .sit))
+}
+
+@MainActor
+@Test(arguments: PetSize.allCases, [false, true])
+func firstEntranceWalksInOppositeTheDockAndLooksAroundBeforeSleep(
+    size: PetSize, dockOnLeft: Bool
+) throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    pet.petSize = size
+    let scene = OverlayScene(pet: pet)
+    scene.size = CGSize(width: 600, height: 300)
+    renderer.scene = scene
+    let night = PetController.EventTime(total: 14 * 3600, awake: 14 * 3600)
+    let controller = PetController(pet: pet, schedule: { _, _ in }, now: { night })
+    scene.controller = controller
+    let area = CGRect(x: dockOnLeft ? 60 : 0, y: 20, width: 540, height: 280)
+    controller.place(in: area, screenWidth: scene.size.width)
+    controller.start(walkingTo: nil, firstMeeting: true)
+    #expect((pet.xScale < 0) == dockOnLeft)
+    #expect(pet.frame.intersection(area).width == CGFloat(16 * size.scale))
+    #expect(pet.frame.minY == area.minY)
+    for i in 0...420 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(area.contains(pet.frame) && pet.frame.minY == area.minY)
+    try #require(controller.currentBehavior().animation == .idleClip("glance"))
+    pet.resumeTimedClip()
+    for _ in try #require(pet.manifest.clips["glance"]?.frames) {
+        let frame = try #require(pet.pendingFrame)
+        frame.perform()
+        frame.cancel()
+    }
+    #expect(controller.currentBehavior().animation == .transition(from: .sit, to: .sleep))
+    for i in 421...540 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(controller.currentStatus().isNapping && !controller.needsUpdate)
 }
 
 @MainActor
