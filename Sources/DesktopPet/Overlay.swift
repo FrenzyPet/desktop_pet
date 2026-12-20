@@ -18,16 +18,19 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private(set) var behaviorPanel: NSPanel?
     private(set) var statusClickMonitor: Any?
     let scene: OverlayScene
+    private let loginItem: (any LoginItem)?
     private var firstLaunch: (() throws -> PetController)?
     var quit: () -> Void = { NSApp.terminate(nil) }
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
 
     init(
-        store: PetStore? = nil, previewClip: String? = nil, fps: Int = 0,
+        store: PetStore? = nil, loginItem: (any LoginItem)? = nil,
+        previewClip: String? = nil, fps: Int = 0,
         coat: String? = nil, eyes: String? = nil, flip: Bool = false, previewMood: Mood? = nil,
         now: @escaping () -> PetController.EventTime = PetController.EventTime.current
     ) throws {
+        self.loginItem = loginItem
         let simulate = previewClip == nil && fps <= 0
         var session: PetStore.Session?
         if simulate, let store {
@@ -156,10 +159,11 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             return
         }
         let preview = AppearancePreview(pet: scene.pet)
+        let login = loginItem.map { LoginPreference(item: $0) }
         let welcome = firstLaunch != nil
         let settings = SettingsView(
-            preview: preview, welcome: welcome,
-            apply: { [weak self] in self?.applyAppearance(preview) },
+            preview: preview, login: login, welcome: welcome,
+            apply: { [weak self] in self?.applySettings(preview, login: login) },
             cancel: { [weak self] in self?.settingsPanel?.close() })
         let panel = makePanel(
             title: welcome ? "Знакомьтесь, Сенека" : "Настройки Сенеки",
@@ -168,7 +172,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         panel.makeKeyAndOrderFront(nil)
     }
 
-    private func applyAppearance(_ preview: AppearancePreview) {
+    private func applySettings(_ preview: AppearancePreview, login: LoginPreference?) {
         scene.pet.applyAppearance(of: preview.pet)
         if let firstLaunch {
             scene.pet.petSize = preview.size
@@ -190,6 +194,13 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             scene.controller?.saveNow()
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
+            }
+        }
+        if let login {
+            let requested = login.enabled
+            guard login.apply() else {
+                preview.failure = requested ? .enableLogin : .disableLogin
+                return
             }
         }
         settingsPanel?.close()
@@ -228,6 +239,13 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         panel.delegate = self
         panel.center()
         return panel
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard let panel = notification.object as? NSPanel, panel === settingsPanel,
+            let host = panel.contentViewController as? NSHostingController<SettingsView>
+        else { return }
+        host.rootView.login?.refresh()
     }
 
     func windowWillClose(_ notification: Notification) {

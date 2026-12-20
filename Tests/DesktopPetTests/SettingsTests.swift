@@ -1,10 +1,32 @@
 import AppKit
 import PetCore
+import ServiceManagement
 import SpriteKit
 import SwiftUI
 import Testing
 
 @testable import DesktopPet
+
+final class TestLoginItem: LoginItem {
+    var status = SMAppService.Status.notRegistered
+    var changes: [Bool] = []
+    var deny = false
+    var statusOnUnregisterFailure = SMAppService.Status.enabled
+
+    func register() throws {
+        changes.append(true)
+        status = deny ? .requiresApproval : .enabled
+    }
+
+    func unregister() throws {
+        changes.append(false)
+        if deny {
+            status = statusOnUnregisterFailure
+            throw POSIXError(.EPERM)
+        }
+        status = .notRegistered
+    }
+}
 
 @MainActor
 func openWelcome(_ overlay: Overlay) throws -> SettingsView {
@@ -30,7 +52,8 @@ func firstMeetingStartsAtConfirmationAndSavesImmediately(time: Double) throws {
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
     var clock = PetController.EventTime.noon()
-    let overlay = try Overlay(store: store, now: { clock })
+    let item = TestLoginItem()
+    let overlay = try Overlay(store: store, loginItem: item, now: { clock })
     let menu = overlay.makeMenu()
     let scene = overlay.scene
     defer {
@@ -39,6 +62,7 @@ func firstMeetingStartsAtConfirmationAndSavesImmediately(time: Double) throws {
         scene.view?.window?.orderOut(nil)
     }
     let welcome = try openWelcome(overlay)
+    #expect(welcome.login?.enabled == false)
     #expect(
         menu.items.compactMap { $0.isSeparatorItem ? nil : $0.title } == [
             "Познакомиться с Сенекой", "Выйти",
@@ -49,6 +73,7 @@ func firstMeetingStartsAtConfirmationAndSavesImmediately(time: Double) throws {
     #expect(scene.controller == nil && scene.view == nil)
     #expect(try store.load() == nil)
     welcome.apply()
+    #expect(item.changes.isEmpty)
     #expect(overlay.settingsPanel == nil && scene.view?.window?.isVisible == true)
     #expect(menu.item(withTitle: "Настройки") != nil)
     #expect(menu.item(withTitle: "Познакомиться с Сенекой") == nil)
@@ -118,15 +143,18 @@ func leavingBeforeMeetingDoesNotCreateSave(action: String) throws {
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: url) }
     let store = PetStore(url: url)
-    let overlay = try Overlay(store: store)
+    let item = TestLoginItem()
+    let overlay = try Overlay(store: store, loginItem: item)
     var quits = 0
     overlay.quit = { quits += 1 }
     let welcome = try openWelcome(overlay)
+    welcome.login?.enabled = true
     welcome.preview.select(eyes: "gold")
     if action == "button" { welcome.cancel() }
     if action == "close" { overlay.settingsPanel?.close() }
     overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
     #expect(quits == (action == "quit" ? 0 : 1))
+    #expect(item.changes.isEmpty)
     #expect(overlay.settingsPanel == nil && overlay.scene.controller == nil)
     #expect(try store.load() == nil)
     #expect(try Overlay(store: store).makeMenu().item(withTitle: "Познакомиться с Сенекой") != nil)
@@ -141,6 +169,118 @@ private func openSettings(_ overlay: Overlay) throws -> NSHostingController<Sett
     let panel = try #require(overlay.settingsPanel)
     #expect(panel.isVisible)
     return try #require(panel.contentViewController as? NSHostingController<SettingsView>)
+}
+
+@MainActor
+@Test(arguments: [SMAppService.Status.notRegistered, .notFound])
+func loginAtMeetingAndInSettingsChangesOnlyOnConfirmation(initial: SMAppService.Status) throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let item = TestLoginItem()
+    item.status = initial
+    let overlay = try Overlay(store: PetStore(url: url), loginItem: item)
+    defer {
+        overlay.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        overlay.scene.view?.window?.orderOut(nil)
+    }
+    let welcome = try openWelcome(overlay)
+    welcome.login?.enabled = true
+    #expect(item.changes.isEmpty)
+    welcome.apply()
+    #expect(item.changes == [true])
+    let settings = try openSettings(overlay).rootView
+    #expect(settings.login?.enabled == true)
+    settings.login?.enabled = false
+    settings.cancel()
+    #expect(item.changes == [true])
+    let reopened = try openSettings(overlay).rootView
+    #expect(reopened.login?.enabled == true)
+    reopened.login?.enabled = false
+    reopened.apply()
+    #expect(item.changes == [true, false])
+    #expect(try openSettings(overlay).rootView.login?.enabled == false)
+}
+
+@MainActor
+@Test func loginFollowsSystemChangesAndKeepsUnconfirmedChoiceWhileAway() throws {
+    _ = NSApplication.shared
+    let item = TestLoginItem()
+    let overlay = try Overlay(loginItem: item)
+    defer { overlay.settingsPanel?.close() }
+    let settings = try openSettings(overlay).rootView
+    let login = try #require(settings.login)
+    let notification = Notification(
+        name: NSWindow.didBecomeKeyNotification, object: overlay.settingsPanel)
+    login.enabled = true
+    overlay.windowDidBecomeKey(notification)
+    #expect(login.enabled)
+    item.status = .requiresApproval
+    overlay.windowDidBecomeKey(notification)
+    #expect(!login.enabled && login.status == .requiresApproval)
+    item.status = .enabled
+    overlay.windowDidBecomeKey(notification)
+    #expect(login.enabled)
+    item.status = .notRegistered
+    settings.preview.size = .small
+    settings.apply()
+    #expect(item.changes.isEmpty)
+}
+
+@MainActor
+@Test(arguments: ["beforeApply", "onReturn", "afterFailure"])
+func loginCannotConfirmDisablingWhenServiceIsMissing(when: String) throws {
+    _ = NSApplication.shared
+    let item = TestLoginItem()
+    item.status = .enabled
+    let overlay = try Overlay(loginItem: item)
+    defer { overlay.settingsPanel?.close() }
+    let settings = try openSettings(overlay).rootView
+    let login = try #require(settings.login)
+    login.enabled = false
+    if when == "afterFailure" {
+        item.deny = true
+        item.statusOnUnregisterFailure = .notFound
+    } else {
+        item.status = .notFound
+        if when == "onReturn" { login.refresh() }
+    }
+    settings.apply()
+    #expect(item.changes == (when == "afterFailure" ? [false] : []))
+    #expect(login.status == .notFound)
+    #expect(settings.preview.failure == .disableLogin)
+    #expect(overlay.settingsPanel?.isVisible == true)
+}
+
+@MainActor
+@Test(arguments: [false, true])
+func loginFailureShowsActualStateAndDoesNotUndoMeeting(wasEnabled: Bool) throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let item = TestLoginItem()
+    item.status = wasEnabled ? .enabled : .notRegistered
+    item.deny = true
+    let overlay = try Overlay(store: PetStore(url: url), loginItem: item)
+    defer {
+        overlay.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        overlay.scene.view?.window?.orderOut(nil)
+    }
+    let welcome = try openWelcome(overlay)
+    welcome.login?.enabled = !wasEnabled
+    welcome.apply()
+    #expect(item.changes == [!wasEnabled])
+    #expect(welcome.preview.failure == (wasEnabled ? .disableLogin : .enableLogin))
+    #expect(welcome.login?.enabled == wasEnabled)
+    #expect(overlay.scene.controller != nil && overlay.scene.view != nil)
+    #expect(try PetStore(url: url).load() != nil)
+    welcome.cancel()
+    let settings = try openSettings(overlay).rootView
+    #expect(settings.login?.status == (wasEnabled ? .enabled : .requiresApproval))
+    settings.apply()
+    #expect(item.changes == [!wasEnabled])
 }
 
 private func pixels(_ image: CGImage?) throws -> Data {

@@ -1,5 +1,6 @@
 import AppKit
 import PetCore
+import ServiceManagement
 
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)  // без иконки в Dock
@@ -10,7 +11,9 @@ do {
     let store = PetStore(
         url: URL.applicationSupportDirectory.appending(path: "DesktopPet/state.json"))
     overlay = try Overlay(
-        store: store, previewClip: defaults.string(forKey: "OverlayClip"),
+        store: store,
+        loginItem: Bundle.main.bundleURL.pathExtension == "app" ? SMAppService.mainApp : nil,
+        previewClip: defaults.string(forKey: "OverlayClip"),
         fps: defaults.integer(forKey: "OverlayFPS"), coat: defaults.string(forKey: "OverlayCoat"),
         eyes: defaults.string(forKey: "OverlayEyes"), flip: defaults.bool(forKey: "OverlayFlip"),
         previewMood: defaults.string(forKey: "OverlayMood").flatMap(Mood.init(rawValue:)))
