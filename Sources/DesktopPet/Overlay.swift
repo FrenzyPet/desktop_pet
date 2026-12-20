@@ -18,7 +18,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private(set) var behaviorPanel: NSPanel?
     private(set) var statusClickMonitor: Any?
     let scene: OverlayScene
-    private var firstLaunch: (() -> PetController)?
+    private var firstLaunch: (() throws -> PetController)?
     var quit: () -> Void = { NSApp.terminate(nil) }
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
@@ -53,7 +53,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         scene = OverlayScene(pet: pet, fps: fps)
         if let session, session.saved == nil {
             // До подтверждения нет ни отсчёта потребностей, ни автосохранения.
-            firstLaunch = { PetController(pet: pet, session: session, now: now) }
+            firstLaunch = { try PetController(pet: pet, creatingIn: session.store, now: now) }
         } else if simulate {
             scene.controller = PetController(pet: pet, session: session, now: now)
         }
@@ -171,18 +171,27 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private func applyAppearance(_ preview: AppearancePreview) {
         scene.pet.applyAppearance(of: preview.pet)
         if let firstLaunch {
-            self.firstLaunch = nil
             scene.pet.petSize = preview.size
-            scene.controller = firstLaunch()
+            do {
+                scene.controller = try firstLaunch()
+            } catch POSIXError.EEXIST {
+                preview.failure = .existingSave
+                return
+            } catch {
+                NSLog("Не удалось создать сохранение Сенеки: %@", String(describing: error))
+                preview.failure = .save
+                return
+            }
+            self.firstLaunch = nil
             updateMenu()
             startOverlay()
         } else {
             scene.controller?.resize(to: preview.size)
+            scene.controller?.saveNow()
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
             }
         }
-        scene.controller?.saveNow()
         settingsPanel?.close()
     }
 

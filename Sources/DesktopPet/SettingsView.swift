@@ -4,9 +4,14 @@ import SwiftUI
 @MainActor
 @Observable
 final class AppearancePreview {
+    enum Failure: Identifiable {
+        case colors, existingSave, save
+        var id: Self { self }
+    }
+
     private(set) var pet: PetSprite
     var size: PetSize
-    var failed = false
+    var failure: Failure?
     var frame: AnimationManifest.Clip.Frame?
 
     var image: CGImage? {
@@ -25,7 +30,7 @@ final class AppearancePreview {
         do {
             pet = try PetSprite(coat: coat, eyes: eyes)
         } catch {
-            failed = true
+            failure = .colors
             NSLog("Не удалось примерить цвета Сенеки: %@", String(describing: error))
         }
     }
@@ -134,8 +139,27 @@ struct SettingsView: View {
         }
         .padding(20)
         .frame(width: 424)
-        .alert("Не удалось примерить цвета", isPresented: $preview.failed) {
-            Button("Закрыть", role: .cancel) {}
+        .alert(item: $preview.failure) { failure in
+            switch failure {
+            case .colors:
+                Alert(
+                    title: Text("Не удалось примерить цвета"),
+                    dismissButton: .cancel(Text("Закрыть")))
+            case .existingSave:
+                Alert(
+                    title: Text("У Сенеки уже есть сохранение"),
+                    message: Text(
+                        "Во время примерки появился файл state.json. Он остался без изменений. "
+                            + "Чтобы загрузить его, откройте приложение заново."),
+                    dismissButton: .default(Text("Выйти"), action: cancel))
+            case .save:
+                Alert(
+                    title: Text("Не удалось сохранить выбор"),
+                    message: Text(
+                        "Проверьте свободное место и права на запись в папку DesktopPet. "
+                            + "Затем снова нажмите «Познакомиться»."),
+                    dismissButton: .cancel(Text("Вернуться к примерке")))
+            }
         }
     }
 

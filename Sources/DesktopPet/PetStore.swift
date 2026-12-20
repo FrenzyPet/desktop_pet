@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import PetCore
 
@@ -47,6 +48,19 @@ struct PetStore {
             return try decoder.decode(PetState.self, from: data)
         } catch CocoaError.fileReadNoSuchFile {
             return nil
+        }
+    }
+
+    func create(_ state: PetState) throws {
+        let directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Пока открыта примерочная, на месте сохранения может появиться другой файл.
+        // Публикуем готовый JSON одним переименованием без замены существующего пути.
+        let temporary = directory.appending(path: ".\(UUID().uuidString).tmp")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try JSONEncoder().encode(state).write(to: temporary, options: .withoutOverwriting)
+        guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 
