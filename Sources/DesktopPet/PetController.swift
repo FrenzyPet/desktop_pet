@@ -209,8 +209,8 @@ final class PetController {
                 vertical: floor...ceiling, center: visible.midX, hiding: hiding, size: pet.petSize))
     }
 
-    func start(walkingTo target: Double?) {
-        send(.start(walkingTo: target))
+    func start(walkingTo target: Double?, firstMeeting: Bool = false) {
+        send(firstMeeting && target == nil ? .firstMeeting : .start(walkingTo: target))
     }
 
     var canFeed: Bool {

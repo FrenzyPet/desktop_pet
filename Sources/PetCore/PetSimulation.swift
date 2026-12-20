@@ -7,6 +7,7 @@ public enum WorldEvent: Equatable, Sendable {
         vertical: ClosedRange<Double>, center: Double, hiding: HidingSpots = .init(),
         size: PetSize = .regular)
     case start(walkingTo: Double?)
+    case firstMeeting
     case manualSaying
     case manualActivity(BehaviorSnapshot.Candidate)
     case feed
@@ -342,7 +343,7 @@ public struct PetSimulation {
         }
         if !sleep.isSleeping && event != .suspend,
             (hasStarted && motion.brain != nil && (!isSuspended || event == .resume))
-                || event == .start(walkingTo: nil)
+                || event == .start(walkingTo: nil) || event == .firstMeeting
         {
             typing.advance(by: elapsed, count: keyDownCount)
         }
@@ -417,6 +418,10 @@ public struct PetSimulation {
         case .start(let target):
             hasStarted = true
             motion.start(walkingTo: target)
+        case .firstMeeting:
+            guard !hasStarted else { return [] }
+            hasStarted = true
+            motion.firstMeeting()
         case .manualActivity(let candidate):
             if behavior(localHour: localTime.hour).canStart(candidate) {
                 motion.startActivity(candidate, manual: true, cursorX: cursor, using: &rng)

@@ -22,7 +22,7 @@ struct Activity {
         case ball(BallStep)
         case pounce(Pounce)
         case loaf(seconds: Double)
-        case loafBlink, glance, loafGlance
+        case loafBlink, glance, loafGlance, lookAround
         case hide(Hiding)
         case idleClip(String)
         case habit(BehaviorSnapshot.Habit)
@@ -40,7 +40,7 @@ struct Activity {
             case .pounce: .pose(.pounce)
             case .loaf: .pose(.loaf)
             case .loafBlink: .idleClip("loafBlink")
-            case .glance: .idleClip("glance")
+            case .glance, .lookAround: .idleClip("glance")
             case .loafGlance: .idleClip("loafGlance")
             case .hide(let hiding): hiding.animation
             case .idleClip(let name): .idleClip(name)
@@ -125,7 +125,7 @@ struct Activity {
         case .ball(.search), .ball(.carry), .ball(.chase), .ball(.pursue), .ball(.fetch):
             return request == .meal
         case .ball, .idleClip, .habit, .sage, .wake, .loaf, .loafBlink, .glance, .loafGlance,
-            .purr, .hunt:
+            .lookAround, .purr, .hunt:
             return true
         case .walk where request == .play: return true
         case .transition(from: .sit, to: .walk), .walk, .hide:
@@ -137,6 +137,10 @@ struct Activity {
 
     static var wakeUp: Activity {
         Activity(.quiet, .wake(.yawn), then: [.wake(.stretch), .wake(.wash)])
+    }
+
+    static func entrance(_ path: Walk) -> Activity {
+        Activity(.quiet, .walk(path), then: [.transition(from: .walk, to: .sit), .lookAround])
     }
 
     static func hunt(from pose: PetCommand.Pose, direction: CursorAttention.Dart, jump: Pounce)
