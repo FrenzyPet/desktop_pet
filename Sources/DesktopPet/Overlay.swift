@@ -11,12 +11,15 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
     private let view = OverlayView()
+    private let menu = NSMenu()
     private weak var statusButton: NSView?
     let statusPopover = NSPopover()
     private(set) var settingsPanel: NSPanel?
     private(set) var behaviorPanel: NSPanel?
     private(set) var statusClickMonitor: Any?
     let scene: OverlayScene
+    private var firstLaunch: (() throws -> PetController)?
+    var quit: () -> Void = { NSApp.terminate(nil) }
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
 
@@ -48,15 +51,38 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         }
         try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet, fps: fps)
-        if simulate {
+        if let session, session.saved == nil {
+            // До подтверждения нет ни отсчёта потребностей, ни автосохранения.
+            firstLaunch = { try PetController(pet: pet, creatingIn: session.store, now: now) }
+        } else if simulate {
             scene.controller = PetController(pet: pet, session: session, now: now)
         }
     }
 
     func makeMenu(relativeTo button: NSView? = nil) -> NSMenu {
         statusButton = button
-        let menu = NSMenu()
         menu.delegate = self
+        updateMenu()
+        return menu
+    }
+
+    private func updateMenu() {
+        menu.removeAllItems()
+        if firstLaunch != nil {
+            menu.addItem(
+                withTitle: "Познакомиться с Сенекой", action: #selector(showSettings),
+                keyEquivalent: ""
+            ).target = self
+        } else {
+            addPetMenuItems()
+        }
+        menu.addItem(.separator())
+        menu.addItem(
+            withTitle: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
+        ).target = NSApplication.shared
+    }
+
+    private func addPetMenuItems() {
         if scene.controller != nil {
             menu.addItem(
                 withTitle: "Статус Сенеки", action: #selector(showStatus), keyEquivalent: ""
@@ -78,8 +104,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         menu.addItem(
             withTitle: "Спрятать Сенеку", action: #selector(toggleVisibility(_:)), keyEquivalent: ""
         ).target = self
-        menu.addItem(.separator())
         if let loadFailure {
+            menu.addItem(.separator())
             let message: String
             switch loadFailure.reason {
             case .corrupt:
@@ -97,12 +123,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
                 withTitle: "Показать сохранение в Finder", action: #selector(revealSave),
                 keyEquivalent: ""
             ).target = self
-            menu.addItem(.separator())
         }
-        menu.addItem(
-            withTitle: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
-        ).target = NSApplication.shared
-        return menu
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -135,25 +156,43 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             return
         }
         let preview = AppearancePreview(pet: scene.pet)
+        let welcome = firstLaunch != nil
         let settings = SettingsView(
-            preview: preview,
-            apply: { [weak self] in
-                guard let self else { return }
-                scene.pet.applyAppearance(of: preview.pet)
-                scene.controller?.resize(to: preview.size)
-                scene.controller?.saveNow()
-                if let host = statusPopover.contentViewController
-                    as? NSHostingController<StatusView>
-                {
-                    host.rootView.portrait = scene.pet.portrait
-                }
-                settingsPanel?.close()
-            },
+            preview: preview, welcome: welcome,
+            apply: { [weak self] in self?.applyAppearance(preview) },
             cancel: { [weak self] in self?.settingsPanel?.close() })
         let panel = makePanel(
-            title: "Настройки Сенеки", host: NSHostingController(rootView: settings))
+            title: welcome ? "Знакомьтесь, Сенека" : "Настройки Сенеки",
+            host: NSHostingController(rootView: settings))
         settingsPanel = panel
         panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func applyAppearance(_ preview: AppearancePreview) {
+        scene.pet.applyAppearance(of: preview.pet)
+        if let firstLaunch {
+            scene.pet.petSize = preview.size
+            do {
+                scene.controller = try firstLaunch()
+            } catch POSIXError.EEXIST {
+                preview.failure = .existingSave
+                return
+            } catch {
+                NSLog("Не удалось создать сохранение Сенеки: %@", String(describing: error))
+                preview.failure = .save
+                return
+            }
+            self.firstLaunch = nil
+            updateMenu()
+            startOverlay()
+        } else {
+            scene.controller?.resize(to: preview.size)
+            scene.controller?.saveNow()
+            if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
+                host.rootView.portrait = scene.pet.portrait
+            }
+        }
+        settingsPanel?.close()
     }
 
     @objc private func showBehavior() {
@@ -193,7 +232,10 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
 
     func windowWillClose(_ notification: Notification) {
         guard let panel = notification.object as? NSPanel else { return }
-        if panel === settingsPanel { settingsPanel = nil }
+        if panel === settingsPanel {
+            settingsPanel = nil
+            if firstLaunch != nil { quit() }
+        }
         if panel === behaviorPanel {
             scene.controller?.onBehaviorChange = nil
             behaviorPanel = nil
@@ -263,6 +305,14 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if firstLaunch != nil {
+            showSettings()
+            return
+        }
+        startOverlay()
+    }
+
+    private func startOverlay() {
         window.isOpaque = false
         window.backgroundColor = .clear
         window.hasShadow = false
@@ -351,6 +401,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        firstLaunch = nil
         statusPopover.close()
         settingsPanel?.close()
         behaviorPanel?.close()

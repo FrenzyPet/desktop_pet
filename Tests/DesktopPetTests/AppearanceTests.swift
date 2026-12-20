@@ -5,6 +5,33 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+@Test func m3SaveSkipsFirstMeetingAndKeepsNeedsAndColors() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    let needs = Needs(satiety: 0.3, energy: 0.8, mood: 0.5)
+    let state = PetState(
+        sleep: SleepCycle(needs: needs), savedAt: PetController.EventTime.noon().local.date,
+        coat: "silver", eyes: "green")
+    let data = try JSONEncoder().encode(state)
+    var m3 = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+    m3.removeValue(forKey: "size")
+    try JSONSerialization.data(withJSONObject: m3).write(to: url)
+
+    let overlay = try Overlay(store: store, now: PetController.EventTime.noon)
+    overlay.applicationDidFinishLaunching(
+        Notification(name: NSApplication.didFinishLaunchingNotification))
+    defer { overlay.scene.view?.window?.orderOut(nil) }
+    #expect(overlay.settingsPanel == nil && overlay.scene.view != nil)
+    let pet = overlay.scene.pet
+    #expect(pet.coat == "silver" && pet.eyes == "green" && pet.petSize == .regular)
+    #expect(overlay.scene.controller?.simulation.sleep.needs == needs)
+    overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    #expect(try store.load()?.sleep.needs == needs)
+}
+
+@MainActor
 @Test(arguments: ["ginger", nil] as [String?])
 func appearanceSurvivesRestartAndFlagsOverrideOneColorAtATime(coat: String?) throws {
     _ = NSApplication.shared
@@ -14,6 +41,8 @@ func appearanceSurvivesRestartAndFlagsOverrideOneColorAtATime(coat: String?) thr
     let quit = Notification(name: NSApplication.willTerminateNotification)
 
     let first = try Overlay(store: store, coat: "silver", eyes: "green")
+    try openWelcome(first).apply()
+    defer { first.scene.view?.window?.orderOut(nil) }
     first.applicationWillTerminate(quit)
     let saved = try #require(try store.load())
     #expect(saved.coat == "silver" && saved.eyes == "green")

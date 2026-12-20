@@ -5,6 +5,70 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+@Test(arguments: [false, true])
+func firstMeetingPreservesFileRestoredDuringPreview(damaged: Bool) throws {
+    _ = NSApplication.shared
+    let files = FileManager.default
+    let directory = files.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? files.removeItem(at: directory) }
+    let store = PetStore(url: directory.appending(path: "state.json"))
+    let overlay = try Overlay(store: store)
+    let welcome = try openWelcome(overlay)
+    welcome.preview.select(coat: "silver")
+    try store.save(PetState(sleep: SleepCycle(needs: Needs(satiety: 0.3)), savedAt: Date()))
+    if damaged { try Data("{".utf8).write(to: store.url) }
+    let original = try Data(contentsOf: store.url)
+
+    welcome.apply()
+    #expect(welcome.preview.failure == .existingSave)
+    #expect(overlay.settingsPanel?.isVisible == true)
+    #expect(overlay.scene.controller == nil && overlay.scene.view == nil)
+    #expect(try Data(contentsOf: store.url) == original)
+    overlay.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+    #expect(try Data(contentsOf: store.url) == original)
+    #expect(try files.contentsOfDirectory(atPath: directory.path) == ["state.json"])
+}
+
+@MainActor
+@Test func firstMeetingCanRetryAfterWriteFailure() throws {
+    _ = NSApplication.shared
+    let files = FileManager.default
+    let directory = files.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? files.removeItem(at: directory) }
+    let store = PetStore(url: directory.appending(path: "state.json"))
+    let overlay = try Overlay(store: store, now: PetController.EventTime.noon)
+    defer {
+        overlay.applicationWillTerminate(
+            Notification(name: NSApplication.willTerminateNotification))
+        overlay.scene.view?.window?.orderOut(nil)
+    }
+    let welcome = try openWelcome(overlay)
+    let menu = overlay.makeMenu()
+    welcome.preview.select(coat: "silver", eyes: "green")
+    welcome.preview.size = .large
+    // Файл на месте каталога мешает записи даже при запуске теста с полными правами.
+    try Data().write(to: directory)
+    welcome.apply()
+    #expect(welcome.preview.failure == .save)
+    #expect(overlay.scene.controller == nil && overlay.scene.view == nil)
+    #expect(menu.item(withTitle: "Познакомиться с Сенекой") != nil)
+    #expect(overlay.settingsPanel?.isVisible == true)
+
+    try files.removeItem(at: directory)
+    welcome.preview.failure = nil
+    welcome.apply()
+    let saved = try #require(try store.load())
+    #expect(saved.coat == "silver" && saved.eyes == "green" && saved.petSize == .large)
+    #expect(overlay.settingsPanel == nil && overlay.scene.view != nil)
+    #expect(menu.item(withTitle: "Настройки") != nil)
+    #expect(try files.contentsOfDirectory(atPath: directory.path) == ["state.json"])
+    let controller = try #require(overlay.scene.controller)
+    controller.resize(to: .small)
+    controller.saveNow()
+    #expect(try store.load()?.petSize == .small)
+}
+
+@MainActor
 @Test(arguments: [
     ("{", "Файл сохранения повреждён"),
     (#"{"version":1}"#, "Файл сохранения повреждён"),
@@ -66,6 +130,8 @@ func invalidSaveExplainsTheProblemAndSurvivesQuit(json: String, message: String)
 
     let second = try Overlay(store: store, eyes: "green")
     #expect(second.makeMenu().item(withTitle: "Сохранение отключено") == nil)
+    try openWelcome(second).apply()
+    defer { second.scene.view?.window?.orderOut(nil) }
     second.applicationWillTerminate(quit)
     #expect(try store.load()?.eyes == "green")
     let restored = try Overlay(store: store)

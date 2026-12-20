@@ -28,7 +28,7 @@ final class PetController {
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
     }
     private(set) var simulation: PetSimulation
-    private let store: PetStore?
+    private var store: PetStore?
     private let now: () -> EventTime
     private var lastEvent: EventTime
     private var lastUpdate: TimeInterval?
@@ -123,6 +123,16 @@ final class PetController {
         if store != nil { scheduleAutosave() }
     }
 
+    convenience init(pet: PetSprite, creatingIn store: PetStore, now: @escaping () -> EventTime)
+        throws
+    {
+        self.init(pet: pet, now: now)
+        // До успешной первой записи контроллер не может перезаписать чужое сохранение.
+        try store.create(state)
+        self.store = store
+        scheduleAutosave()
+    }
+
     func terminate() {
         pendingAutosave?.cancel()
         pendingAutosave = nil
@@ -147,12 +157,15 @@ final class PetController {
         save()
     }
 
+    private var state: PetState {
+        PetState(
+            sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
+            eyes: pet.eyes, petSize: pet.petSize)
+    }
+
     private func save() {
         do {
-            try store?.save(
-                PetState(
-                    sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
-                    eyes: pet.eyes, petSize: pet.petSize))
+            try store?.save(state)
         } catch {
             NSLog("Не удалось сохранить состояние Сенеки: %@", String(describing: error))
         }
