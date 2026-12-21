@@ -262,6 +262,7 @@ extension PetCommand.Animation {
         case .idleClip("purr"): "Мурчит"
         case .idleClip("hungry_stare"): "Смотрит голодным взглядом"
         case .idleClip("bowlTap"): "Стучит лапой по миске"
+        case .idleClip("bowlMeow"): "Мяукает у миски"
         case .idleClip("peekEars"): "Показывает ушки"
         case .idleClip("peek"): "Выглядывает"
         case .idleClip("duck"): "Прячется от курсора"

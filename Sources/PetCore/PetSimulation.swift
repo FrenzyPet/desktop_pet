@@ -43,6 +43,10 @@ public enum PetCommand: Equatable, Sendable {
         case transition(from: Pose, to: Pose)
         case idleClip(String)
 
+        var isLunchHint: Bool {
+            self == .idleClip("bowlTap") || self == .idleClip("bowlMeow")
+        }
+
         package var isSilentRequest: Bool {
             self == .idleClip("hungry_stare") || self == .idleClip("request")
         }
@@ -98,6 +102,7 @@ public struct PetSimulation {
     private var consecutivePets = 0
     private var timeSincePet = 0.0
     private var lunchWait = 0.0
+    package var meowEnabled: Bool
     private var ownerWasAway = false
     private var typing = TypingActivity()
     public var isTyping: Bool { typing.isActive }
@@ -244,6 +249,7 @@ public struct PetSimulation {
         using rng: inout some RandomNumberGenerator
     ) {
         self.sayings = Sayings(lines: sayings)
+        meowEnabled = saved?.meowEnabled ?? false
         motion = PetMotion(facesLeft: facesLeft)
         var cycle = saved?.sleep ?? SleepCycle()
         let absence = saved.map { time.date.timeIntervalSince($0.savedAt) } ?? 0
@@ -321,7 +327,7 @@ public struct PetSimulation {
             lunchWait >= temperament.lunchPatience, sleep.lunchHintRemaining == nil,
             sleep.needs.satiety <= Mood.hungryThreshold,
             (0..<temperament.ownerAwayAfter).contains(userIdle),
-            motion.hintAtLunch()
+            motion.hintAtLunch(meowEnabled: meowEnabled, using: &rng)
         else { return false }
         sleep.postponeLunchHint(for: Double.random(in: temperament.lunchHintInterval, using: &rng))
         return true

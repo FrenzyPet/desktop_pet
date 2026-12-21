@@ -43,6 +43,26 @@ private struct LunchScene {
 
 private let hint = PetCommand.Animation.idleClip("bowlTap")
 
+@Test(arguments: [false, true])
+func meowReplacesOnlySomeTapsAndSharesTheirCooldown(enabled: Bool) throws {
+    var scene = LunchScene(at: utc(13, 10), satiety: 0.1)
+    scene.pet.meowEnabled = enabled
+    scene.send(.start(walkingTo: nil))
+    try scene.arrive()
+    let meow = PetCommand.Animation.idleClip("bowlMeow")
+    // При нулевом состоянии первое число генератора равно единице.
+    scene.rng = TestRandom(state: 0)
+    let first = enabled ? meow : hint
+    #expect(scene.pause(after: 300) == [.play(first), .schedule(.none)])
+    let delay = try #require(scene.pet.sleep.lunchHintRemaining)
+    #expect((1200...1800).contains(delay))
+    #expect(scene.send(.animationFinished(first)).contains(.play(.pose(.sit))))
+    #expect(scene.pause(after: delay - 1).contains(.play(.idleClip("blink"))))
+    scene.send(.animationFinished(.idleClip("blink")))
+    scene.rng = TestRandom(state: 1)
+    #expect(scene.pause(after: 1) == [.play(hint), .schedule(.none)])
+}
+
 @Test func lunchTakesPriorityOverGreetingAndDoesNotPostponeIt() throws {
     var scene = LunchScene(at: utc(12))
     scene.send(.start(walkingTo: nil))
@@ -63,6 +83,7 @@ private let hint = PetCommand.Animation.idleClip("bowlTap")
 @Test(arguments: [120.0, 3600, -1, .infinity, .nan])
 func hungrySenecaWaitsQuietlyUntilOwnerReturns(idle: Double) throws {
     var scene = LunchScene(satiety: 0.3)
+    scene.pet.meowEnabled = true
     scene.send(.start(walkingTo: nil))
     try scene.arrive()
     #expect(scene.pause(after: 299).contains(.play(.idleClip("blink"))))
@@ -70,9 +91,11 @@ func hungrySenecaWaitsQuietlyUntilOwnerReturns(idle: Double) throws {
     #expect(scene.pause(after: 1, idle: idle).contains(.play(.idleClip("tailTwitch"))))
     #expect(scene.pet.sleep.lunchHintRemaining == nil)
     scene.send(.animationFinished(.idleClip("tailTwitch")))
-    #expect(scene.pause(after: 3, idle: 119.9) == [.play(hint), .schedule(.none)])
+    scene.rng = TestRandom(state: 0)
+    let meow = PetCommand.Animation.idleClip("bowlMeow")
+    #expect(scene.pause(after: 3, idle: 119.9) == [.play(meow), .schedule(.none)])
     #expect(scene.pet.canFeed && scene.pet.canPet && scene.pet.isWaitingForLunch)
-    #expect(scene.send(.animationFinished(hint)).contains(.play(.pose(.sit))))
+    #expect(scene.send(.animationFinished(meow)).contains(.play(.pose(.sit))))
 }
 
 @Test func lunchHintsDependOnSatietyEvenWhenAloof() throws {

@@ -25,6 +25,7 @@ struct AnimationManifest: Decodable {
             let index, ms: Int
             var overlay: String?
             var bowlOffset: Int?
+            var soundCue: Bool?
             var mouth: Pivot?
             var lift: Int?
         }
@@ -77,6 +78,7 @@ final class PetSprite: SKSpriteNode {
 
     let manifest: AnimationManifest
     let bowl = FoodBowl()
+    var pendingSound: (any SoundPlaying)?
     private(set) var palette: SpritePalette?
     private(set) var coat: String?
     private(set) var eyes: String?
@@ -346,6 +348,11 @@ final class PetSprite: SKSpriteNode {
         baseIndex = frame.index
         updateTexture()
         bowl?.shift(by: frame.bowlOffset ?? 0)
+        if frame.soundCue == true {
+            // Повторный показ кадра после паузы не должен запускать звук заново.
+            pendingSound?.play()
+            pendingSound = nil
+        }
         // Декор следует за спрайтом, но не попадает в маску кликов.
         let overlay = frame.overlay.flatMap { overlays[$0] }
         if activeOverlay !== overlay {

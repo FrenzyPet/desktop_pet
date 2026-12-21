@@ -111,6 +111,101 @@ func lunchTapMovesAndRingsOnlyWhileWaiting(left: Bool, scenario: LunchTapScenari
     #expect(player.duration > 0 && player.duration < 0.24)
 }
 
+enum MeowScenario: CaseIterable {
+    case complete, mute, feed, hide, sleep, pickUp
+}
+
+@MainActor
+@Test(arguments: MeowScenario.allCases, [false, true])
+func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: Bool) throws {
+    struct ChooseMeow: RandomNumberGenerator {
+        func next() -> UInt64 { 1 }
+    }
+
+    _ = NSApplication.shared
+    let view = SKView(frame: CGRect(x: 0, y: 0, width: 128, height: 140))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    scene.size = view.frame.size
+    view.presentScene(scene)
+    defer { view.presentScene(nil) }
+    var time = 5400.0
+    let saved = PetState(
+        sleep: SleepCycle(needs: Needs(satiety: 0.1)),
+        savedAt: PetController.EventTime(total: time, awake: time).local.date,
+        bowlSoundEnabled: true, meowEnabled: true)
+    let store = PetStore(
+        url: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? FileManager.default.removeItem(at: store.url) }
+    var timer: DispatchWorkItem?
+    let controller = PetController(
+        pet: pet, session: .init(store: store, saved: saved),
+        schedule: { delay, work in if delay < 60 { timer = work } },
+        now: { .init(total: time, awake: time) })
+    let meow = TestSound()
+    let clink = TestSound()
+    controller.meow = meow
+    controller.clink = clink
+    controller.userIdle = { 1 }
+    scene.controller = controller
+    controller.place(in: scene.frame)
+    controller.start(walkingTo: nil)
+    controller.rng = ChooseMeow()
+    time += 300
+    try #require(timer).perform()
+    try #require(controller.currentBehavior().animation == .idleClip("bowlMeow"))
+    let frames = try #require(pet.manifest.clips["bowlMeow"]?.frames)
+    let cue = try #require(frames.firstIndex { $0.soundCue == true })
+    for (i, frame) in frames.enumerated() {
+        let tick = try #require(pet.pendingFrame)
+        if i == cue {
+            pet.show(frame)
+            controller.resize(to: .small)
+        }
+        if i == (started ? cue : cue - 1) {
+            #expect(meow.playing == started)
+            switch scenario {
+            case .complete: break
+            case .mute:
+                controller.saveNow(meowEnabled: false)
+                controller.saveNow(meowEnabled: true)
+            case .feed: controller.feed()
+            case .hide:
+                controller.suspend()
+                #expect(!meow.playing)
+                controller.resume()
+            case .sleep:
+                controller.systemWillSleep()
+                #expect(!meow.playing)
+                controller.systemDidWake()
+            case .pickUp: controller.pickUp(at: pet.position)
+            }
+            if scenario != .complete { #expect(!meow.playing) }
+            if scenario != .complete && scenario != .mute {
+                #expect(tick.isCancelled && pet.pendingFrame == nil)
+                tick.perform()
+                break
+            }
+        }
+        tick.perform()
+        tick.cancel()
+    }
+    #expect(meow.starts == (started || scenario == .complete ? 1 : 0))
+    #expect(!meow.playing && clink.starts == 0)
+}
+
+@MainActor
+@Test func bundledMeowFitsAfterGaze() throws {
+    let player = try PetSound("meow").makePlayer()
+    let frames = try #require(PetSprite().manifest.clips["bowlMeow"]?.frames)
+    #expect(frames.allSatisfy { $0.bowlOffset == nil })
+    #expect(frames.count { $0.soundCue == true } == 1)
+    let cue = try #require(frames.firstIndex { $0.soundCue == true })
+    #expect(frames[..<cue].reduce(0) { $0 + $1.ms } == 1550)
+    let remaining = Double(frames[cue...].reduce(0) { $0 + $1.ms }) / 1000
+    #expect(player.duration > 0 && player.duration < remaining)
+}
+
 @MainActor
 @Test(arguments: [false, true])
 func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
