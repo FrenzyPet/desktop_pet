@@ -28,9 +28,11 @@ final class PetController {
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
     }
     private(set) var simulation: PetSimulation
-    var purr: any PurrPlaying = PurrSound()
+    var purr: any SoundPlaying = PetSound("purr")
+    var clink: any SoundPlaying = PetSound("clink")
     private var purrPending = false
     private(set) var soundEnabled: Bool
+    private(set) var bowlSoundEnabled: Bool
     private var store: PetStore?
     private let now: () -> EventTime
     private var lastEvent: EventTime
@@ -121,6 +123,7 @@ final class PetController {
         store = session?.store
         let saved = session?.saved
         soundEnabled = saved?.soundEnabled ?? false
+        bowlSoundEnabled = saved?.bowlSoundEnabled ?? false
         simulation = PetSimulation(
             facesLeft: pet.xScale < 0, saved: saved, sayings: SayingCatalog.lines,
             at: lastEvent.local, using: &rng)
@@ -155,7 +158,13 @@ final class PetController {
         schedule(60, work)
     }
 
-    func saveNow(dayShift: DayShift? = nil, soundEnabled: Bool? = nil) {
+    func saveNow(
+        dayShift: DayShift? = nil, soundEnabled: Bool? = nil, bowlSoundEnabled: Bool? = nil
+    ) {
+        if let bowlSoundEnabled {
+            self.bowlSoundEnabled = bowlSoundEnabled
+            if !bowlSoundEnabled { cancelBowlSound() }
+        }
         if let soundEnabled {
             self.soundEnabled = soundEnabled
             if !soundEnabled { cancelPurr() }
@@ -172,7 +181,8 @@ final class PetController {
     private var state: PetState {
         PetState(
             sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
-            eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled)
+            eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled,
+            bowlSoundEnabled: bowlSoundEnabled)
     }
 
     private func save() {
@@ -244,6 +254,16 @@ final class PetController {
         // Из сна или буханки Сенека сначала садится. Звук можно отменить ещё до клипа.
         purrPending = soundEnabled
         send(.pet)
+    }
+
+    private func cancelSounds() {
+        cancelBowlSound()
+        cancelPurr()
+    }
+
+    private func cancelBowlSound() {
+        bowl?.tapSound?.stop()
+        bowl?.tapSound = nil
     }
 
     private func cancelPurr() {
@@ -349,7 +369,7 @@ final class PetController {
     }
 
     func suspend() {
-        cancelPurr()
+        cancelSounds()
         send(.suspend)
     }
 
@@ -358,11 +378,11 @@ final class PetController {
     }
 
     func systemWillSleep() {
-        cancelPurr()
+        cancelSounds()
     }
 
     func systemDidWake() {
-        cancelPurr()
+        cancelSounds()
         endStroke()
         send(.systemWake)
     }
@@ -459,6 +479,7 @@ final class PetController {
     private func play(_ animation: PetCommand.Animation) {
         // Звук относится к конкретному показу клипа. После паузы его не повторяем.
         purr.stop()
+        cancelBowlSound()
         switch animation {
         case .pose(let pose):
             play(pose.rawValue)
@@ -491,6 +512,11 @@ final class PetController {
                         moveCursor(at: point, in: scene.frame)
                     }
                     send(.animationFinished(animation))
+                }
+                if animation == .idleClip("bowlTap"), bowlSoundEnabled {
+                    // Пока Сенека смотрит на хозяина, успеваем подготовить первый удар.
+                    clink.prepare()
+                    bowl?.tapSound = clink
                 }
                 if animation == .idleClip("purr"), purrPending {
                     purrPending = false

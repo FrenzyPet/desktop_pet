@@ -5,9 +5,13 @@ import Testing
 
 @testable import DesktopPet
 
+enum LunchTapScenario: CaseIterable {
+    case complete, silent, feed, mute, hide, sleep, pickUp
+}
+
 @MainActor
-@Test(arguments: [false, true])
-func lunchTapMovesTheEmptyBowlAndStopsAtTheFirstBite(left: Bool) throws {
+@Test(arguments: [false, true], LunchTapScenario.allCases)
+func lunchTapMovesAndRingsOnlyWhileWaiting(left: Bool, scenario: LunchTapScenario) throws {
     _ = NSApplication.shared
     let view = SKView(frame: CGRect(x: 0, y: 0, width: 128, height: 140))
     let pet = try PetSprite()
@@ -19,14 +23,18 @@ func lunchTapMovesTheEmptyBowlAndStopsAtTheFirstBite(left: Bool) throws {
     var time = 5400.0
     let saved = PetState(
         sleep: SleepCycle(needs: Needs(satiety: 0.1)),
-        savedAt: PetController.EventTime(total: time, awake: time).local.date)
+        savedAt: PetController.EventTime(total: time, awake: time).local.date,
+        soundEnabled: scenario == .silent, bowlSoundEnabled: scenario != .silent)
     let store = PetStore(
         url: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    defer { try? FileManager.default.removeItem(at: store.url) }
     var timer: DispatchWorkItem?
     let controller = PetController(
         pet: pet, session: .init(store: store, saved: saved),
         schedule: { delay, work in if delay < 60 { timer = work } },
         now: { .init(total: time, awake: time) })
+    let clink = TestSound()
+    controller.clink = clink
     var reads = 0
     controller.userIdle = {
         reads += 1
@@ -43,29 +51,64 @@ func lunchTapMovesTheEmptyBowlAndStopsAtTheFirstBite(left: Bool) throws {
     #expect(reads == 1)
     #expect(controller.currentBehavior().animation == .idleClip("bowlTap"))
     let frames = try #require(pet.manifest.clips["bowlTap"]?.frames)
-    let hit = try #require(frames.firstIndex { $0.bowlOffset != nil })
-    for _ in 0..<hit {
+    var hits: [Int] = []
+    var elapsed = 0
+    for frame in frames {
         let tick = try #require(pet.pendingFrame)
+        let starts = clink.starts
+        elapsed += frame.ms
         tick.perform()
         tick.cancel()
+        if clink.starts != starts { hits.append(elapsed) }
+        guard elapsed == 2280 else { continue }
+        #expect(left ? bowl.frame.midX < rest.midX : bowl.frame.midX > rest.midX)
+        #expect(scene.frame.contains(bowl.frame))
+        #expect(clink.playing == (scenario != .silent))
+        let pending = try #require(pet.pendingFrame)
+        let offset = bowl.position.x - pet.position.x
+        controller.resize(to: .small)
+        #expect(bowl.position.x == pet.position.x + offset / 2)
+        #expect(bowl.frame.minY == pet.frame.minY && bowl.frame.width == rest.width / 2)
+        #expect(pet.pendingFrame === pending)
+        controller.resize(to: .regular)
+        switch scenario {
+        case .complete, .silent: continue
+        case .mute:
+            controller.saveNow(bowlSoundEnabled: false)
+            controller.saveNow(bowlSoundEnabled: true)
+            #expect(!clink.playing)
+            continue
+        case .feed:
+            controller.feed()
+            #expect(bowl.frame == rest && bowl.hasActions())
+            controller.resize(to: .small)
+            #expect(bowl.hasActions() && bowl.frame.width == rest.width / 2)
+            #expect(bowl.position.x == pet.position.x + (rest.midX - pet.position.x) / 2)
+            #expect(controller.currentBehavior().animation == .eat && reads == 1)
+        case .hide:
+            controller.suspend()
+            #expect(!clink.playing)
+            controller.resume()
+        case .sleep:
+            controller.systemWillSleep()
+            #expect(!clink.playing)
+            controller.systemDidWake()
+        case .pickUp:
+            controller.pickUp(at: pet.position)
+        }
+        #expect(pending.isCancelled && pet.pendingFrame == nil)
+        pending.perform()
+        break
     }
-    #expect(left ? bowl.frame.midX < rest.midX : bowl.frame.midX > rest.midX)
-    #expect(scene.frame.contains(bowl.frame))
-    let pending = try #require(pet.pendingFrame)
-    let offset = bowl.position.x - pet.position.x
-    controller.resize(to: .small)
-    #expect(bowl.position.x == pet.position.x + offset / 2)
-    #expect(bowl.frame.minY == pet.frame.minY && bowl.frame.width == rest.width / 2)
-    #expect(pet.pendingFrame === pending)
-    controller.resize(to: .regular)
-    controller.feed()
-    #expect(pending.isCancelled && pet.pendingFrame == nil)
-    pending.perform()
-    #expect(bowl.frame == rest && bowl.hasActions())
-    controller.resize(to: .small)
-    #expect(bowl.hasActions() && bowl.frame.width == rest.width / 2)
-    #expect(bowl.position.x == pet.position.x + (rest.midX - pet.position.x) / 2)
-    #expect(controller.currentBehavior().animation == .eat && reads == 1)
+    let expected = scenario == .complete ? [2280, 4630, 4870] : (scenario == .silent ? [] : [2280])
+    #expect(hits == expected)
+    #expect(!clink.playing && clink.starts == expected.count)
+}
+
+@MainActor
+@Test func bundledClinkFitsBetweenQuickTaps() throws {
+    let player = try PetSound("clink").makePlayer()
+    #expect(player.duration > 0 && player.duration < 0.24)
 }
 
 @MainActor

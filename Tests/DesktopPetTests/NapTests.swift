@@ -99,7 +99,7 @@ import Testing
     #expect(!item.isEnabled && !controller.currentStatus().canFeed)
     controller.feed()
     #expect(scene.children.count == 1 && controller.simulation.isNapping)
-    let purr = TestPurr()
+    let purr = TestSound()
     controller.purr = purr
     controller.saveNow(soundEnabled: true)
     controller.strokePet()
@@ -127,7 +127,7 @@ func interruptedWakeUpKeepsPurrSilentUntilNextStroke(interruption: PurrInterrupt
     renderer.scene = scene
     let controller = PetController(pet: pet, now: { .init(total: 14 * 3600, awake: 14 * 3600) })
     scene.controller = controller
-    let purr = TestPurr()
+    let purr = TestSound()
     controller.purr = purr
     controller.saveNow(soundEnabled: true)
     controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))

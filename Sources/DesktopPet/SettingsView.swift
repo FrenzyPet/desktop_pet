@@ -14,6 +14,7 @@ final class AppearancePreview {
     var size: PetSize
     var dayShift: DayShift
     var soundEnabled: Bool
+    var bowlSoundEnabled: Bool
     var failure: Failure?
     var frame: AnimationManifest.Clip.Frame?
 
@@ -21,9 +22,10 @@ final class AppearancePreview {
         frame.map(pet.image(for:)) ?? pet.portrait
     }
 
-    init(pet: PetSprite, dayShift: DayShift, soundEnabled: Bool) {
+    init(pet: PetSprite, dayShift: DayShift, soundEnabled: Bool, bowlSoundEnabled: Bool) {
         self.dayShift = dayShift
         self.soundEnabled = soundEnabled
+        self.bowlSoundEnabled = bowlSoundEnabled
         self.pet = pet
         size = pet.petSize
     }
@@ -149,9 +151,10 @@ struct SettingsView: View {
             }
             if !welcome {
                 daySchedule
-                Toggle(isOn: $preview.soundEnabled) {
-                    Text("Звук при поглаживании")
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Toggle("Мурчание", isOn: $preview.soundEnabled)
+                    Spacer()
+                    Toggle("Звон миски", isOn: $preview.bowlSoundEnabled)
                 }
                 .toggleStyle(.switch)
             }

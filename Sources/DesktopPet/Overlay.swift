@@ -160,7 +160,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         }
         let preview = AppearancePreview(
             pet: scene.pet, dayShift: scene.controller?.simulation.sleep.dayShift ?? .regular,
-            soundEnabled: scene.controller?.soundEnabled ?? false)
+            soundEnabled: scene.controller?.soundEnabled ?? false,
+            bowlSoundEnabled: scene.controller?.bowlSoundEnabled ?? false)
         let login = loginItem.map { LoginPreference(item: $0) }
         let welcome = firstLaunch != nil
         let settings = SettingsView(
@@ -194,7 +195,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         } else {
             scene.controller?.resize(to: preview.size)
             scene.controller?.saveNow(
-                dayShift: preview.dayShift, soundEnabled: preview.soundEnabled)
+                dayShift: preview.dayShift, soundEnabled: preview.soundEnabled,
+                bowlSoundEnabled: preview.bowlSoundEnabled)
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
             }
