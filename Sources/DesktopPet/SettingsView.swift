@@ -151,12 +151,15 @@ struct SettingsView: View {
             }
             if !welcome {
                 daySchedule
-                HStack {
-                    Toggle("Мурчание", isOn: $preview.soundEnabled)
-                    Spacer()
-                    Toggle("Звон миски", isOn: $preview.bowlSoundEnabled)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Звуки").font(.headline)
+                    HStack {
+                        Toggle("Мурчание", isOn: $preview.soundEnabled)
+                        Spacer()
+                        Toggle("Звон миски", isOn: $preview.bowlSoundEnabled)
+                    }
+                    .toggleStyle(.switch)
                 }
-                .toggleStyle(.switch)
             }
             if let login {
                 LoginRow(login: login)
