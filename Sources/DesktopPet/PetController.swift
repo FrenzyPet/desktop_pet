@@ -28,6 +28,8 @@ final class PetController {
         return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
     }
     private(set) var simulation: PetSimulation
+    var purr: any PurrPlaying = PurrSound()
+    private(set) var soundEnabled: Bool
     private var store: PetStore?
     private let now: () -> EventTime
     private var lastEvent: EventTime
@@ -117,6 +119,7 @@ final class PetController {
         lastEvent = now()
         store = session?.store
         let saved = session?.saved
+        soundEnabled = saved?.soundEnabled ?? false
         simulation = PetSimulation(
             facesLeft: pet.xScale < 0, saved: saved, sayings: SayingCatalog.lines,
             at: lastEvent.local, using: &rng)
@@ -151,7 +154,11 @@ final class PetController {
         schedule(60, work)
     }
 
-    func saveNow(dayShift: DayShift? = nil) {
+    func saveNow(dayShift: DayShift? = nil, soundEnabled: Bool? = nil) {
+        if let soundEnabled {
+            self.soundEnabled = soundEnabled
+            if !soundEnabled { purr.stop() }
+        }
         if let dayShift, dayShift != simulation.sleep.dayShift {
             send(.setDayShift(dayShift))
         } else {
@@ -164,7 +171,7 @@ final class PetController {
     private var state: PetState {
         PetState(
             sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
-            eyes: pet.eyes, petSize: pet.petSize)
+            eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled)
     }
 
     private func save() {
@@ -334,6 +341,7 @@ final class PetController {
     }
 
     func suspend() {
+        purr.stop()
         send(.suspend)
     }
 
@@ -341,7 +349,12 @@ final class PetController {
         send(.resume)
     }
 
+    func systemWillSleep() {
+        purr.stop()
+    }
+
     func systemDidWake() {
+        purr.stop()
         endStroke()
         send(.systemWake)
     }
@@ -436,6 +449,8 @@ final class PetController {
     }
 
     private func play(_ animation: PetCommand.Animation) {
+        // Звук относится к конкретному показу клипа. После паузы его не повторяем.
+        purr.stop()
         switch animation {
         case .pose(let pose):
             play(pose.rawValue)
@@ -468,6 +483,9 @@ final class PetController {
                         moveCursor(at: point, in: scene.frame)
                     }
                     send(.animationFinished(animation))
+                }
+                if animation == .idleClip("purr"), soundEnabled, !simulation.isSuspended {
+                    purr.play()
                 }
             } else {
                 try pet.play(clip)

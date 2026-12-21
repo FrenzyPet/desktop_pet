@@ -13,7 +13,7 @@ public enum PetSize: String, CaseIterable, Sendable {
     }
 }
 
-/// Сохраняем ход сна, потребности и внешность. При запуске движение начинается заново.
+/// Сохраняем ход сна, потребности и настройки. При запуске движение начинается заново.
 public struct PetState: Codable, Sendable {
     public static let currentVersion = 1
     public let version: Int
@@ -22,19 +22,21 @@ public struct PetState: Codable, Sendable {
     // В ранних сохранениях версии 1 настроек внешности ещё нет.
     public let coat: String?
     public let eyes: String?
+    public let soundEnabled: Bool?
 
     private let size: String?
     public var petSize: PetSize { size.flatMap(PetSize.init(rawValue:)) ?? .regular }
 
     public init(
         sleep: SleepCycle, savedAt: Date, coat: String? = nil, eyes: String? = nil,
-        petSize: PetSize = .regular
+        petSize: PetSize = .regular, soundEnabled: Bool = false
     ) {
         version = Self.currentVersion
         self.savedAt = savedAt
         self.sleep = sleep
         self.coat = coat
         self.eyes = eyes
+        self.soundEnabled = soundEnabled
         size = petSize.rawValue
     }
 }

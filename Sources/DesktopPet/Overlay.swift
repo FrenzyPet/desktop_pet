@@ -159,7 +159,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             return
         }
         let preview = AppearancePreview(
-            pet: scene.pet, dayShift: scene.controller?.simulation.sleep.dayShift ?? .regular)
+            pet: scene.pet, dayShift: scene.controller?.simulation.sleep.dayShift ?? .regular,
+            soundEnabled: scene.controller?.soundEnabled ?? false)
         let login = loginItem.map { LoginPreference(item: $0) }
         let welcome = firstLaunch != nil
         let settings = SettingsView(
@@ -192,7 +193,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             startOverlay(firstMeeting: true)
         } else {
             scene.controller?.resize(to: preview.size)
-            scene.controller?.saveNow(dayShift: preview.dayShift)
+            scene.controller?.saveNow(
+                dayShift: preview.dayShift, soundEnabled: preview.soundEnabled)
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
             }
@@ -364,6 +366,9 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             self, selector: #selector(applicationDidChangeScreenParameters(_:)),
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(systemWillSleep(_:)),
+            name: NSWorkspace.willSleepNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(systemDidWake(_:)),
             name: NSWorkspace.didWakeNotification, object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -381,6 +386,10 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
                 as? NSRunningApplication, app.activationPolicy == .regular, app != .current
         else { return }
         scene.controller?.applicationChanged()
+    }
+
+    @objc private func systemWillSleep(_ notification: Notification) {
+        scene.controller?.systemWillSleep()
     }
 
     @objc private func systemDidWake(_ notification: Notification) {

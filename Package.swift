@@ -11,7 +11,7 @@ let package = Package(
         .executableTarget(
             name: "DesktopPet",
             dependencies: ["PetCore"],
-            resources: [.copy("Sprites"), .copy("Sayings.json")]
+            resources: [.copy("Sprites"), .copy("Sounds"), .copy("Sayings.json")]
         ),
         .testTarget(name: "PetCoreTests", dependencies: ["PetCore"]),
         .testTarget(name: "DesktopPetTests", dependencies: ["DesktopPet", "PetCore"]),

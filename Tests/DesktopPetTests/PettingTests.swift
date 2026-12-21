@@ -5,6 +5,62 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
+final class TestPurr: PurrPlaying {
+    private(set) var starts = 0
+    private(set) var playing = false
+
+    func play() {
+        starts += 1
+        playing = true
+    }
+
+    func stop() { playing = false }
+}
+
+@MainActor
+@Test func bundledPurrMatchesAnimation() throws {
+    let player = try PurrSound.makePlayer()
+    let clip = try #require(PetSprite().manifest.clips["purr"])
+    let duration = Double(clip.frames.reduce(0) { $0 + $1.ms }) / 1000
+    #expect(abs(player.duration - duration) < 0.01)
+}
+
+enum PurrInterruption: CaseIterable {
+    case hide, sleep, wake, pickUp, mute, terminate
+}
+
+@MainActor
+@Test(arguments: PurrInterruption.allCases)
+func interruptedPurrDoesNotRestart(interruption: PurrInterruption) throws {
+    _ = NSApplication.shared
+    let pet = try PetSprite()
+    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
+    let purr = TestPurr()
+    controller.purr = purr
+    controller.saveNow(soundEnabled: true)
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
+    controller.start(walkingTo: nil)
+    controller.strokePet()
+    controller.strokePet()
+    #expect(purr.starts == 1 && purr.playing)
+    switch interruption {
+    case .hide:
+        controller.suspend()
+        #expect(!purr.playing)
+        controller.resume()
+    case .sleep: controller.systemWillSleep()
+    case .wake: controller.systemDidWake()
+    case .pickUp: controller.pickUp(at: pet.position)
+    case .mute:
+        controller.saveNow(soundEnabled: false)
+        #expect(!purr.playing)
+        controller.saveNow(soundEnabled: true)
+    case .terminate: controller.terminate()
+    }
+    #expect(!purr.playing && purr.starts == 1)
+}
+
+@MainActor
 @Test(arguments: [false, true])
 func fifthStrokeMakesSenecaLeaveAndSitAgain(mixWithButton: Bool) throws {
     _ = NSApplication.shared
@@ -16,6 +72,9 @@ func fifthStrokeMakesSenecaLeaveAndSitAgain(mixWithButton: Bool) throws {
     var time = 0.0
     let controller = PetController(
         pet: pet, schedule: { _, _ in }, now: { .init(total: time, awake: time) })
+    let purr = TestPurr()
+    controller.purr = purr
+    controller.saveNow(soundEnabled: true)
     scene.controller = controller
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
@@ -30,11 +89,14 @@ func fifthStrokeMakesSenecaLeaveAndSitAgain(mixWithButton: Bool) throws {
             }
         }
         #expect(!controller.simulation.canPet)
+        #expect(purr.playing == (pass < 5))
+        #expect(purr.starts == min(pass, 4))
         for _ in 0..<(pass == 5 ? 300 : 150) {
             time += 1.0 / 60
             renderer.update(atTime: time)
         }
         #expect(controller.simulation.canPet && !controller.needsUpdate)
+        #expect(!purr.playing)
         #expect(pet.texture === sitting && pet.children.isEmpty)
         #expect(pet.position.x == (pass == 5 ? 444 : 300))
     }
@@ -114,6 +176,8 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
     let sitting = pet.texture
+    let purr = TestPurr()
+    controller.purr = purr
     func stroke() {
         for step in 0...2 {
             controller.movePointer(
@@ -121,6 +185,7 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
         }
     }
     stroke()
+    #expect(purr.starts == 0)
     var poses = Set<ObjectIdentifier>()
     for i in 0...28 {
         renderer.update(atTime: 1 + Double(i) / 60)
@@ -139,10 +204,13 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
     #expect(!pet.hasActions() && controller.simulation.canPet)
     #expect(ticks.count == 2)
 
+    controller.saveNow(soundEnabled: true)
     stroke()
     for i in 181...209 { renderer.update(atTime: 1 + Double(i) / 60) }
     #expect(pet.children.count == 1)
+    #expect(purr.playing)
     controller.feed()
+    #expect(!purr.playing)
     #expect(pet.children.isEmpty)
     #expect(!controller.canFeed && !controller.canPet)
     try #require(scene.children.count == 2)

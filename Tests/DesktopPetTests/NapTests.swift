@@ -99,7 +99,11 @@ import Testing
     #expect(!item.isEnabled && !controller.currentStatus().canFeed)
     controller.feed()
     #expect(scene.children.count == 1 && controller.simulation.isNapping)
+    let purr = TestPurr()
+    controller.purr = purr
+    controller.saveNow(soundEnabled: true)
     controller.strokePet()
+    #expect(purr.starts == 0)
     #expect(!controller.currentStatus().canFeed)
     for i in 0...180 {
         renderer.update(atTime: 1 + Double(i) / 60)
@@ -108,6 +112,7 @@ import Testing
     menu.update()
     #expect(item.isEnabled && controller.currentStatus().canFeed)
     #expect(controller.currentBehavior().animation == .idleClip("purr"))
+    #expect(purr.starts == 1 && purr.playing)
     menu.performActionForItem(at: menu.index(of: item))
     #expect(scene.children.count == 2)
 }
