@@ -525,12 +525,16 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
     let settings = try openSettings(overlay).rootView
     #expect(!settings.preview.soundEnabled)
     #expect(!settings.preview.bowlSoundEnabled)
+    #expect(!settings.preview.meowEnabled)
     settings.preview.soundEnabled = true
     settings.preview.bowlSoundEnabled = true
+    settings.preview.meowEnabled = true
     controller.saveNow()
     settings.cancel()
     #expect(!controller.soundEnabled)
     #expect(!controller.bowlSoundEnabled)
+    #expect(!controller.simulation.meowEnabled)
+    #expect(try store.load()?.meowEnabled == false)
     #expect(try store.load()?.bowlSoundEnabled == false)
     #expect(try store.load()?.soundEnabled == false)
 
@@ -549,6 +553,15 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
     let bowlOnly = try Overlay(store: store, now: { noon })
     #expect(bowlOnly.scene.controller?.bowlSoundEnabled == true)
     #expect(bowlOnly.scene.controller?.soundEnabled == false)
+    let sounds = try openSettings(bowlOnly).rootView
+    #expect(!sounds.preview.meowEnabled)
+    sounds.preview.bowlSoundEnabled = false
+    sounds.preview.meowEnabled = true
+    sounds.apply()
+    #expect(bowlOnly.scene.controller?.simulation.meowEnabled == true)
+    let meowOnly = try Overlay(store: store, now: { noon })
+    let preview = try openSettings(meowOnly).rootView.preview
+    #expect(preview.meowEnabled && !preview.soundEnabled && !preview.bowlSoundEnabled)
 }
 
 @MainActor

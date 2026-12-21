@@ -12,8 +12,6 @@ public struct HidingSpots: Equatable, Sendable {
 
 /// Координаты точки опоры и движение питомца. Ось Y направлена вверх.
 struct PetMotion {
-    private static let lunchHintClip = "bowlTap"
-
     private enum State {
         case sitting
         case curlingUp
@@ -455,7 +453,7 @@ struct PetMotion {
                 }
             }
         }
-        if immediately && animation == .idleClip(Self.lunchHintClip) { state = .sitting }
+        if immediately && animation.isLunchHint { state = .sitting }
         if isWaitingForLunch && !lunch {
             meal = nil
             // После паузы не доигрываем подход к исчезнувшей миске.
@@ -1020,9 +1018,13 @@ struct PetMotion {
         return nil
     }
 
-    mutating func hintAtLunch() -> Bool {
-        guard isAtEmptyBowl, case .sitting = state else { return false }
-        state = .acting(Activity(.quiet, .idleClip(Self.lunchHintClip)))
+    mutating func hintAtLunch(meowEnabled: Bool, using rng: inout some RandomNumberGenerator)
+        -> Bool
+    {
+        guard isAtEmptyBowl, case .sitting = state, let brain else { return false }
+        let meow =
+            meowEnabled && Double.random(in: 0..<1, using: &rng) < brain.temperament.lunchMeowChance
+        state = .acting(Activity(.quiet, .idleClip(meow ? "bowlMeow" : "bowlTap")))
         return true
     }
 
@@ -1121,9 +1123,10 @@ extension PetMotion {
         var event: Saying.Event?
         switch (current, step) {
         case (.idle, _), (.meal, .eat), (.petting, .purr), (.stroll, .walk),
-            (.lunch, .idleClip(Self.lunchHintClip)), (.waking, .wake(.yawn)),
+            (.waking, .wake(.yawn)),
             (.zoomies, .transition(.run, .sit)), (.play, .ball(.caught)):
             break
+        case (.lunch, _) where animation.isLunchHint: break
         case (.sleep, _) where animation == .transition(from: .sit, to: .sleep): break
         case (.pickup, _) where animation == .transition(from: .fall, to: .sit) && !wokeOnPickup:
             break

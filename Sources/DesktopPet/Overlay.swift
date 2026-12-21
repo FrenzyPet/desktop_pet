@@ -47,7 +47,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         pet.petSize = session?.saved?.petSize ?? .regular
         if flip { pet.xScale *= -1 }
         if previewClip != nil, let previewMood { pet.tail = previewMood.tail }
-        if previewClip == "bowlTap", let bowl = pet.bowl {
+        if previewClip == "bowlTap" || previewClip == "bowlMeow", let bowl = pet.bowl {
             bowl.show(empty: true)
             bowl.place(at: .zero, scale: 1)
             pet.addChild(bowl.node)
@@ -161,7 +161,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         let preview = AppearancePreview(
             pet: scene.pet, dayShift: scene.controller?.simulation.sleep.dayShift ?? .regular,
             soundEnabled: scene.controller?.soundEnabled ?? false,
-            bowlSoundEnabled: scene.controller?.bowlSoundEnabled ?? false)
+            bowlSoundEnabled: scene.controller?.bowlSoundEnabled ?? false,
+            meowEnabled: scene.controller?.simulation.meowEnabled ?? false)
         let login = loginItem.map { LoginPreference(item: $0) }
         let welcome = firstLaunch != nil
         let settings = SettingsView(
@@ -196,7 +197,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             scene.controller?.resize(to: preview.size)
             scene.controller?.saveNow(
                 dayShift: preview.dayShift, soundEnabled: preview.soundEnabled,
-                bowlSoundEnabled: preview.bowlSoundEnabled)
+                bowlSoundEnabled: preview.bowlSoundEnabled, meowEnabled: preview.meowEnabled)
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
             }

@@ -908,6 +908,22 @@
         { "index": 0, "ms": 160 }
       ]
     },
+    "bowlMeow": {
+      "loop": false,
+      "frames": [
+        { "index": 0, "ms": 100 },
+        { "index": 36, "ms": 120 },
+        { "index": 37, "ms": 180 },
+        { "index": 38, "ms": 1150 },
+        { "index": 54, "ms": 130, "soundCue": true },
+        { "index": 55, "ms": 570 },
+        { "index": 54, "ms": 260 },
+        { "index": 38, "ms": 850 },
+        { "index": 37, "ms": 160 },
+        { "index": 36, "ms": 120 },
+        { "index": 0, "ms": 120 }
+      ]
+    },
     "bowlTap": {
       "loop": false,
       "frames": [

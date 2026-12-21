@@ -30,6 +30,7 @@ final class PetController {
     private(set) var simulation: PetSimulation
     var purr: any SoundPlaying = PetSound("purr")
     var clink: any SoundPlaying = PetSound("clink")
+    var meow: any SoundPlaying = PetSound("meow")
     private var purrPending = false
     private(set) var soundEnabled: Bool
     private(set) var bowlSoundEnabled: Bool
@@ -48,7 +49,7 @@ final class PetController {
     private var attention = CursorAttention()
     private var pendingAttention: (deadline: Double, work: DispatchWorkItem)?
     private(set) var pendingHover: DispatchWorkItem?
-    private var rng = SystemRandomNumberGenerator()
+    var rng: any RandomNumberGenerator = SystemRandomNumberGenerator()
 
     private(set) var needsUpdate = false
     var onStatusChange: ((PetStatus) -> Void)?
@@ -159,8 +160,13 @@ final class PetController {
     }
 
     func saveNow(
-        dayShift: DayShift? = nil, soundEnabled: Bool? = nil, bowlSoundEnabled: Bool? = nil
+        dayShift: DayShift? = nil, soundEnabled: Bool? = nil, bowlSoundEnabled: Bool? = nil,
+        meowEnabled: Bool? = nil
     ) {
+        if let meowEnabled {
+            simulation.meowEnabled = meowEnabled
+            if !meowEnabled { cancelMeow() }
+        }
         if let bowlSoundEnabled {
             self.bowlSoundEnabled = bowlSoundEnabled
             if !bowlSoundEnabled { cancelBowlSound() }
@@ -182,7 +188,7 @@ final class PetController {
         PetState(
             sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
             eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled,
-            bowlSoundEnabled: bowlSoundEnabled)
+            bowlSoundEnabled: bowlSoundEnabled, meowEnabled: simulation.meowEnabled)
     }
 
     private func save() {
@@ -258,7 +264,13 @@ final class PetController {
 
     private func cancelSounds() {
         cancelBowlSound()
+        cancelMeow()
         cancelPurr()
+    }
+
+    private func cancelMeow() {
+        pet.pendingSound = nil
+        meow.stop()
     }
 
     private func cancelBowlSound() {
@@ -480,6 +492,7 @@ final class PetController {
         // Звук относится к конкретному показу клипа. После паузы его не повторяем.
         purr.stop()
         cancelBowlSound()
+        cancelMeow()
         switch animation {
         case .pose(let pose):
             play(pose.rawValue)
@@ -517,6 +530,10 @@ final class PetController {
                     // Пока Сенека смотрит на хозяина, успеваем подготовить первый удар.
                     clink.prepare()
                     bowl?.tapSound = clink
+                }
+                if animation == .idleClip("bowlMeow"), simulation.meowEnabled {
+                    meow.prepare()
+                    pet.pendingSound = meow
                 }
                 if animation == .idleClip("purr"), purrPending {
                     purrPending = false

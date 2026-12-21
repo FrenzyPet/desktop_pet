@@ -15,6 +15,7 @@ final class AppearancePreview {
     var dayShift: DayShift
     var soundEnabled: Bool
     var bowlSoundEnabled: Bool
+    var meowEnabled: Bool
     var failure: Failure?
     var frame: AnimationManifest.Clip.Frame?
 
@@ -22,10 +23,14 @@ final class AppearancePreview {
         frame.map(pet.image(for:)) ?? pet.portrait
     }
 
-    init(pet: PetSprite, dayShift: DayShift, soundEnabled: Bool, bowlSoundEnabled: Bool) {
+    init(
+        pet: PetSprite, dayShift: DayShift, soundEnabled: Bool, bowlSoundEnabled: Bool,
+        meowEnabled: Bool
+    ) {
         self.dayShift = dayShift
         self.soundEnabled = soundEnabled
         self.bowlSoundEnabled = bowlSoundEnabled
+        self.meowEnabled = meowEnabled
         self.pet = pet
         size = pet.petSize
     }
@@ -157,8 +162,11 @@ struct SettingsView: View {
                         Toggle("Мурчание", isOn: $preview.soundEnabled)
                         Spacer()
                         Toggle("Звон миски", isOn: $preview.bowlSoundEnabled)
+                        Spacer()
+                        Toggle("Мяуканье", isOn: $preview.meowEnabled)
                     }
                     .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
             }
             if let login {
