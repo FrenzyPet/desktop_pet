@@ -29,6 +29,7 @@ final class PetController {
     }
     private(set) var simulation: PetSimulation
     var purr: any PurrPlaying = PurrSound()
+    private var purrPending = false
     private(set) var soundEnabled: Bool
     private var store: PetStore?
     private let now: () -> EventTime
@@ -157,7 +158,7 @@ final class PetController {
     func saveNow(dayShift: DayShift? = nil, soundEnabled: Bool? = nil) {
         if let soundEnabled {
             self.soundEnabled = soundEnabled
-            if !soundEnabled { purr.stop() }
+            if !soundEnabled { cancelPurr() }
         }
         if let dayShift, dayShift != simulation.sleep.dayShift {
             send(.setDayShift(dayShift))
@@ -240,7 +241,14 @@ final class PetController {
     func strokePet() {
         guard canPet else { return }
         endStroke()
+        // Из сна или буханки Сенека сначала садится. Звук можно отменить ещё до клипа.
+        purrPending = soundEnabled
         send(.pet)
+    }
+
+    private func cancelPurr() {
+        purrPending = false
+        purr.stop()
     }
 
     func movePointer(over point: CGPoint, at time: TimeInterval) {
@@ -341,7 +349,7 @@ final class PetController {
     }
 
     func suspend() {
-        purr.stop()
+        cancelPurr()
         send(.suspend)
     }
 
@@ -350,11 +358,11 @@ final class PetController {
     }
 
     func systemWillSleep() {
-        purr.stop()
+        cancelPurr()
     }
 
     func systemDidWake() {
-        purr.stop()
+        cancelPurr()
         endStroke()
         send(.systemWake)
     }
@@ -484,7 +492,8 @@ final class PetController {
                     }
                     send(.animationFinished(animation))
                 }
-                if animation == .idleClip("purr"), soundEnabled, !simulation.isSuspended {
+                if animation == .idleClip("purr"), purrPending {
+                    purrPending = false
                     purr.play()
                 }
             } else {

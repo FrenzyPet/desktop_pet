@@ -118,6 +118,45 @@ import Testing
 }
 
 @MainActor
+@Test(arguments: [PurrInterruption.hide, .sleep, .wake, .mute])
+func interruptedWakeUpKeepsPurrSilentUntilNextStroke(interruption: PurrInterruption) throws {
+    _ = NSApplication.shared
+    let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
+    let pet = try PetSprite()
+    let scene = OverlayScene(pet: pet)
+    renderer.scene = scene
+    let controller = PetController(pet: pet, now: { .init(total: 14 * 3600, awake: 14 * 3600) })
+    scene.controller = controller
+    let purr = TestPurr()
+    controller.purr = purr
+    controller.saveNow(soundEnabled: true)
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
+    controller.start(walkingTo: nil)
+    controller.strokePet()
+    for i in 0...30 { renderer.update(atTime: 1 + Double(i) / 60) }
+    try #require(controller.currentBehavior().animation == .transition(from: .sleep, to: .sit))
+    switch interruption {
+    case .hide:
+        controller.suspend()
+        controller.resume()
+    case .sleep: controller.systemWillSleep()
+    case .wake: controller.systemDidWake()
+    case .mute:
+        controller.saveNow(soundEnabled: false)
+        controller.saveNow(soundEnabled: true)
+    default: Issue.record("Неожиданное прерывание")
+    }
+    for i in 31...120 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(controller.currentBehavior().animation == .idleClip("purr"))
+    #expect(purr.starts == 0)
+    for i in 121...360 { renderer.update(atTime: 1 + Double(i) / 60) }
+    try #require(controller.canPet)
+    controller.strokePet()
+    for i in 361...480 { renderer.update(atTime: 1 + Double(i) / 60) }
+    #expect(purr.starts == 1 && purr.playing)
+}
+
+@MainActor
 @Test func breathingRefreshesAPausedViewAndStopsWhenDetached() throws {
     _ = NSApplication.shared
     let view = SKView(frame: CGRect(x: 0, y: 0, width: 400, height: 200))
