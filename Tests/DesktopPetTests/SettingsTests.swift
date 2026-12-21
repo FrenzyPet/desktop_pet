@@ -513,6 +513,36 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
 }
 
 @MainActor
+@Test func soundChangesOnlyOnApplyAndSurvivesRestart() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    let noon = PetController.EventTime.noon()
+    try store.save(PetState(sleep: SleepCycle(), savedAt: noon.local.date))
+    let overlay = try Overlay(store: store, now: { noon })
+    let controller = try #require(overlay.scene.controller)
+    let settings = try openSettings(overlay).rootView
+    #expect(!settings.preview.soundEnabled)
+    settings.preview.soundEnabled = true
+    controller.saveNow()
+    settings.cancel()
+    #expect(!controller.soundEnabled)
+    #expect(try store.load()?.soundEnabled == false)
+
+    let reopened = try openSettings(overlay).rootView
+    reopened.preview.soundEnabled = true
+    reopened.apply()
+    #expect(controller.soundEnabled)
+    let restored = try Overlay(store: store, now: { noon })
+    let afterRestart = try openSettings(restored).rootView
+    #expect(afterRestart.preview.soundEnabled)
+    afterRestart.preview.soundEnabled = false
+    afterRestart.apply()
+    #expect(try store.load()?.soundEnabled == false)
+}
+
+@MainActor
 @Test func dayShiftWaitsForApplyAndSurvivesRestart() throws {
     _ = NSApplication.shared
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

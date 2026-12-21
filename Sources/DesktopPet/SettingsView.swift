@@ -13,6 +13,7 @@ final class AppearancePreview {
     private(set) var pet: PetSprite
     var size: PetSize
     var dayShift: DayShift
+    var soundEnabled: Bool
     var failure: Failure?
     var frame: AnimationManifest.Clip.Frame?
 
@@ -20,8 +21,9 @@ final class AppearancePreview {
         frame.map(pet.image(for:)) ?? pet.portrait
     }
 
-    init(pet: PetSprite, dayShift: DayShift) {
+    init(pet: PetSprite, dayShift: DayShift, soundEnabled: Bool) {
         self.dayShift = dayShift
+        self.soundEnabled = soundEnabled
         self.pet = pet
         size = pet.petSize
     }
@@ -93,7 +95,7 @@ struct SettingsView: View {
     let cancel: () -> Void
 
     var body: some View {
-        VStack(spacing: welcome ? (login == nil ? 18 : 14) : 12) {
+        VStack(spacing: welcome ? (login == nil ? 18 : 14) : 9) {
             AppearancePortrait(preview: preview)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Окрас").font(.headline)
@@ -147,6 +149,11 @@ struct SettingsView: View {
             }
             if !welcome {
                 daySchedule
+                Toggle(isOn: $preview.soundEnabled) {
+                    Text("Звук при поглаживании")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .toggleStyle(.switch)
             }
             if let login {
                 LoginRow(login: login)
