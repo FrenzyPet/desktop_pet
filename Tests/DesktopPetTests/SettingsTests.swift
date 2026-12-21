@@ -524,10 +524,14 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
     let controller = try #require(overlay.scene.controller)
     let settings = try openSettings(overlay).rootView
     #expect(!settings.preview.soundEnabled)
+    #expect(!settings.preview.bowlSoundEnabled)
     settings.preview.soundEnabled = true
+    settings.preview.bowlSoundEnabled = true
     controller.saveNow()
     settings.cancel()
     #expect(!controller.soundEnabled)
+    #expect(!controller.bowlSoundEnabled)
+    #expect(try store.load()?.bowlSoundEnabled == false)
     #expect(try store.load()?.soundEnabled == false)
 
     let reopened = try openSettings(overlay).rootView
@@ -537,9 +541,14 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
     let restored = try Overlay(store: store, now: { noon })
     let afterRestart = try openSettings(restored).rootView
     #expect(afterRestart.preview.soundEnabled)
+    #expect(!afterRestart.preview.bowlSoundEnabled)
     afterRestart.preview.soundEnabled = false
+    afterRestart.preview.bowlSoundEnabled = true
     afterRestart.apply()
     #expect(try store.load()?.soundEnabled == false)
+    let bowlOnly = try Overlay(store: store, now: { noon })
+    #expect(bowlOnly.scene.controller?.bowlSoundEnabled == true)
+    #expect(bowlOnly.scene.controller?.soundEnabled == false)
 }
 
 @MainActor

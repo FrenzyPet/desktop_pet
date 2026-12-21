@@ -5,9 +5,11 @@ import Testing
 @testable import DesktopPet
 
 @MainActor
-final class TestPurr: PurrPlaying {
+final class TestSound: SoundPlaying {
     private(set) var starts = 0
     private(set) var playing = false
+
+    func prepare() {}
 
     func play() {
         starts += 1
@@ -19,7 +21,7 @@ final class TestPurr: PurrPlaying {
 
 @MainActor
 @Test func bundledPurrMatchesAnimation() throws {
-    let player = try PurrSound.makePlayer()
+    let player = try PetSound("purr").makePlayer()
     let clip = try #require(PetSprite().manifest.clips["purr"])
     let duration = Double(clip.frames.reduce(0) { $0 + $1.ms }) / 1000
     #expect(abs(player.duration - duration) < 0.01)
@@ -35,7 +37,7 @@ func interruptedPurrDoesNotRestart(interruption: PurrInterruption) throws {
     _ = NSApplication.shared
     let pet = try PetSprite()
     let controller = PetController(pet: pet, now: PetController.EventTime.noon)
-    let purr = TestPurr()
+    let purr = TestSound()
     controller.purr = purr
     controller.saveNow(soundEnabled: true)
     controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
@@ -72,7 +74,7 @@ func fifthStrokeMakesSenecaLeaveAndSitAgain(mixWithButton: Bool) throws {
     var time = 0.0
     let controller = PetController(
         pet: pet, schedule: { _, _ in }, now: { .init(total: time, awake: time) })
-    let purr = TestPurr()
+    let purr = TestSound()
     controller.purr = purr
     controller.saveNow(soundEnabled: true)
     scene.controller = controller
@@ -176,7 +178,7 @@ func strokingTheSilhouetteWakesPausedSceneWithoutStealingDrag(left: Bool) throws
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
     let sitting = pet.texture
-    let purr = TestPurr()
+    let purr = TestSound()
     controller.purr = purr
     func stroke() {
         for step in 0...2 {

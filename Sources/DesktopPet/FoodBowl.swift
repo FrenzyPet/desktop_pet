@@ -9,6 +9,7 @@ final class FoodBowl {
     private var restingX: CGFloat = 0
     private var pixel: CGFloat = 1
     private var shiftPixels = 0
+    var tapSound: (any SoundPlaying)?
 
     init?() {
         guard
@@ -46,6 +47,8 @@ final class FoodBowl {
     /// Смещение от удара задано в пикселях кадра. Точка кормления остаётся на месте.
     func shift(by pixels: Int) {
         guard isEmpty else { return }
+        // При ударе миска отъезжает, при отдаче смещение уменьшается.
+        if pixels > shiftPixels { tapSound?.play() }
         shiftPixels = pixels
         let x = restingX + CGFloat(pixels) * pixel
         if node.position.x != x { node.position.x = x }
