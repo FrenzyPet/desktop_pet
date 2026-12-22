@@ -10,6 +10,7 @@ private typealias Step = (time: Double, animation: PetCommand.Animation)
 @MainActor
 private final class LiveShell {
     let controller: PetController
+    var ballX: Double? { scene.ball.map { Double($0.node.position.x) } }
     private(set) var history: [Step] = []
     private let renderer: SKRenderer
     private let scene: OverlayScene
@@ -100,6 +101,11 @@ func playbackKeepsTheTimingOfTheRealShell(activity: BehaviorSnapshot.Candidate) 
 
     try expectSameSteps(shell.history, playback.history)
     #expect(playback.history.last?.animation == .pose(.sit))
+    // От места мячика зависит, в какую сторону пойдёт следующая игра.
+    #expect((shell.ballX == nil) == (playback.ball.x == nil))
+    if let real = shell.ballX, let played = playback.ball.x {
+        #expect(abs(real - played) < 20, "\(real) и \(played)")
+    }
 }
 
 @MainActor

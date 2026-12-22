@@ -30,7 +30,8 @@ extension AnimationManifest {
 
 /// Проживает время за `PetController`: выполняет `play` и `schedule`, шлёт кадры движения
 /// и двигает условные часы. Окно и рендер не нужны, поэтому сутки проходят за секунду.
-/// Хозяин всё время рядом, но ничего не делает.
+/// Хозяин всё время рядом, но ничего не делает. Курсора на экране нет, поэтому Сенека
+/// не просит внимания и не подходит понаблюдать.
 ///
 /// shortcut: конец тыгыдыка и начало моргания не подгоняем под текущий кадр, это доли секунды.
 /// Высоту мячика не считаем, она нужна только для бросков хозяина.
@@ -40,6 +41,7 @@ struct Playback {
 
     private let manifest: AnimationManifest
     private(set) var pet: PetSimulation
+    private(set) var ball = BallState.stashed
     private(set) var time: Double
     private(set) var history: [(time: Double, animation: PetCommand.Animation)] = []
 
@@ -137,7 +139,7 @@ struct Playback {
 
     /// Вместо физики SpriteKit мячик катится по полу и плавно тормозит.
     private struct Roll {
-        static let friction = 1.0
+        static let friction = 0.75
         let start, x, speed: Double
 
         /// Ниже 14 точек в секунду `Ball.settleIfNeeded` считает мячик остановившимся.
@@ -150,7 +152,6 @@ struct Playback {
         }
     }
 
-    private var ball = BallState.stashed
     private var roll: Roll?
     private var petX = 0.0
     private var facesLeft = false
