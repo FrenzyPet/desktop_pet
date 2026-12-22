@@ -110,6 +110,10 @@ public struct PetSimulation {
     private var typing = TypingActivity()
     public var isTyping: Bool { typing.isActive }
     private var sayings: Sayings
+    package var sayingFrequency: SayingFrequency {
+        get { sayings.frequency }
+        set { sayings.frequency = newValue }
+    }
     private var motion: PetMotion
     public private(set) var isSuspended = false
     private var hasStarted = false
@@ -209,7 +213,7 @@ public struct PetSimulation {
 
     private var sayingMoment: Sayings.Moment? {
         guard hasStarted, !isSuspended, !isTyping, !isQuiet, motion.brain != nil,
-            !sayings.lines.isEmpty
+            sayingFrequency != .off, !sayings.lines.isEmpty
         else {
             return nil
         }
@@ -254,7 +258,7 @@ public struct PetSimulation {
         facesLeft: Bool = false, saved: PetState? = nil, sayings: [Saying] = [], at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) {
-        self.sayings = Sayings(lines: sayings)
+        self.sayings = Sayings(lines: sayings, frequency: saved?.sayingFrequency ?? .regular)
         meowEnabled = saved?.meowEnabled ?? false
         quietUntil = saved?.quietUntil
         motion = PetMotion(facesLeft: facesLeft)

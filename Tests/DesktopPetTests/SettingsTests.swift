@@ -565,6 +565,48 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
 }
 
 @MainActor
+@Test func sayingFrequencyWaitsForApplySilencesAtOnceAndSurvivesRestart() throws {
+    _ = NSApplication.shared
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = PetStore(url: url)
+    let noon = PetController.EventTime.noon()
+    try store.save(PetState(sleep: SleepCycle(), savedAt: noon.local.date))
+    let overlay = try Overlay(store: store, now: { noon })
+    let controller = try #require(overlay.scene.controller)
+    overlay.scene.size = CGSize(width: 600, height: 300)
+    controller.place(in: overlay.scene.frame)
+    controller.start(walkingTo: nil)
+    controller.showSaying()
+    try #require(controller.bubble != nil)
+    let settings = try openSettings(overlay).rootView
+    #expect(settings.preview.sayingFrequency == .regular)
+    settings.preview.sayingFrequency = .off
+    settings.cancel()
+    #expect(controller.bubble != nil && controller.simulation.canSay)
+
+    let reopened = try openSettings(overlay).rootView
+    #expect(reopened.preview.sayingFrequency == .regular)
+    reopened.preview.sayingFrequency = .off
+    reopened.apply()
+    #expect(controller.bubble == nil && !controller.simulation.canSay)
+    controller.showSaying()
+    #expect(controller.bubble == nil)
+
+    let restored = try Overlay(store: store, now: { noon })
+    let next = try #require(restored.scene.controller)
+    let afterRestart = try openSettings(restored).rootView
+    #expect(afterRestart.preview.sayingFrequency == .off)
+    // Тихий режим не трогает выбранную частоту.
+    next.setQuiet(.hour)
+    next.setQuiet(nil)
+    #expect(next.simulation.sayingFrequency == .off)
+    afterRestart.preview.sayingFrequency = .rare
+    afterRestart.apply()
+    #expect(try store.load()?.sayingFrequency == .rare)
+}
+
+@MainActor
 @Test func dayShiftWaitsForApplyAndSurvivesRestart() throws {
     _ = NSApplication.shared
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

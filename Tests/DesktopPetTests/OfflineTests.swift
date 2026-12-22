@@ -122,6 +122,7 @@ func legacyStateKeepsSleepAndGainsPaletteDefaults(sleeping: Bool, elapsed: Int) 
     #expect(legacy.soundEnabled == nil)
     #expect(legacy.bowlSoundEnabled == nil)
     #expect(legacy.meowEnabled == nil)
+    #expect(legacy.sayingFrequency == .regular)
     #expect(legacy.coat == nil && legacy.eyes == nil)
     let controller = PetController(
         pet: try PetSprite(), session: session,

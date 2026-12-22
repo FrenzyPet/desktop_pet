@@ -55,23 +55,64 @@ import Testing
     #expect(sayings.remaining != delay)
 }
 
+@Test func recentTextsWaitUntilEveryOtherMatchHasBeenHeard() {
+    var rng = TestRandom()
+    func texts(from count: Int, times: Int) -> [String?] {
+        var sayings = Sayings(
+            lines: (0..<count).map {
+                Saying(text: "\($0)", tone: .stoic, occupation: .petting)
+            })
+        return (0..<times).map { _ in
+            sayings.choose(
+                for: .init(occupation: .petting), mood: .serene, hour: 12, manual: true,
+                present: true, using: &rng)
+        }
+    }
+    let many = texts(from: 8, times: 40)
+    for start in 0...(many.count - 6) { #expect(Set(many[start..<(start + 6)]).count == 6) }
+    let few = texts(from: 3, times: 6)
+    #expect(Set(few.prefix(3)).count == 3 && !few.contains(nil))
+    #expect(few.prefix(3) == few.suffix(3))
+}
+
+@Test func frequencySetsThePauseAndShortensTheOneAlreadyRunning() {
+    var rng = TestRandom()
+    var sayings = Sayings(
+        lines: ["Раз", "Два"].map { Saying(text: $0, tone: .stoic, occupation: .petting) })
+    func say() -> String? {
+        sayings.choose(
+            for: .init(occupation: .petting), mood: .serene, hour: 12, manual: true,
+            present: true, using: &rng)
+    }
+    sayings.frequency = .off
+    #expect(say() == nil)
+    sayings.frequency = .rare
+    #expect(say() != nil && (2700...5400).contains(sayings.remaining))
+    sayings.frequency = .regular
+    #expect(sayings.remaining == 1800)
+}
+
 private struct SpeakingPet {
     var rng = TestRandom()
     var simulation: PetSimulation
+    var keys: UInt32 = 0
 
-    init(_ lines: [Saying], hour: Int = 12) {
+    init(_ lines: [Saying], hour: Int = 12, frequency: SayingFrequency = .regular) {
         simulation = PetSimulation(sayings: lines, at: utc(hour), using: &rng)
+        simulation.sayingFrequency = frequency
         send(.place(facingLeft: 48...520, facingRight: 80...552, vertical: 0...400, center: 300))
         send(.start(walkingTo: nil))
     }
 
     @discardableResult
     mutating func send(
-        _ event: WorldEvent, after seconds: Double = 0, idle: Double = 0, asleep: Double = 0
+        _ event: WorldEvent, after seconds: Double = 0, idle: Double = 0, asleep: Double = 0,
+        presses: UInt32 = 0
     ) -> [String] {
+        keys += presses
         let time = simulation.localTime.adding(seconds)
         return simulation.handle(
-            event, elapsed: seconds, systemSleep: asleep, userIdle: idle,
+            event, elapsed: seconds, systemSleep: asleep, userIdle: idle, keyDownCount: keys,
             at: time, using: &rng
         ).compactMap {
             if case .say(let text) = $0 { return text }
@@ -97,6 +138,22 @@ private struct SpeakingPet {
     #expect(pet.send(.status).isEmpty)
     pet.send(.animationFinished(.idleClip("purr")))
     #expect(pet.send(.manualSaying) == ["Тишина"])
+}
+
+@Test(arguments: SayingFrequency.allCases)
+func everyFrequencyKeepsSilentForTypingAndAbsentOwners(frequency: SayingFrequency) {
+    var pet = SpeakingPet(
+        [Saying(text: "Мур", tone: .ironic, occupation: .petting)], frequency: frequency)
+    pet.send(.status, after: 120)
+    pet.send(.status, after: 6, presses: 12)
+    #expect(pet.simulation.isTyping)
+    #expect(pet.send(.pet).isEmpty)
+    pet.send(.animationFinished(.idleClip("purr")), after: 16)
+    #expect(!pet.simulation.isTyping)
+    #expect(pet.send(.pet, idle: 120).isEmpty)
+    pet.send(.animationFinished(.idleClip("purr")))
+    #expect(pet.send(.pet) == (frequency == .off ? [] : ["Мур"]))
+    #expect(pet.simulation.canSay == (frequency != .off))
 }
 
 @Test func aFifthStrokeGetsAnObjectionInsteadOfAPurr() {

@@ -16,6 +16,7 @@ final class AppearancePreview {
     var soundEnabled: Bool
     var bowlSoundEnabled: Bool
     var meowEnabled: Bool
+    var sayingFrequency: SayingFrequency
     var failure: Failure?
     var frame: AnimationManifest.Clip.Frame?
 
@@ -25,12 +26,13 @@ final class AppearancePreview {
 
     init(
         pet: PetSprite, dayShift: DayShift, soundEnabled: Bool, bowlSoundEnabled: Bool,
-        meowEnabled: Bool
+        meowEnabled: Bool, sayingFrequency: SayingFrequency
     ) {
         self.dayShift = dayShift
         self.soundEnabled = soundEnabled
         self.bowlSoundEnabled = bowlSoundEnabled
         self.meowEnabled = meowEnabled
+        self.sayingFrequency = sayingFrequency
         self.pet = pet
         size = pet.petSize
     }
@@ -54,6 +56,16 @@ extension PetSize {
         case .small: "Маленький"
         case .regular: "Обычный"
         case .large: "Большой"
+        }
+    }
+}
+
+extension SayingFrequency {
+    fileprivate var title: String {
+        switch self {
+        case .off: "Молчит"
+        case .rare: "Редко"
+        case .regular: "Обычно"
         }
     }
 }
@@ -167,6 +179,15 @@ struct SettingsView: View {
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                }
+                // Одной строкой, чтобы окно помещалось по высоте на экране 1440×900.
+                HStack {
+                    Text("Изречения").font(.headline)
+                    Spacer()
+                    Picker("Изречения", selection: $preview.sayingFrequency) {
+                        ForEach(SayingFrequency.allCases, id: \.self) { Text($0.title) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
             if let login {
