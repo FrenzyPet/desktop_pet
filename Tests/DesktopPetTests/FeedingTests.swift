@@ -204,7 +204,8 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
     let meow = try #require(PetController(pet: PetSprite()).meow as? PetSound)
     var durations: [String: Double] = [:]
     for _ in 0..<100 {
-        let player = try meow.makePlayer()
+        meow.prepare()
+        let player = try #require(meow.player)
         durations[try #require(player.url).lastPathComponent] = player.duration
     }
     #expect(Set(durations.keys) == ["meow1.wav", "meow2.wav", "meow3.wav"])

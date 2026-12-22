@@ -11,7 +11,7 @@ protocol SoundPlaying {
 @MainActor
 final class PetSound: SoundPlaying {
     private let names: [String]
-    private var player: AVAudioPlayer?
+    private(set) var player: AVAudioPlayer?
 
     /// Из нескольких записей при каждой подготовке берём случайную.
     init(_ names: String...) {
@@ -28,7 +28,7 @@ final class PetSound: SoundPlaying {
 
     func prepare() {
         do {
-            if player == nil || names.count > 1 { player = try makePlayer() }
+            player = try makePlayer()
             player?.prepareToPlay()
         } catch {
             NSLog(
