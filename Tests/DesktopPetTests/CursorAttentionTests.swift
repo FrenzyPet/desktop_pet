@@ -156,3 +156,32 @@ func crossingHungerBetweenTicksStopsAttentionWithoutOpeningStatus(alreadyWatchin
     #expect(!idle.isCancelled && ticks.last === previous)
     if alreadyWatching { #expect(previous.isCancelled) }
 }
+
+@MainActor
+@Test func cursorIsNoticedAsSoonAsTheQuietPeriodEndsBetweenTicks() throws {
+    _ = NSApplication.shared
+    let pet = try PetSprite()
+    let screen = CGRect(x: 0, y: 0, width: 800, height: 400)
+    var time = 0.0
+    var ticks: [DispatchWorkItem] = []
+    let noon = PetController.EventTime.noon().local.date
+    let saved = PetState(
+        sleep: SleepCycle(), savedAt: noon, quietUntil: noon.addingTimeInterval(2))
+    let controller = PetController(
+        pet: pet,
+        session: .init(
+            store: PetStore(url: URL.temporaryDirectory.appending(path: UUID().uuidString)),
+            saved: saved),
+        schedule: { _, work in ticks.append(work) },
+        now: { .init(total: time, awake: time) })
+    controller.place(in: screen)
+    controller.start(walkingTo: nil)
+    let idle = try #require(ticks.last)
+    time = 1
+    controller.moveCursor(at: CGPoint(x: 486, y: 64), in: screen)
+    #expect(controller.simulation.isQuiet && pet.look == nil)
+    time = 2
+    controller.moveCursor(at: CGPoint(x: 488, y: 64), in: screen)
+    #expect(!controller.simulation.isQuiet && pet.look?.ear == 1)
+    #expect(!idle.isCancelled)
+}

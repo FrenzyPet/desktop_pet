@@ -142,6 +142,7 @@ public struct PetSimulation {
         if time.date >= nextDeadline || time.date < localTime.date || time.zone != localTime.zone {
             return true
         }
+        if isQuiet, let quietUntil, time.date >= quietUntil { return true }
         var current = sleep
         current.advance(by: seconds)
         return current.mood != sleep.mood
