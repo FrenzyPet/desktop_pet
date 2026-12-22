@@ -1031,7 +1031,7 @@ struct PetMotion {
     mutating func idlePauseFinished(
         sleep: SleepCycle, localHour: Int, lunch: Bool = false,
         cursorX: Double? = nil, userIdle: Double = .infinity, typing: Bool = false,
-        ownerReturned: Bool = false, untilPhaseChange: Double = .infinity,
+        quiet: Bool = false, ownerReturned: Bool = false, untilPhaseChange: Double = .infinity,
         using rng: inout some RandomNumberGenerator
     ) {
         if let shelter {
@@ -1072,7 +1072,8 @@ struct PetMotion {
             state = .acting(.greet(approach(target)))
             return
         }
-        if !isWaitingForLunch, hasHidingSpot,
+        // Когда просили не беспокоить, сам не прячется, не играет и не носится.
+        if !isWaitingForLunch, !quiet, hasHidingSpot,
             let reason = brain?.hidingReason(
                 needs: sleep.needs, mood: sleep.mood, localHour: localHour, using: &rng)
         {
@@ -1082,9 +1083,9 @@ struct PetMotion {
         let invite = (0..<(brain?.temperament.ownerAwayAfter ?? 0)).contains(userIdle)
         if !isWaitingForLunch,
             let choice = brain?.daytimeChoice(
-                needs: sleep.needs, mood: sleep.mood, localHour: localHour, space: walkSpace,
-                untilPhaseChange: untilPhaseChange,
-                ball: soloPlay, invite: invite,
+                needs: sleep.needs, mood: sleep.mood, localHour: localHour,
+                space: quiet ? nil : walkSpace, untilPhaseChange: untilPhaseChange,
+                ball: quiet ? nil : soloPlay, invite: invite,
                 using: &rng)
         {
             startActivity(choice, manual: false, invite: invite, using: &rng)
