@@ -99,9 +99,9 @@ private struct SpeakingPet {
 
     init(_ lines: [Saying], hour: Int = 12, frequency: SayingFrequency = .regular) {
         simulation = PetSimulation(sayings: lines, at: utc(hour), using: &rng)
-        simulation.sayingFrequency = frequency
         send(.place(facingLeft: 48...520, facingRight: 80...552, vertical: 0...400, center: 300))
         send(.start(walkingTo: nil))
+        send(.setSayingFrequency(frequency))
     }
 
     @discardableResult
@@ -154,6 +154,19 @@ func everyFrequencyKeepsSilentForTypingAndAbsentOwners(frequency: SayingFrequenc
     pet.send(.animationFinished(.idleClip("purr")))
     #expect(pet.send(.pet) == (frequency == .off ? [] : ["Мур"]))
     #expect(pet.simulation.canSay == (frequency != .off))
+}
+
+@Test func timeBeforeTheFrequencyChangeDoesNotShortenTheNewPause() {
+    var pet = SpeakingPet(
+        ["Мур", "Мрр"].map { Saying(text: $0, tone: .stoic, occupation: .petting) },
+        frequency: .rare)
+    pet.send(.pet)
+    #expect(pet.send(.manualSaying).count == 1)
+    pet.send(.animationFinished(.idleClip("purr")))
+    pet.send(.setSayingFrequency(.regular), after: 20)
+    #expect(pet.send(.pet, after: 1799).isEmpty)
+    pet.send(.animationFinished(.idleClip("purr")))
+    #expect(pet.send(.pet, after: 1).count == 1)
 }
 
 @Test func aFifthStrokeGetsAnObjectionInsteadOfAPurr() {

@@ -25,6 +25,7 @@ public enum WorldEvent: Equatable, Sendable {
     case idlePauseFinished
     case systemWake
     case setDayShift(DayShift)
+    case setSayingFrequency(SayingFrequency)
     case autosave
     case status
     case suspend
@@ -110,10 +111,7 @@ public struct PetSimulation {
     private var typing = TypingActivity()
     public var isTyping: Bool { typing.isActive }
     private var sayings: Sayings
-    package var sayingFrequency: SayingFrequency {
-        get { sayings.frequency }
-        set { sayings.frequency = newValue }
-    }
+    public var sayingFrequency: SayingFrequency { sayings.frequency }
     private var motion: PetMotion
     public private(set) var isSuspended = false
     private var hasStarted = false
@@ -399,6 +397,8 @@ public struct PetSimulation {
         switch event {
         case .setDayShift(let shift):
             transition = sleep.align(at: localTime, changingShiftTo: shift, using: &rng)
+        case .setSayingFrequency(let frequency):
+            sayings.frequency = frequency
         case .autosave, .status, .systemWake, .manualSaying:
             break
         case .suspend:

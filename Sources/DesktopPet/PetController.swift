@@ -164,7 +164,7 @@ final class PetController {
         meowEnabled: Bool? = nil, sayingFrequency: SayingFrequency? = nil
     ) {
         if let sayingFrequency {
-            simulation.sayingFrequency = sayingFrequency
+            send(.setSayingFrequency(sayingFrequency))
             if sayingFrequency == .off { dismissSaying() }
         }
         if let meowEnabled {
