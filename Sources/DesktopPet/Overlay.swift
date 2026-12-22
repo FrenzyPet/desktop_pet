@@ -13,6 +13,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private let view = OverlayView()
     private let menu = NSMenu()
     private weak var statusButton: NSView?
+    private weak var quietItem: NSMenuItem?
     let statusPopover = NSPopover()
     private(set) var settingsPanel: NSPanel?
     private(set) var behaviorPanel: NSPanel?
@@ -96,6 +97,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             menu.addItem(
                 withTitle: ballTitle, action: #selector(toggleBall(_:)), keyEquivalent: ""
             ).target = self
+            addQuietMenu()
             menu.addItem(
                 withTitle: "Настройки", action: #selector(showSettings), keyEquivalent: ","
             ).target = self
@@ -129,8 +131,36 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         }
     }
 
+    private func addQuietMenu() {
+        let choices = NSMenu()
+        let periods: [(String, QuietPeriod?)] = [
+            ("На час", .hour), ("До завтра", .tomorrow), ("Пока не выключу", .indefinite),
+            ("Выключить", nil),
+        ]
+        for (title, period) in periods {
+            if period == nil { choices.addItem(.separator()) }
+            let item = choices.addItem(
+                withTitle: title, action: #selector(setQuiet(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = period
+        }
+        let item = menu.addItem(withTitle: "Не беспокоить", action: nil, keyEquivalent: "")
+        item.submenu = choices
+        quietItem = item
+    }
+
+    @objc private func setQuiet(_ sender: NSMenuItem) {
+        scene.controller?.setQuiet(sender.representedObject as? QuietPeriod)
+    }
+
     func menuWillOpen(_ menu: NSMenu) {
         statusPopover.close()
+        let until = scene.controller?.currentQuietUntil()
+        quietItem?.state = until == nil ? .off : .on
+        quietItem?.title = "Не беспокоить"
+        if let until, until != .distantFuture {
+            quietItem?.title += " до " + until.formatted(date: .omitted, time: .shortened)
+        }
     }
 
     private var ballTitle: String { scene.ball == nil ? "Достать мячик" : "Убрать мячик" }
@@ -140,6 +170,9 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         if menuItem.action == #selector(toggleBall(_:)) {
             menuItem.title = ballTitle
             return view.scene != nil
+        }
+        if menuItem.action == #selector(setQuiet(_:)), menuItem.representedObject == nil {
+            return scene.controller?.simulation.isQuiet == true
         }
         return true
     }

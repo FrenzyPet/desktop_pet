@@ -103,6 +103,9 @@ public struct PetSimulation {
     private var timeSincePet = 0.0
     private var lunchWait = 0.0
     package var meowEnabled: Bool
+    package var quietUntil: Date?
+    /// Сенека не ищет внимания, но живёт по распорядку и отвечает на уход.
+    public var isQuiet: Bool { quietUntil.map { localTime.date < $0 } ?? false }
     private var ownerWasAway = false
     private var typing = TypingActivity()
     public var isTyping: Bool { typing.isActive }
@@ -122,7 +125,7 @@ public struct PetSimulation {
     }
 
     private var canPayAttention: Bool {
-        !isTyping && sleep.mood != .hungry && sleep.mood != .aloof
+        !isTyping && !isQuiet && sleep.mood != .hungry && sleep.mood != .aloof
     }
 
     public var attentivePose: PetCommand.Pose? {
@@ -139,6 +142,7 @@ public struct PetSimulation {
         if time.date >= nextDeadline || time.date < localTime.date || time.zone != localTime.zone {
             return true
         }
+        if isQuiet, let quietUntil, time.date >= quietUntil { return true }
         var current = sleep
         current.advance(by: seconds)
         return current.mood != sleep.mood
@@ -152,7 +156,8 @@ public struct PetSimulation {
     func needsCursor(for event: WorldEvent, ownerReturned: Bool = false) -> Bool {
         switch event {
         case .idlePauseFinished:
-            !isWaitingForLunch && motion.animation == .pose(.sit)
+            // Без курсора Сенека не подходит понаблюдать, попросить или поздороваться.
+            !isQuiet && !isWaitingForLunch && motion.animation == .pose(.sit)
                 && (isTyping || ownerReturned || motion.brain?.readyToChoose == true)
         case .manualActivity(.sage(let scene)): scene.approachesCursor
         case .animationFinished(.idleClip("glance")):
@@ -203,7 +208,8 @@ public struct PetSimulation {
     }
 
     private var sayingMoment: Sayings.Moment? {
-        guard hasStarted, !isSuspended, !isTyping, motion.brain != nil, !sayings.lines.isEmpty
+        guard hasStarted, !isSuspended, !isTyping, !isQuiet, motion.brain != nil,
+            !sayings.lines.isEmpty
         else {
             return nil
         }
@@ -250,6 +256,7 @@ public struct PetSimulation {
     ) {
         self.sayings = Sayings(lines: sayings)
         meowEnabled = saved?.meowEnabled ?? false
+        quietUntil = saved?.quietUntil
         motion = PetMotion(facesLeft: facesLeft)
         var cycle = saved?.sleep ?? SleepCycle()
         let absence = saved.map { time.date.timeIntervalSince($0.savedAt) } ?? 0
@@ -321,7 +328,7 @@ public struct PetSimulation {
     private mutating func startLunchHintIfDue(
         userIdle: Double, using rng: inout some RandomNumberGenerator
     ) -> Bool {
-        guard let lunch = pendingLunch, lunch.contains(localTime.date),
+        guard !isQuiet, let lunch = pendingLunch, lunch.contains(localTime.date),
             let temperament = motion.brain?.temperament,
             lunch.upperBound.timeIntervalSince(localTime.date) >= temperament.lunchHintWindow,
             lunchWait >= temperament.lunchPatience, sleep.lunchHintRemaining == nil,
@@ -489,7 +496,8 @@ public struct PetSimulation {
             if startLunchHintIfDue(userIdle: absence, using: &rng) { break }
             motion.idlePauseFinished(
                 sleep: sleep, localHour: routineHour(localTime.hour), lunch: expectsLunch,
-                cursorX: cursor, userIdle: absence, typing: isTyping, ownerReturned: returned,
+                cursorX: cursor, userIdle: absence, typing: isTyping, quiet: isQuiet,
+                ownerReturned: returned,
                 untilPhaseChange: nextDeadline.timeIntervalSince(localTime.date), using: &rng)
         }
 

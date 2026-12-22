@@ -184,11 +184,25 @@ final class PetController {
         save()
     }
 
+    func setQuiet(_ period: QuietPeriod?) {
+        simulation.quietUntil = period?.end(after: now().local)
+        if period != nil { cancelSounds() }
+        send(.status)
+        save()
+    }
+
+    /// Срок мог истечь, пока меню было закрыто.
+    func currentQuietUntil() -> Date? {
+        send(.status)
+        return simulation.isQuiet ? simulation.quietUntil : nil
+    }
+
     private var state: PetState {
         PetState(
             sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
             eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled,
-            bowlSoundEnabled: bowlSoundEnabled, meowEnabled: simulation.meowEnabled)
+            bowlSoundEnabled: bowlSoundEnabled, meowEnabled: simulation.meowEnabled,
+            quietUntil: simulation.quietUntil)
     }
 
     private func save() {
@@ -442,7 +456,9 @@ final class PetController {
             clearAttention()
         }
         if !simulation.canPet { endStroke() }
-        if event == .suspend || event == .systemWake || simulation.isTyping { dismissSaying() }
+        if event == .suspend || event == .systemWake || simulation.isTyping || simulation.isQuiet {
+            dismissSaying()
+        }
         if case .cursorAtEdge = event, commands.isEmpty { return }
         var behaviorChanged = false
         for command in commands {
@@ -537,7 +553,7 @@ final class PetController {
                 }
                 if animation == .idleClip("purr"), purrPending {
                     purrPending = false
-                    purr.play()
+                    if !simulation.isQuiet { purr.play() }
                 }
             } else {
                 try pet.play(clip)
