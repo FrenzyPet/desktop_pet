@@ -4,14 +4,23 @@ import Testing
 @testable import DesktopPet
 @testable import PetCore
 
-@Test func localCatalogCoversEveryOccupationAndMood() {
+@Test func localCatalogHasEnoughLinesForEverySituation() {
     let lines = SayingCatalog.lines
     #expect(Set(lines.map(\.text)).count == lines.count)
-    for occupation in BehaviorSnapshot.Occupation.allCases {
-        #expect(lines.count { $0.occupation == occupation } >= 2)
-    }
-    for mood in [Mood.serene, .content, .hungry, .bored, .sleepy, .aloof] {
-        #expect(lines.count { $0.mood == mood } >= 2)
+    let stock = Dictionary(grouping: lines) { line in
+        [
+            line.occupation.rawValue, line.event?.rawValue, line.mood.map { "\($0)" },
+            line.period?.rawValue,
+        ].compactMap { $0 }.joined(separator: ".")
+    }.mapValues(\.count)
+    // 27 занятий и событий, для покоя ещё шесть настроений и четыре периода дня.
+    #expect(stock.count == 37)
+    let frequent: Set = [
+        "stroll", "sleep", "waking", "lunch", "petting", "sage.contemplate", "sage.greeting",
+    ]
+    #expect(frequent.isSubset(of: stock.keys))
+    for (situation, count) in stock {
+        #expect(count >= (frequent.contains(situation) ? 4 : 3), "\(situation)")
     }
 }
 
