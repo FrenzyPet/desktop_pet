@@ -31,6 +31,7 @@ final class PetSound: SoundPlaying {
             player = try makePlayer()
             player?.prepareToPlay()
         } catch {
+            player = nil
             NSLog(
                 "Не удалось загрузить звук %@: %@", names.joined(separator: ", "),
                 String(describing: error))

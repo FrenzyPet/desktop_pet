@@ -214,8 +214,19 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
     #expect(frames.count { $0.soundCue == true } == 1)
     let cue = try #require(frames.firstIndex { $0.soundCue == true })
     #expect(frames[..<cue].reduce(0) { $0 + $1.ms } == 1550)
-    let remaining = Double(frames[cue...].reduce(0) { $0 + $1.ms }) / 1000
-    #expect(durations.values.allSatisfy { $0 > 0 && $0 < remaining })
+    // До сигнала рот закрыт. Звук должен закончиться, пока этот кадр не вернулся.
+    let closed = frames[cue - 1].index
+    let open = Double(frames[cue...].prefix { $0.index != closed }.reduce(0) { $0 + $1.ms }) / 1000
+    #expect(durations.values.allSatisfy { $0 > 0 && $0 < open })
+}
+
+@MainActor
+@Test func failedLoadDoesNotKeepPreviousSound() {
+    let sound = PetSound("purr", "missing")
+    for _ in 0..<100 where sound.player == nil { sound.prepare() }
+    #expect(sound.player != nil)
+    for _ in 0..<100 where sound.player != nil { sound.prepare() }
+    #expect(sound.player == nil)
 }
 
 @MainActor
