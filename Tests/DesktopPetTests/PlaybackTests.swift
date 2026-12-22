@@ -92,6 +92,9 @@ func playbackKeepsTheTimingOfTheRealShell(activity: BehaviorSnapshot.Candidate) 
     let shell = try LiveShell(seed: 1, at: 0)
     shell.controller.start(walkingTo: nil)
     shell.controller.startActivity(activity)
+    // Иначе два сидящих кота тоже совпали бы.
+    try #require(
+        shell.controller.simulation.behavior(localHour: 12).lastDecision == .manual(activity))
     shell.run(for: 300) { $0.behavior(localHour: 12).animation == .pose(.sit) }
 
     var playback = Playback(manifest: try PetSprite().manifest, seed: 1)
@@ -101,11 +104,30 @@ func playbackKeepsTheTimingOfTheRealShell(activity: BehaviorSnapshot.Candidate) 
 
     try expectSameSteps(shell.history, playback.history)
     #expect(playback.history.last?.animation == .pose(.sit))
+    guard case .ball = activity else { return }
     // От места мячика зависит, в какую сторону пойдёт следующая игра.
-    #expect((shell.ballX == nil) == (playback.ball.x == nil))
-    if let real = shell.ballX, let played = playback.ball.x {
-        #expect(abs(real - played) < 20, "\(real) и \(played)")
+    let real = try #require(shell.ballX)
+    let played = try #require(playback.ball.x)
+    #expect(abs(real - played) < 20, "\(real) и \(played)")
+}
+
+@MainActor
+@Test func playbackBallKeepsUpWithTheClockBetweenEvents() throws {
+    var playback = Playback(manifest: try PetSprite().manifest, seed: 1)
+    playback.send(.start(walkingTo: nil))
+    playback.send(.manualActivity(.ball(.classic)))
+    playback.run(for: 60) { $0.behavior(localHour: 12).animation == .idleClip("smackBall") }
+    let hit = playback.ball
+    guard case .moving = hit else {
+        Issue.record("После удара мячик стоит: \(hit)")
+        return
     }
+    // Клип удара длится 0,46 с, до его конца событий нет.
+    playback.run(for: 0.3)
+    let rolling = playback.ball
+    #expect(rolling != hit)
+    playback.send(.status)
+    #expect(playback.ball == rolling)
 }
 
 @MainActor

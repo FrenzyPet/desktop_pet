@@ -41,7 +41,6 @@ struct Playback {
 
     private let manifest: AnimationManifest
     private(set) var pet: PetSimulation
-    private(set) var ball = BallState.stashed
     private(set) var time: Double
     private(set) var history: [(time: Double, animation: PetCommand.Animation)] = []
 
@@ -88,6 +87,8 @@ struct Playback {
             case .animationFinished: clip = nil
             case .autosave: autosave += 60
             case .frame, .idlePauseFinished: tick = nil
+            // Мячик докатился.
+            case .status: toy = ball.x.map(Toy.resting) ?? .stashed
             default: break
             }
             send(next.event)
@@ -100,12 +101,11 @@ struct Playback {
             next = (clip.end, .animationFinished(clip.animation))
         }
         if let tick, tick.due < next.due { next = tick }
-        if let roll, roll.stop < next.due { next = (roll.stop, .status) }
+        if case .rolling(let roll) = toy, roll.stop < next.due { next = (roll.stop, .status) }
         return next
     }
 
     mutating func send(_ event: WorldEvent) {
-        moveBall()
         let elapsed = time - lastEvent
         lastEvent = time
         let commands = pet.handle(
@@ -152,34 +152,39 @@ struct Playback {
         }
     }
 
-    private var roll: Roll?
+    private enum Toy {
+        case stashed, carried
+        case resting(x: Double)
+        case rolling(Roll)
+    }
+
+    private var toy = Toy.stashed
     private var petX = 0.0
     private var facesLeft = false
 
-    private mutating func apply(_ action: PetCommand.Ball?) {
-        roll = nil
-        switch action {
-        case nil: ball = .stashed
-        case .carry: ball = .moving(x: mouthX)
-        case .drop: ball = .resting(x: mouthX)
-        case .place(let x): ball = .resting(x: x)
-        case .hit(let dx, _):
-            guard let x = ball.x else { return }
-            roll = Roll(start: time, x: x, speed: dx)
+    private var mouthX: Double { petX + (facesLeft ? -1 : 1) * PetSize.regular.ballReach }
+
+    /// Считаем по часам, чтобы между событиями мячик не отставал.
+    var ball: BallState {
+        switch toy {
+        case .stashed: return .stashed
+        case .carried: return .moving(x: mouthX)
+        case .resting(let x): return .resting(x: x)
+        case .rolling(let roll):
+            let x = roll.position(at: time)
+            return time < roll.stop ? .moving(x: x) : .resting(x: x)
         }
     }
 
-    private var mouthX: Double { petX + (facesLeft ? -1 : 1) * PetSize.regular.ballReach }
-
-    private mutating func moveBall() {
-        if let roll {
-            let x = roll.position(at: time)
-            let stopped = time >= roll.stop
-            ball = stopped ? .resting(x: x) : .moving(x: x)
-            if stopped { self.roll = nil }
-        } else if case .moving = ball {
-            // В зубах.
-            ball = .moving(x: mouthX)
+    private mutating func apply(_ action: PetCommand.Ball?) {
+        switch action {
+        case nil: toy = .stashed
+        case .carry: toy = .carried
+        case .drop: toy = .resting(x: mouthX)
+        case .place(let x): toy = .resting(x: x)
+        case .hit(let dx, _):
+            guard let x = ball.x else { return }
+            toy = .rolling(Roll(start: time, x: x, speed: dx))
         }
     }
 }
