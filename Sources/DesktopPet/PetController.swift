@@ -161,8 +161,12 @@ final class PetController {
 
     func saveNow(
         dayShift: DayShift? = nil, soundEnabled: Bool? = nil, bowlSoundEnabled: Bool? = nil,
-        meowEnabled: Bool? = nil
+        meowEnabled: Bool? = nil, sayingFrequency: SayingFrequency? = nil
     ) {
+        if let sayingFrequency {
+            send(.setSayingFrequency(sayingFrequency))
+            if sayingFrequency == .off { dismissSaying() }
+        }
         if let meowEnabled {
             simulation.meowEnabled = meowEnabled
             if !meowEnabled { cancelMeow() }
@@ -178,7 +182,6 @@ final class PetController {
         if let dayShift, dayShift != simulation.sleep.dayShift {
             send(.setDayShift(dayShift))
         } else {
-            guard store != nil else { return }
             send(.autosave)
         }
         save()
@@ -202,7 +205,7 @@ final class PetController {
             sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
             eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled,
             bowlSoundEnabled: bowlSoundEnabled, meowEnabled: simulation.meowEnabled,
-            quietUntil: simulation.quietUntil)
+            quietUntil: simulation.quietUntil, sayingFrequency: simulation.sayingFrequency)
     }
 
     private func save() {

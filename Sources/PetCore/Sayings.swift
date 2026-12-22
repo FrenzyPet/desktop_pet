@@ -29,14 +29,36 @@ public struct Saying: Decodable, Sendable {
     var period: Period?
 }
 
+public enum SayingFrequency: String, CaseIterable, Sendable {
+    case off, rare, regular
+
+    /// Пауза после реплики в секундах.
+    var pause: ClosedRange<Double>? {
+        switch self {
+        case .off: nil
+        case .rare: (45 * 60)...(90 * 60)
+        case .regular: (15 * 60)...(30 * 60)
+        }
+    }
+}
+
 struct Sayings {
+    private static let memory = 5
+
     struct Moment {
         let occupation: BehaviorSnapshot.Occupation
         var event: Saying.Event?
     }
 
     let lines: [Saying]
-    private(set) var previous: String?
+    var frequency = SayingFrequency.regular {
+        didSet {
+            // Иначе после перехода с редких реплик на обычные Сенека молчал бы до полутора часов.
+            if let pause = frequency.pause { remaining = min(remaining, pause.upperBound) }
+        }
+    }
+    /// Последние фразы от давних к недавним, без повторов.
+    private(set) var recent: [String] = []
     private(set) var remaining = 120.0
 
     mutating func advance(by seconds: Double) {
@@ -48,7 +70,9 @@ struct Sayings {
         for moment: Moment, mood: Mood, hour: Int, manual: Bool,
         present: @autoclosure () -> Bool, using rng: inout some RandomNumberGenerator
     ) -> String? {
-        guard manual || (remaining == 0 && present()) else { return nil }
+        guard let pause = frequency.pause, manual || (remaining == 0 && present()) else {
+            return nil
+        }
         // Моргания случаются каждые несколько секунд. Оставляем шанс более редким сценкам.
         if !manual && moment.event == nil {
             switch moment.occupation {
@@ -62,11 +86,17 @@ struct Sayings {
             $0.occupation == moment.occupation && $0.event == moment.event
                 && ($0.mood == nil || $0.mood == mood)
                 && ($0.period == nil || $0.period == period)
-                && $0.text != previous
+                && $0.text != recent.last
         }
-        guard let line = matches.randomElement(using: &rng) else { return nil }
-        previous = line.text
-        remaining = Double.random(in: (15 * 60)...(30 * 60), using: &rng)
-        return line.text
+        let fresh = matches.filter { !recent.contains($0.text) }
+        guard
+            let text = fresh.randomElement(using: &rng)?.text
+                ?? recent.first(where: { text in matches.contains { $0.text == text } })
+        else { return nil }
+        recent.removeAll { $0 == text }
+        recent.append(text)
+        if recent.count > Self.memory { recent.removeFirst() }
+        remaining = Double.random(in: pause, using: &rng)
+        return text
     }
 }

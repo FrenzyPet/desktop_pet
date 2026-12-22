@@ -27,13 +27,19 @@ public struct PetState: Codable, Sendable {
     public let meowEnabled: Bool?
     public let quietUntil: Date?
 
+    private let sayings: String?
+    public var sayingFrequency: SayingFrequency {
+        sayings.flatMap(SayingFrequency.init(rawValue:)) ?? .regular
+    }
+
     private let size: String?
     public var petSize: PetSize { size.flatMap(PetSize.init(rawValue:)) ?? .regular }
 
     public init(
         sleep: SleepCycle, savedAt: Date, coat: String? = nil, eyes: String? = nil,
         petSize: PetSize = .regular, soundEnabled: Bool = false, bowlSoundEnabled: Bool = false,
-        meowEnabled: Bool = false, quietUntil: Date? = nil
+        meowEnabled: Bool = false, quietUntil: Date? = nil,
+        sayingFrequency: SayingFrequency = .regular
     ) {
         version = Self.currentVersion
         self.savedAt = savedAt
@@ -44,6 +50,7 @@ public struct PetState: Codable, Sendable {
         self.bowlSoundEnabled = bowlSoundEnabled
         self.meowEnabled = meowEnabled
         self.quietUntil = quietUntil
+        sayings = sayingFrequency.rawValue
         size = petSize.rawValue
     }
 }

@@ -89,3 +89,18 @@ import Testing
     #expect(host.rootView.snapshot.blocker == .hidden)
     #expect(controller.simulation.isSuspended)
 }
+
+@MainActor
+@Test func sayingFrequencyUpdatesTheOpenPanelWithoutAStore() throws {
+    let controller = PetController(
+        pet: try PetSprite(), schedule: { _, _ in }, now: PetController.EventTime.noon)
+    controller.place(in: CGRect(x: 0, y: 0, width: 900, height: 300))
+    controller.start(walkingTo: nil)
+    var canSay = controller.currentBehavior().canSay
+    try #require(canSay)
+    controller.onBehaviorChange = { canSay = $0.canSay }
+    controller.saveNow(sayingFrequency: .off)
+    #expect(!canSay)
+    controller.saveNow(sayingFrequency: .regular)
+    #expect(canSay)
+}

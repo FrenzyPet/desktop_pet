@@ -122,6 +122,7 @@ func legacyStateKeepsSleepAndGainsPaletteDefaults(sleeping: Bool, elapsed: Int) 
     #expect(legacy.soundEnabled == nil)
     #expect(legacy.bowlSoundEnabled == nil)
     #expect(legacy.meowEnabled == nil)
+    #expect(legacy.sayingFrequency == .regular)
     #expect(legacy.coat == nil && legacy.eyes == nil)
     let controller = PetController(
         pet: try PetSprite(), session: session,
@@ -138,6 +139,14 @@ func legacyStateKeepsSleepAndGainsPaletteDefaults(sleeping: Bool, elapsed: Int) 
     #expect(saved.meowEnabled == false)
     #expect(saved.sleep.needs == legacy.sleep.needs && saved.sleep.isSleeping)
     #expect(saved.coat == "ginger" && saved.eyes == "amber")
+}
+
+@Test func unknownSayingFrequencyFallsBackToRegular() throws {
+    let json = stateJSON(version: 1, elapsed: 0).replacing(
+        #""version":1"#, with: #""version":1,"sayings":"often""#)
+    try #require(json.contains("often"))
+    let saved = try JSONDecoder().decode(PetState.self, from: Data(json.utf8))
+    #expect(saved.sayingFrequency == .regular)
 }
 
 @MainActor

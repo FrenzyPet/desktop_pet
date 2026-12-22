@@ -25,6 +25,7 @@ public enum WorldEvent: Equatable, Sendable {
     case idlePauseFinished
     case systemWake
     case setDayShift(DayShift)
+    case setSayingFrequency(SayingFrequency)
     case autosave
     case status
     case suspend
@@ -110,6 +111,7 @@ public struct PetSimulation {
     private var typing = TypingActivity()
     public var isTyping: Bool { typing.isActive }
     private var sayings: Sayings
+    public var sayingFrequency: SayingFrequency { sayings.frequency }
     private var motion: PetMotion
     public private(set) var isSuspended = false
     private var hasStarted = false
@@ -209,7 +211,7 @@ public struct PetSimulation {
 
     private var sayingMoment: Sayings.Moment? {
         guard hasStarted, !isSuspended, !isTyping, !isQuiet, motion.brain != nil,
-            !sayings.lines.isEmpty
+            sayingFrequency != .off, !sayings.lines.isEmpty
         else {
             return nil
         }
@@ -254,7 +256,7 @@ public struct PetSimulation {
         facesLeft: Bool = false, saved: PetState? = nil, sayings: [Saying] = [], at time: LocalTime,
         using rng: inout some RandomNumberGenerator
     ) {
-        self.sayings = Sayings(lines: sayings)
+        self.sayings = Sayings(lines: sayings, frequency: saved?.sayingFrequency ?? .regular)
         meowEnabled = saved?.meowEnabled ?? false
         quietUntil = saved?.quietUntil
         motion = PetMotion(facesLeft: facesLeft)
@@ -395,6 +397,8 @@ public struct PetSimulation {
         switch event {
         case .setDayShift(let shift):
             transition = sleep.align(at: localTime, changingShiftTo: shift, using: &rng)
+        case .setSayingFrequency(let frequency):
+            sayings.frequency = frequency
         case .autosave, .status, .systemWake, .manualSaying:
             break
         case .suspend:
