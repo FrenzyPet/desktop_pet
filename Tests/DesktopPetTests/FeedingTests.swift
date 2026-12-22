@@ -200,15 +200,21 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
 }
 
 @MainActor
-@Test func bundledMeowFitsAfterGaze() throws {
-    let player = try PetSound("meow").makePlayer()
+@Test func everyBundledMeowFitsAfterGaze() throws {
+    let meow = try #require(PetController(pet: PetSprite()).meow as? PetSound)
+    var durations: [String: Double] = [:]
+    for _ in 0..<100 {
+        let player = try meow.makePlayer()
+        durations[try #require(player.url).lastPathComponent] = player.duration
+    }
+    #expect(Set(durations.keys) == ["meow1.wav", "meow2.wav", "meow3.wav"])
     let frames = try #require(PetSprite().manifest.clips["bowlMeow"]?.frames)
     #expect(frames.allSatisfy { $0.bowlOffset == nil })
     #expect(frames.count { $0.soundCue == true } == 1)
     let cue = try #require(frames.firstIndex { $0.soundCue == true })
     #expect(frames[..<cue].reduce(0) { $0 + $1.ms } == 1550)
     let remaining = Double(frames[cue...].reduce(0) { $0 + $1.ms }) / 1000
-    #expect(player.duration > 0 && player.duration < remaining)
+    #expect(durations.values.allSatisfy { $0 > 0 && $0 < remaining })
 }
 
 @MainActor

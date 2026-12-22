@@ -10,15 +10,16 @@ protocol SoundPlaying {
 
 @MainActor
 final class PetSound: SoundPlaying {
-    private let name: String
+    private let names: [String]
     private var player: AVAudioPlayer?
 
-    init(_ name: String) {
-        self.name = name
+    /// Из нескольких записей при каждой подготовке берём случайную.
+    init(_ names: String...) {
+        self.names = names
     }
 
     func makePlayer() throws -> AVAudioPlayer {
-        guard
+        guard let name = names.randomElement(),
             let url = Bundle.module.url(
                 forResource: name, withExtension: "wav", subdirectory: "Sounds")
         else { throw CocoaError(.fileNoSuchFile) }
@@ -27,10 +28,12 @@ final class PetSound: SoundPlaying {
 
     func prepare() {
         do {
-            if player == nil { player = try makePlayer() }
+            if player == nil || names.count > 1 { player = try makePlayer() }
             player?.prepareToPlay()
         } catch {
-            NSLog("Не удалось загрузить звук %@: %@", name, String(describing: error))
+            NSLog(
+                "Не удалось загрузить звук %@: %@", names.joined(separator: ", "),
+                String(describing: error))
         }
     }
 
@@ -40,7 +43,7 @@ final class PetSound: SoundPlaying {
         player.currentTime = 0
         if !player.play() {
             self.player = nil
-            NSLog("Не удалось воспроизвести звук %@", name)
+            NSLog("Не удалось воспроизвести звук %@", names.joined(separator: ", "))
         }
     }
 
