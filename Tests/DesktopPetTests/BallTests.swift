@@ -258,10 +258,12 @@ func ballCapturesDragOverPetAndWakesScene(missedUp: Bool) throws {
     view.presentScene(scene)
     view.presentScene(nil)
     renderer.scene = scene
-    renderer.update(atTime: 3601.1)
+    // Прошла минута. Время должно быть меньше часов системы, от которых SKView ведёт отсчёт,
+    // иначе тест падает сразу после перезагрузки Mac.
+    renderer.update(atTime: 61.1)
     let resumed = ball.node.position
     #expect(abs(resumed.x - before.x) < 20 && abs(resumed.y - before.y) < 10)
-    renderer.update(atTime: 3601.1 + 1.0 / 60)
+    renderer.update(atTime: 61.1 + 1.0 / 60)
     #expect(ball.node.position.x > resumed.x && ball.isMoving)
 }
 

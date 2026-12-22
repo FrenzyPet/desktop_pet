@@ -30,7 +30,7 @@ final class PetController {
     private(set) var simulation: PetSimulation
     var purr: any SoundPlaying = PetSound("purr")
     var clink: any SoundPlaying = PetSound("clink")
-    var meow: any SoundPlaying = PetSound("meow")
+    var meow: any SoundPlaying = PetSound("meow1", "meow2", "meow3")
     private var purrPending = false
     private(set) var soundEnabled: Bool
     private(set) var bowlSoundEnabled: Bool
