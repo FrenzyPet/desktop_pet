@@ -141,6 +141,14 @@ func legacyStateKeepsSleepAndGainsPaletteDefaults(sleeping: Bool, elapsed: Int) 
     #expect(saved.coat == "ginger" && saved.eyes == "amber")
 }
 
+@Test func unknownSayingFrequencyFallsBackToRegular() throws {
+    let json = stateJSON(version: 1, elapsed: 0).replacing(
+        #""version":1"#, with: #""version":1,"sayings":"often""#)
+    try #require(json.contains("often"))
+    let saved = try JSONDecoder().decode(PetState.self, from: Data(json.utf8))
+    #expect(saved.sayingFrequency == .regular)
+}
+
 @MainActor
 @Test(arguments: [
     "invalid", stateJSON(version: 2, elapsed: 0), stateJSON(version: 1, elapsed: 1200),

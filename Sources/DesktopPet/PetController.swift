@@ -182,7 +182,6 @@ final class PetController {
         if let dayShift, dayShift != simulation.sleep.dayShift {
             send(.setDayShift(dayShift))
         } else {
-            guard store != nil else { return }
             send(.autosave)
         }
         save()
