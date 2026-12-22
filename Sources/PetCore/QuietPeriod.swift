@@ -1,7 +1,7 @@
 import Foundation
 
 /// На сколько хозяин попросил Сенеку не беспокоить.
-public enum QuietPeriod: CaseIterable, Sendable {
+public enum QuietPeriod: Sendable {
     case hour, tomorrow, indefinite
 
     /// «Завтра» наступает в 06:00, как и в распорядке. Ночью это ближайшее утро.

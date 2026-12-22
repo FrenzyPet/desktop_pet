@@ -6,7 +6,7 @@ import Testing
 @testable import DesktopPet
 
 enum LunchTapScenario: CaseIterable {
-    case complete, silent, feed, mute, hide, sleep, pickUp
+    case complete, silent, feed, mute, quiet, hide, sleep, pickUp
 }
 
 @MainActor
@@ -78,6 +78,10 @@ func lunchTapMovesAndRingsOnlyWhileWaiting(left: Bool, scenario: LunchTapScenari
             controller.saveNow(bowlSoundEnabled: true)
             #expect(!clink.playing)
             continue
+        case .quiet:
+            controller.setQuiet(.hour)
+            #expect(!clink.playing)
+            continue
         case .feed:
             controller.feed()
             #expect(bowl.frame == rest && bowl.hasActions())
@@ -112,7 +116,7 @@ func lunchTapMovesAndRingsOnlyWhileWaiting(left: Bool, scenario: LunchTapScenari
 }
 
 enum MeowScenario: CaseIterable {
-    case complete, mute, feed, hide, sleep, pickUp
+    case complete, mute, quiet, feed, hide, sleep, pickUp
 }
 
 @MainActor
@@ -169,6 +173,7 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
             case .mute:
                 controller.saveNow(meowEnabled: false)
                 controller.saveNow(meowEnabled: true)
+            case .quiet: controller.setQuiet(.hour)
             case .feed: controller.feed()
             case .hide:
                 controller.suspend()
@@ -181,7 +186,7 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
             case .pickUp: controller.pickUp(at: pet.position)
             }
             if scenario != .complete { #expect(!meow.playing) }
-            if scenario != .complete && scenario != .mute {
+            if ![.complete, .mute, .quiet].contains(scenario) {
                 #expect(tick.isCancelled && pet.pendingFrame == nil)
                 tick.perform()
                 break

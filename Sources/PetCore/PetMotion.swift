@@ -1108,7 +1108,9 @@ struct PetMotion {
             walk(to: plan.target, loafFor: plan.loafFor)
         } else {
             // У миски голодный взгляд — часть редкой просьбы, а не каждого цикла.
-            let mood = isWaitingForLunch && sleep.mood == .hungry ? Mood.content : sleep.mood
+            // В режиме «Не беспокоить» не просит даже взглядом.
+            let muted = (isWaitingForLunch || quiet) && sleep.mood == .hungry
+            let mood = muted ? Mood.content : sleep.mood
             state = .acting(Activity(.quiet, .idleClip(idle.nextClip(for: mood))))
         }
     }

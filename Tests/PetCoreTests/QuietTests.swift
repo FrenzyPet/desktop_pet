@@ -77,8 +77,9 @@ func quietSenecaKeepsHisRoutineButStopsSeekingAttention(quiet: Bool) {
             case .spontaneous(.sage(.observe)): intrusive.insert("observe")
             case .spontaneous(.sage(.request)): intrusive.insert("request")
             case .hiding: intrusive.insert("hide")
-            case .spontaneous(.habit), .spontaneous(.sage(.contemplate)), .automatic: calm = true
-            case .spontaneous(.sage(.longLook)): break
+            case .spontaneous(.habit), .spontaneous(.sage(.contemplate)),
+                .spontaneous(.sage(.longLook)), .automatic:
+                calm = true
             default: Issue.record("Неожиданный выбор: \(String(describing: scene.decision))")
             }
         }
@@ -109,6 +110,14 @@ func quietSenecaDoesNotGreetTheReturningOwner(quiet: Bool) {
     scene.send(.animationFinished(scene.pet.behavior(localHour: 12).animation))
     scene.send(.idlePauseFinished, after: 5)
     #expect(scene.decision == (quiet ? nil : .greeting))
+}
+
+@Test(arguments: [false, true])
+func quietSenecaDoesNotAskForFoodEvenWithAGaze(quiet: Bool) {
+    var scene = Scene(needs: Needs(satiety: 0.25), quiet: quiet)
+    let commands = scene.send(.idlePauseFinished, after: 5)
+    #expect(scene.pet.sleep.mood == .hungry)
+    #expect(commands.first == .play(.idleClip(quiet ? "blink" : "hungry_stare")))
 }
 
 @Test func quietSenecaWaitsForLunchSilentlyUntilThePeriodEnds() throws {
