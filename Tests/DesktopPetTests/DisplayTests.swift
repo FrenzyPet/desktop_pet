@@ -189,9 +189,16 @@ func disconnectingReleasesWhateverIsInHand(ballInHand: Bool) throws {
     try desk.send(.leftMouseDown, at: grip)
     try desk.send(.leftMouseDragged, at: CGPoint(x: 1800, y: 900))
     try #require(ballInHand ? scene.ball?.isHeld == true : scene.pet.position.y > 800)
+    let item = try #require(ballInHand ? scene.ball?.node : scene.pet)
+
+    // При смене Space экран прежний, и захват продолжается.
+    let held = item.position
+    desk.connect([builtIn, external])
+    try desk.send(.leftMouseDragged, at: CGPoint(x: 1700, y: 850))
+    #expect(abs(item.position.x - held.x + 100) < 0.01)
+    #expect(abs(item.position.y - held.y + 50) < 0.01)
 
     desk.connect([builtIn])
-    let item = try #require(ballInHand ? scene.ball?.node : scene.pet)
     #expect(builtInArea.contains(item.frame) && item.frame.minY > builtInArea.minY)
     #expect(scene.ball?.isHeld != true)
     #expect(ballInHand ? scene.ball?.isMoving == true : desk.controller.needsUpdate)
@@ -224,4 +231,6 @@ func disconnectingReleasesWhateverIsInHand(ballInHand: Bool) throws {
     let displays = Display.connected()
     #expect(displays.map(\.frame) == NSScreen.screens.map(\.frame))
     #expect(Set(displays.map(\.id)).count == displays.count)
+    // Номер экрана после переподключения может смениться, поэтому храним не его.
+    #expect(displays.allSatisfy { UUID(uuidString: $0.id) != nil })
 }
