@@ -5,6 +5,8 @@ struct BehaviorView: View {
     var snapshot: BehaviorSnapshot
     let say: () -> Void
     let run: (BehaviorSnapshot.Candidate) -> Void
+    var journal = false
+    var setJournal: ((Bool) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -71,8 +73,15 @@ struct BehaviorView: View {
             Divider()
             VStack(alignment: .leading, spacing: 4) {
                 Text("Последний выбор").font(.headline)
-                Text(decision).monospacedDigit()
-                Text(detail).foregroundStyle(.secondary).font(.callout).monospacedDigit()
+                Text(snapshot.lastDecision?.title ?? "Выбора ещё не было").monospacedDigit()
+                Text(snapshot.lastDecision?.detail ?? "Случайная поправка меняет оценку буханки")
+                    .foregroundStyle(.secondary).font(.callout).monospacedDigit()
+            }
+            if let setJournal {
+                Divider()
+                Toggle(
+                    "Вести журнал занятий",
+                    isOn: Binding(get: { journal }, set: { setJournal($0) }))
             }
         }
         .lineLimit(1)
@@ -111,10 +120,15 @@ struct BehaviorView: View {
         case .noRoom: "Недостаточно места для прогулки"
         }
     }
+}
 
-    private var decision: String {
-        switch snapshot.lastDecision {
-        case nil: "Выбора ещё не было"
+private func number(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(2)))
+}
+
+extension BehaviorSnapshot.Decision {
+    var title: String {
+        switch self {
         case .manual(let choice): "\(choice.title) · вручную"
         case .spontaneous(let choice): "\(choice.title) · самостоятельно"
         case .hiding: "Прятки · самостоятельно"
@@ -127,9 +141,8 @@ struct BehaviorView: View {
         }
     }
 
-    private var detail: String {
-        switch snapshot.lastDecision {
-        case nil: return "Случайная поправка меняет оценку буханки"
+    var detail: String {
+        switch self {
         case .manual: return "Сравнение оценок пропущено"
         case .sharedBall: return "Хозяин взял мячик"
         case .cursorDart: return "Курсор мелькнул рядом с мордочкой"
@@ -152,10 +165,6 @@ struct BehaviorView: View {
             return
                 "Сесть \(number(scores.walk))   ·   Буханка \(number(scores.settle)) \(sign) \(number(abs(variation)))"
         }
-    }
-
-    private func number(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(2)))
     }
 }
 
@@ -183,7 +192,7 @@ extension BehaviorSnapshot.Candidate {
 }
 
 extension BehaviorSnapshot.Occupation {
-    fileprivate var title: String {
+    var title: String {
         switch self {
         case .idle: "Покой"
         case .stroll: "Прогулка"
@@ -204,7 +213,7 @@ extension BehaviorSnapshot.Occupation {
 }
 
 extension PetCommand.Animation {
-    fileprivate var stepTitle: String {
+    var stepTitle: String {
         switch self {
         case .pose(.sit): "Сидит"
         case .pose(.walk): "Идёт"

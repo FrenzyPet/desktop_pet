@@ -257,7 +257,14 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         }
         let host = NSHostingController(
             rootView: BehaviorView(
-                snapshot: snapshot, say: controller.showSaying, run: controller.startActivity))
+                snapshot: snapshot, say: controller.showSaying, run: controller.startActivity,
+                journal: controller.journalEnabled))
+        if controller.canJournal {
+            host.rootView.setJournal = { [weak host] enabled in
+                controller.setJournal(enabled)
+                host?.rootView.journal = controller.journalEnabled
+            }
+        }
         let panel = makePanel(title: "Отладка Сенеки", host: host)
         behaviorPanel = panel
         controller.onBehaviorChange = { [weak host] snapshot in

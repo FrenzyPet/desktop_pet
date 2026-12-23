@@ -1,0 +1,164 @@
+import AppKit
+import PetCore
+import SwiftUI
+import Testing
+
+@testable import DesktopPet
+
+/// Строки журнала без времени, разбитые на столбцы.
+private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[String]] {
+    try String(contentsOf: directory.appending(path: "\(day).tsv"), encoding: .utf8)
+        .split(separator: "\n")
+        .map {
+            $0.split(separator: "\t", omittingEmptySubsequences: false).dropFirst().map(String.init)
+        }
+}
+
+@MainActor
+@Test func journalIsSwitchedInThePanelAndSurvivesRestart() throws {
+    _ = NSApplication.shared
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = PetStore(url: directory.appending(path: "state.json"))
+    try store.save(
+        PetState(
+            sleep: SleepCycle(needs: Needs(satiety: 0.45, energy: 0.8, mood: 0.6)),
+            savedAt: PetController.EventTime.noon().local.date))
+    let needs = ["сытость 45", "энергия 80", "настроение 60"]
+    func open(_ overlay: Overlay) throws -> NSHostingController<BehaviorView> {
+        let menu = overlay.makeMenu()
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "Отладка Сенеки"))
+        return try #require(
+            overlay.behaviorPanel?.contentViewController as? NSHostingController<BehaviorView>)
+    }
+    func start(_ overlay: Overlay) throws -> PetController {
+        let controller = try #require(overlay.scene.controller)
+        controller.place(in: CGRect(x: 0, y: 0, width: 900, height: 300))
+        controller.start(walkingTo: nil)
+        return controller
+    }
+
+    let overlay = try Overlay(store: store, now: PetController.EventTime.noon)
+    let controller = try start(overlay)
+    let host = try open(overlay)
+    controller.startActivity(.settle)
+    #expect(!host.rootView.journal)
+    #expect(!FileManager.default.fileExists(atPath: store.journal.path))
+
+    // Решение, принятое до включения, причиной текущего занятия не считаем.
+    let setJournal = try #require(host.rootView.setJournal)
+    setJournal(true)
+    #expect(host.rootView.journal)
+    #expect(try entries(in: store.journal) == [["Занятие", "Прогулка", "", ""] + needs])
+    #expect(try store.load()?.journalEnabled == true)
+    controller.suspend()
+    controller.terminate()
+    overlay.behaviorPanel?.close()
+
+    let restored = try Overlay(store: store, now: PetController.EventTime.noon)
+    let next = try start(restored)
+    #expect(try open(restored).rootView.journal)
+    next.startActivity(.habit(.wash))
+    next.showSaying()
+    #expect(next.bubble != nil)
+    next.systemWillSleep()
+    next.systemDidWake()
+    // Реплику выбирает случай, поэтому её текст не сверяем.
+    let rows = try entries(in: store.journal).dropFirst().map {
+        $0[0] == "Реплика" ? [$0[0]] : $0
+    }
+    #expect(
+        rows == [
+            ["Перерыв", "Сенека скрыт"],
+            ["Перерыв", "Приложение закрыто"],
+            ["Занятие", "Покой", "", ""] + needs,
+            ["Занятие", "Кошачий быт", "Умыться · вручную", "Сравнение оценок пропущено"] + needs,
+            ["Реплика"],
+            ["Перерыв", "Mac засыпает"],
+            ["Перерыв", "Mac проснулся"],
+            ["Занятие", "Покой", "", ""] + needs,
+        ])
+    next.setJournal(false)
+    let count = try entries(in: store.journal).count
+    next.startActivity(.settle)
+    #expect(try entries(in: store.journal).count == count)
+    #expect(try store.load()?.journalEnabled == false)
+    restored.behaviorPanel?.close()
+
+    // Без сохранения выбор негде запомнить.
+    let unsaved = try Overlay()
+    #expect(try open(unsaved).rootView.setJournal == nil)
+    unsaved.behaviorPanel?.close()
+}
+
+@MainActor
+@Test func journalKeepsRequestsSayingsAndRepeatedDecisions() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let controller = PetController(
+        pet: try PetSprite(), schedule: { _, _ in }, now: PetController.EventTime.noon)
+    let noon = PetController.EventTime.noon().local
+    var journal = Journal(directory: directory)
+    // До появления на экране записывать нечего.
+    journal.record(
+        controller.currentBehavior(), status: controller.currentStatus(), after: [], at: noon)
+    controller.place(in: CGRect(x: 0, y: 0, width: 900, height: 300))
+    controller.start(walkingTo: nil)
+    journal.record(
+        controller.currentBehavior(), status: controller.currentStatus(), after: [], at: noon)
+    journal.record(
+        controller.currentBehavior(), status: controller.currentStatus(),
+        after: [
+            .play(.idleClip("blink")), .play(.idleClip("request")), .play(.idleClip("bowlMeow")),
+            .say("Мрр"),
+        ], at: noon)
+    for _ in 0..<2 {
+        controller.startActivity(.habit(.wash))
+        journal.record(
+            controller.currentBehavior(), status: controller.currentStatus(), after: [], at: noon)
+        // Повторный снимок того же занятия ничего не добавляет.
+        journal.record(
+            controller.currentBehavior(), status: controller.currentStatus(), after: [], at: noon)
+        // Сон Mac обрывает умывание, следующее начинается с того же решения.
+        controller.systemDidWake()
+    }
+    let needs = ["сытость 100", "энергия 100", "настроение 100"]
+    let wash =
+        ["Занятие", "Кошачий быт", "Умыться · вручную", "Сравнение оценок пропущено"] + needs
+    let rows = try entries(in: directory)
+    #expect(
+        rows == [
+            ["Занятие", "Покой", "", ""] + needs,
+            ["Просьба", "Молча просит внимания"],
+            ["Просьба", "Мяукает у миски"],
+            ["Реплика", "Мрр"],
+            wash, wash,
+        ])
+}
+
+@MainActor
+@Test func journalStartsAFilePerDayAndRemovesOnlyItsOldOnes() throws {
+    let files = FileManager.default
+    let directory = files.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? files.removeItem(at: directory) }
+    try files.createDirectory(at: directory, withIntermediateDirectories: true)
+    for name in ["2000-12-01.tsv", "2000-12-02.tsv", "2000-12-03.tsv", "1999-notes.tsv"] {
+        try Data("было\n".utf8).write(to: directory.appending(path: name))
+    }
+    var journal = Journal(directory: directory)
+    let noon = PetController.EventTime.noon().local
+    journal.interrupt("Сенека скрыт", at: noon)
+    journal.interrupt("Сенека скрыт", at: noon)
+    // День считаем по местным часам: в Москве уже второе января.
+    let moscow = try #require(TimeZone(secondsFromGMT: 3 * 3600))
+    journal.interrupt(
+        "Сенека скрыт", at: LocalTime(date: noon.date.addingTimeInterval(9.5 * 3600), zone: moscow))
+    #expect(
+        try files.contentsOfDirectory(atPath: directory.path).sorted() == [
+            "1999-notes.tsv", "2000-12-03.tsv", "2001-01-01.tsv", "2001-01-02.tsv",
+        ])
+    #expect(try entries(in: directory).count == 2)
+    #expect(
+        try String(contentsOf: directory.appending(path: "2001-01-02.tsv"), encoding: .utf8)
+            == "2001-01-02 00:30:00+0300\tПерерыв\tСенека скрыт\n")
+}

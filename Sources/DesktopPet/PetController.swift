@@ -35,6 +35,7 @@ final class PetController {
     private(set) var soundEnabled: Bool
     private(set) var bowlSoundEnabled: Bool
     private var store: PetStore?
+    private var journal: Journal?
     private let now: () -> EventTime
     private var lastEvent: EventTime
     private var lastUpdate: TimeInterval?
@@ -128,6 +129,7 @@ final class PetController {
         simulation = PetSimulation(
             facesLeft: pet.xScale < 0, saved: saved, sayings: SayingCatalog.lines,
             at: lastEvent.local, using: &rng)
+        if saved?.journalEnabled == true { journal = store.map { Journal(directory: $0.journal) } }
         if store != nil { scheduleAutosave() }
     }
 
@@ -146,6 +148,7 @@ final class PetController {
         pendingAutosave = nil
         // Учитываем время с последнего события, даже если панель давно скрыта.
         suspend()
+        journal?.interrupt("Приложение закрыто", at: lastEvent.local)
         save()
     }
 
@@ -194,6 +197,18 @@ final class PetController {
         save()
     }
 
+    var journalEnabled: Bool { journal != nil }
+    /// Без сохранения выбор не пережил бы перезапуск.
+    var canJournal: Bool { store != nil }
+
+    func setJournal(_ enabled: Bool) {
+        journal?.interrupt("Журнал выключен", at: now().local)
+        journal = enabled ? store.map { Journal(directory: $0.journal) } : nil
+        // Первой строкой записываем текущее занятие.
+        send(.status)
+        save()
+    }
+
     /// Срок мог истечь, пока меню было закрыто.
     func currentQuietUntil() -> Date? {
         send(.status)
@@ -205,7 +220,8 @@ final class PetController {
             sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
             eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled,
             bowlSoundEnabled: bowlSoundEnabled, meowEnabled: simulation.meowEnabled,
-            quietUntil: simulation.quietUntil, sayingFrequency: simulation.sayingFrequency)
+            quietUntil: simulation.quietUntil, sayingFrequency: simulation.sayingFrequency,
+            journalEnabled: journalEnabled)
     }
 
     private func save() {
@@ -399,7 +415,9 @@ final class PetController {
 
     func suspend() {
         cancelSounds()
+        let wasVisible = !simulation.isSuspended
         send(.suspend)
+        if wasVisible { journal?.interrupt("Сенека скрыт", at: lastEvent.local) }
     }
 
     func resume() {
@@ -408,11 +426,13 @@ final class PetController {
 
     func systemWillSleep() {
         cancelSounds()
+        journal?.interrupt("Mac засыпает", at: now().local)
     }
 
     func systemDidWake() {
         cancelSounds()
         endStroke()
+        journal?.interrupt("Mac проснулся", at: now().local)
         send(.systemWake)
     }
 
@@ -499,11 +519,15 @@ final class PetController {
         bubble?.follow(pet, in: workArea)
         updateBallLook()
         onStatusChange?(PetStatus(self))
+        let onlyMoved: Bool = if case .frame = event { !behaviorChanged } else { false }
+        if journal != nil, !onlyMoved {
+            journal?.record(
+                simulation.behavior(localHour: simulation.localTime.hour), status: PetStatus(self),
+                after: commands, at: lastEvent.local)
+        }
         guard let onBehaviorChange else { return }
         // У края доступность реплик меняется прямо на ходу.
-        if case .frame = event, needsUpdate, !behaviorChanged, couldSay == simulation.canSay {
-            return
-        }
+        if onlyMoved, needsUpdate, couldSay == simulation.canSay { return }
         onBehaviorChange(simulation.behavior(localHour: simulation.localTime.hour))
     }
 

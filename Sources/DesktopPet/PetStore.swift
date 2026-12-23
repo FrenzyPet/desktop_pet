@@ -15,6 +15,7 @@ struct PetStore {
     }
 
     let url: URL
+    var journal: URL { url.deletingLastPathComponent().appending(path: "journal") }
 
     struct Session {
         let store: PetStore

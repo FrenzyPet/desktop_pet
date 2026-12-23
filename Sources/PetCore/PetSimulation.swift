@@ -44,7 +44,7 @@ public enum PetCommand: Equatable, Sendable {
         case transition(from: Pose, to: Pose)
         case idleClip(String)
 
-        var isLunchHint: Bool {
+        package var isLunchHint: Bool {
             self == .idleClip("bowlTap") || self == .idleClip("bowlMeow")
         }
 
@@ -236,7 +236,8 @@ public struct PetSimulation {
             occupation: visible.occupation, animation: visible.animation,
             scores: visible.brain?.scores(
                 needs: sleep.needs, mood: sleep.mood, localHour: routineHour(localHour)),
-            lastDecision: visible.brain?.lastDecision, blocker: blocker,
+            lastDecision: visible.brain?.lastDecision,
+            decisionCount: visible.brain?.decisionCount ?? 0, blocker: blocker,
             canSay: canSay, canHide: blocker == nil && visible.hasHidingSpot,
             canRun: blocker == nil && visible.hasRoomToRun,
             canPlayBall: game != nil, canChaseBall: game?.canRun == true)
