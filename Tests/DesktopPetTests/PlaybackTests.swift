@@ -102,7 +102,7 @@ func playbackKeepsTheTimingOfTheRealShell(activity: BehaviorSnapshot.Candidate) 
     playback.send(.manualActivity(activity))
     playback.run(for: 300) { $0.behavior(localHour: 12).animation == .pose(.sit) }
 
-    try expectSameSteps(shell.history, playback.history)
+    try expectSameSteps(shell.history, playback.history.map { ($0.time, $0.animation) })
     #expect(playback.history.last?.animation == .pose(.sit))
     guard case .ball = activity else { return }
     // От места мячика зависит, в какую сторону пойдёт следующая игра.
@@ -148,7 +148,7 @@ func playbackKeepsTheTimingOfTheRealShell(activity: BehaviorSnapshot.Candidate) 
     #expect(playback.pet.sleep.needs.satiety < 1)
     playback.run(for: 30) { !$0.isWaitingForLunch && $0.canFeed }
 
-    try expectSameSteps(shell.history, playback.history)
+    try expectSameSteps(shell.history, playback.history.map { ($0.time, $0.animation) })
     #expect(playback.history.contains { $0.animation == .eat })
     #expect(playback.pet.sleep.needs.satiety == 1)
     #expect(shell.controller.simulation.sleep.needs.satiety == 1)
