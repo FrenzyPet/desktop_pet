@@ -61,9 +61,11 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
     next.showSaying()
     #expect(next.bubble != nil)
     next.systemWillSleep()
-    // Mac ещё не уснул, но новых строк до пробуждения быть не должно.
+    // Mac ещё не уснул, но новых занятий до пробуждения быть не должно, даже если сменится время.
     _ = next.currentStatus()
-    for name in [NSWorkspace.didWakeNotification, .NSSystemClockDidChange] {
+    for name in [
+        .NSSystemClockDidChange, NSWorkspace.didWakeNotification, .NSSystemTimeZoneDidChange,
+    ] {
         restored.perform(
             NSSelectorFromString("systemDidWake:"), with: NSNotification(name: name, object: nil))
     }
@@ -82,6 +84,7 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
             ["Занятие", "Кошачий быт", "Умыться · вручную", "Сравнение оценок пропущено"] + needs,
             ["Реплика"],
             ["Перерыв", "Mac засыпает"],
+            ["Перерыв", "Изменилось время"],
             ["Перерыв", "Mac проснулся"],
             ["Занятие", "Покой", "", ""] + needs,
             ["Перерыв", "Изменилось время"],
@@ -157,6 +160,10 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
     for name in old + ["1999-notes.tsv"] {
         try Data("было\n".utf8).write(to: directory.appending(path: name))
     }
+    // Папка с именем журнала — чужая, даже если она самая старая.
+    let folder = directory.appending(path: "1998-11-01.tsv")
+    try files.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data("чужое".utf8).write(to: folder.appending(path: "заметка"))
     var journal = Journal(directory: directory)
     let noon = PetController.EventTime.noon().local
     journal.interrupt("Сенека скрыт", at: noon)
@@ -167,9 +174,19 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
         "Сенека скрыт", at: LocalTime(date: noon.date.addingTimeInterval(9.5 * 3600), zone: moscow))
     #expect(
         try files.contentsOfDirectory(atPath: directory.path).sorted()
-            == ["1999-notes.tsv"] + old.dropFirst() + ["2001-01-01.tsv", "2001-01-02.tsv"])
+            == ["1998-11-01.tsv", "1999-notes.tsv"] + old.dropFirst() + [
+                "2001-01-01.tsv", "2001-01-02.tsv",
+            ])
+    #expect(try files.contentsOfDirectory(atPath: folder.path) == ["заметка"])
     #expect(try entries(in: directory).count == 2)
     #expect(
         try String(contentsOf: directory.appending(path: "2001-01-02.tsv"), encoding: .utf8)
             == "2001-01-02 00:30:00+0300\tПерерыв\tСенека скрыт\n")
+    // Часы ушли назад, и сегодняшний файл оказался старше тридцати накопленных.
+    for _ in 0..<2 {
+        journal.interrupt(
+            "Сенека скрыт",
+            at: LocalTime(date: noon.date.addingTimeInterval(-730 * 24 * 3600), zone: .gmt))
+    }
+    #expect(try entries(in: directory, day: "1999-01-02").count == 2)
 }

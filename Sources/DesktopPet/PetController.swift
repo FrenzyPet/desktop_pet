@@ -432,11 +432,12 @@ final class PetController {
     }
 
     /// Так же начинаем заново после перевода часов и смены пояса.
-    func systemDidWake(reason: String = "Mac проснулся") {
+    func systemDidWake(clockChanged: Bool = false) {
         cancelSounds()
         endStroke()
-        journal?.isPaused = false
-        journal?.interrupt(reason, at: now().local)
+        // Время может смениться и до пробуждения. Тогда журнал молчит дальше.
+        if !clockChanged { journal?.isPaused = false }
+        journal?.interrupt(clockChanged ? "Изменилось время" : "Mac проснулся", at: now().local)
         send(.systemWake)
     }
 

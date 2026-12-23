@@ -59,18 +59,26 @@ struct Journal {
             try handle.seekToEnd()
             let line = ([stamp] + columns).joined(separator: "\t") + "\n"
             try handle.write(contentsOf: Data(line.utf8))
-            if isNewDay { try removeOldDays() }
+            if isNewDay { try removeOldDays(before: file) }
         } catch {
             NSLog("Не удалось записать журнал Сенеки: %@", String(describing: error))
         }
     }
 
     /// Считаем файлы, а не дни: сбой часов не должен стереть собранную неделю.
-    private func removeOldDays() throws {
-        let days = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-            .filter { $0.wholeMatch(of: /\d{4}-\d{2}-\d{2}\.tsv/) != nil }
-        for name in days.sorted().dropLast(Self.daysKept) {
-            try FileManager.default.removeItem(at: directory.appending(path: name))
+    /// Если часы ушли назад, сегодняшний файл может оказаться самым старым. Его не трогаем.
+    private func removeOldDays(before today: URL) throws {
+        let days = try FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isRegularFileKey]
+        ).filter {
+            let name = $0.lastPathComponent
+            return try name.wholeMatch(of: /\d{4}-\d{2}-\d{2}\.tsv/) != nil
+                && name != today.lastPathComponent
+                && $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+        }
+        let sorted = days.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        for file in sorted.dropLast(Self.daysKept - 1) {
+            try FileManager.default.removeItem(at: file)
         }
     }
 
