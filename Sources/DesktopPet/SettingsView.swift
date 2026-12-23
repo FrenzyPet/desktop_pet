@@ -17,6 +17,8 @@ final class AppearancePreview {
     var bowlSoundEnabled: Bool
     var meowEnabled: Bool
     var sayingFrequency: SayingFrequency
+    /// nil — экран в этом окне не меняли.
+    var display: String?
     var failure: Failure?
     var frame: AnimationManifest.Clip.Frame?
 
@@ -108,6 +110,8 @@ struct SettingsView: View {
     ]
 
     @Bindable var preview: AppearancePreview
+    var displays: [Display]
+    var currentDisplay: String?
     let login: LoginPreference?
     let welcome: Bool
     let apply: () -> Void
@@ -189,6 +193,16 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
+                if offersDisplays {
+                    HStack {
+                        Text("Экран").font(.headline)
+                        Spacer()
+                        Picker("Экран", selection: display) {
+                            ForEach(displays, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                        }
+                        .labelsHidden().fixedSize()
+                    }
+                }
             }
             if let login {
                 LoginRow(login: login)
@@ -237,6 +251,15 @@ struct SettingsView: View {
                     secondaryButton: .cancel(Text("Закрыть"), action: cancel))
             }
         }
+    }
+
+    var offersDisplays: Bool { displays.count > 1 }
+    /// Экран, выбранный в этом окне, пока он подключён.
+    var chosenDisplay: String? { displays.first { $0.id == preview.display }?.id }
+    var shownDisplay: String? { chosenDisplay ?? currentDisplay }
+
+    private var display: Binding<String?> {
+        Binding(get: { shownDisplay }, set: { preview.display = $0 })
     }
 
     private var daySchedule: some View {
