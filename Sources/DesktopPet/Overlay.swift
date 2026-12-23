@@ -23,6 +23,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private var firstLaunch: (() throws -> PetController)?
     var quit: () -> Void = { NSApp.terminate(nil) }
     var displays: @MainActor () -> [Display] = Display.connected
+    private var occupiedDisplay: String?
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
 
@@ -232,12 +233,14 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             updateMenu()
             startOverlay(firstMeeting: true)
         } else {
+            // Сохраняем то, что видно в окне. Выбранный экран могли успеть отключить.
+            let display = settingsHost?.rootView.chosenDisplay
             scene.controller?.resize(to: preview.size)
             scene.controller?.saveNow(
                 dayShift: preview.dayShift, soundEnabled: preview.soundEnabled,
                 bowlSoundEnabled: preview.bowlSoundEnabled, meowEnabled: preview.meowEnabled,
-                sayingFrequency: preview.sayingFrequency, display: preview.display)
-            if preview.display != nil { placeOverlay() }
+                sayingFrequency: preview.sayingFrequency, display: display)
+            if display != nil { placeOverlay() }
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
             }
@@ -295,10 +298,12 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        guard let panel = notification.object as? NSPanel, panel === settingsPanel,
-            let host = panel.contentViewController as? NSHostingController<SettingsView>
-        else { return }
-        host.rootView.login?.refresh()
+        guard let panel = notification.object as? NSPanel, panel === settingsPanel else { return }
+        settingsHost?.rootView.login?.refresh()
+    }
+
+    private var settingsHost: NSHostingController<SettingsView>? {
+        settingsPanel?.contentViewController as? NSHostingController<SettingsView>
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -511,7 +516,11 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private func placeOverlay(carrying: Bool = false) {
         guard let screen = currentDisplay else { return }
         // Окно уехало не вслед за рукой, поэтому кот и мячик из неё выпадают.
-        if !carrying, window.frame != screen.frame { scene.cancelMouseInteraction() }
+        // У одинаковых мониторов рамка может совпасть, поэтому сверяем и сам экран.
+        if !carrying, occupiedDisplay != screen.id || window.frame != screen.frame {
+            scene.cancelMouseInteraction()
+        }
+        occupiedDisplay = screen.id
         window.setFrame(screen.frame, display: true)
         let visible = screen.visibleFrame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
         if let controller = scene.controller {
@@ -522,6 +531,15 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         }
         scene.updateMouseTarget()
         scene.requestFrame()
+        if let settingsHost {
+            let hadChoice = settingsHost.rootView.offersDisplays
+            settingsHost.rootView.displays = displays()
+            settingsHost.rootView.currentDisplay = screen.id
+            // Строка «Экран» появилась или исчезла, а высоту окна SwiftUI сам не меняет.
+            if settingsHost.rootView.offersDisplays != hadChoice {
+                settingsPanel?.setContentSize(settingsHost.view.fittingSize)
+            }
+        }
     }
 }
 

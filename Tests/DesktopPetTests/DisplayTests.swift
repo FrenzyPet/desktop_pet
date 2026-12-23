@@ -272,6 +272,72 @@ func carryingSenecaOverTheEdgeMovesHimToThatDisplay(dropAtOnce: Bool) throws {
 }
 
 @MainActor
+@Test(arguments: [false, true])
+func twinTakingOverTheSameFrameReleasesWhateverIsInHand(ballInHand: Bool) throws {
+    let desk = try Desk()
+    defer { desk.cleanUp() }
+    desk.launch()
+    let scene = desk.scene
+    if ballInHand { scene.toggleBall() }
+    let item = try #require(ballInHand ? scene.ball?.node : scene.pet)
+    let grip = CGPoint(x: item.position.x + (ballInHand ? 0 : 6), y: item.frame.minY + 60)
+    try desk.send(.leftMouseDown, at: ballInHand ? item.position : grip)
+    try desk.send(.leftMouseDragged, at: CGPoint(x: 700, y: 600))
+    try #require(ballInHand ? scene.ball?.isHeld == true : desk.controller.simulation.isHeld)
+
+    // Основной экран отключили, и такой же монитор занял его место.
+    desk.connect([
+        Display(
+            id: "twin", name: "Близнец", frame: builtIn.frame, visibleFrame: builtIn.visibleFrame)
+    ])
+    #expect(scene.ball?.isHeld != true && !desk.controller.simulation.isHeld)
+    #expect(ballInHand ? scene.ball?.isMoving == true : desk.controller.needsUpdate)
+}
+
+@MainActor
+@Test func openSettingsFollowDisplaysAndKeepTheUnconfirmedChoice() throws {
+    let desk = try Desk()
+    defer { desk.cleanUp() }
+    desk.displays = [builtIn]
+    desk.launch()
+    _ = try desk.settings()
+    let panel = try #require(desk.overlay.settingsPanel)
+    let host = try #require(panel.contentViewController as? NSHostingController<SettingsView>)
+    let opened = panel.frame
+    desk.connect([builtIn])
+    #expect(panel.frame == opened)
+
+    desk.connect([builtIn, external])
+    #expect(host.rootView.displays.map(\.id) == ["built-in", "external"])
+    let expanded = panel.frame
+    #expect(expanded.height > opened.height && expanded.maxY == opened.maxY)
+    #expect(host.view.bounds.height >= host.view.fittingSize.height)
+
+    // Выбор ещё не подтвердили, а монитор пропал. Видно экран, на котором кот сейчас.
+    host.rootView.preview.display = "external"
+    #expect(host.rootView.shownDisplay == "external")
+    desk.connect([builtIn])
+    #expect(host.rootView.displays.map(\.id) == ["built-in"])
+    #expect(host.rootView.shownDisplay == "built-in")
+    #expect(panel.frame.height < expanded.height && panel.frame.maxY == opened.maxY)
+    #expect(host.view.bounds.height >= host.view.fittingSize.height)
+
+    desk.connect([builtIn, external])
+    #expect(host.rootView.shownDisplay == "external")
+    #expect(try desk.store.load()?.display == nil && desk.window?.frame == builtIn.frame)
+    host.rootView.apply()
+    #expect(try desk.store.load()?.display == "external")
+    #expect(desk.window?.frame == external.frame)
+
+    // Подтверждаем то, что видно в окне, а не выбор, который из него пропал.
+    let settings = try desk.settings()
+    settings.preview.display = "built-in"
+    desk.connect([external])
+    settings.apply()
+    #expect(try desk.store.load()?.display == "external")
+}
+
+@MainActor
 @Test func hiddenSenecaReturnsOnTheRemainingDisplay() throws {
     let desk = try Desk(display: "external")
     defer { desk.cleanUp() }

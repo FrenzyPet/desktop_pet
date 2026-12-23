@@ -110,8 +110,8 @@ struct SettingsView: View {
     ]
 
     @Bindable var preview: AppearancePreview
-    let displays: [Display]
-    let currentDisplay: String?
+    var displays: [Display]
+    var currentDisplay: String?
     let login: LoginPreference?
     let welcome: Bool
     let apply: () -> Void
@@ -193,7 +193,7 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                if displays.count > 1 {
+                if offersDisplays {
                     HStack {
                         Text("Экран").font(.headline)
                         Spacer()
@@ -253,8 +253,13 @@ struct SettingsView: View {
         }
     }
 
+    var offersDisplays: Bool { displays.count > 1 }
+    /// Экран, выбранный в этом окне, пока он подключён.
+    var chosenDisplay: String? { displays.first { $0.id == preview.display }?.id }
+    var shownDisplay: String? { chosenDisplay ?? currentDisplay }
+
     private var display: Binding<String?> {
-        Binding(get: { preview.display ?? currentDisplay }, set: { preview.display = $0 })
+        Binding(get: { shownDisplay }, set: { preview.display = $0 })
     }
 
     private var daySchedule: some View {
