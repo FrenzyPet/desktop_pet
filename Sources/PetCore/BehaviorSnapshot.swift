@@ -52,6 +52,7 @@ public struct BehaviorSnapshot: Equatable, Sendable {
     public let animation: PetCommand.Animation
     public let scores: Scores?
     public let lastDecision: Decision?
+    package let decisionCount: Int
     public let blocker: Blocker?
     public let canSay: Bool
     public let canHide: Bool

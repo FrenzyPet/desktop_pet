@@ -84,7 +84,11 @@ struct Brain {
     }
 
     let temperament: Temperament
-    private(set) var lastDecision: BehaviorSnapshot.Decision?
+    private(set) var lastDecision: BehaviorSnapshot.Decision? {
+        didSet { decisionCount += 1 }
+    }
+    /// Два одинаковых решения подряд по `lastDecision` не различить.
+    private(set) var decisionCount = 0
     private var remainingClips: Int?
     var readyToChoose: Bool { remainingClips == 0 }
     private var recent: Recent?
