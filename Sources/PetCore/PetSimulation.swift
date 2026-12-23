@@ -117,6 +117,7 @@ public struct PetSimulation {
     private var hasStarted = false
     public var canFeed: Bool { hasStarted && !isSuspended && motion.canFeed }
     public var canPet: Bool { hasStarted && !isSuspended && motion.canPet }
+    public var isHeld: Bool { !isSuspended && motion.animation == .pose(.held) }
     public var watchesBall: Bool { !isSuspended && motion.animation == .pose(.trackBall) }
     public var watchesCursor: Bool { !isSuspended && motion.watchesCursor }
 

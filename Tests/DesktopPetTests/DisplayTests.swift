@@ -210,6 +210,68 @@ func disconnectingReleasesWhateverIsInHand(ballInHand: Bool) throws {
 }
 
 @MainActor
+@Test(arguments: [false, true])
+func carryingSenecaOverTheEdgeMovesHimToThatDisplay(dropAtOnce: Bool) throws {
+    let desk = try Desk()
+    defer { desk.cleanUp() }
+    desk.launch()
+    let pet = desk.scene.pet
+    func expectPet(at x: CGFloat, _ y: CGFloat) {
+        #expect(abs(pet.position.x - x) < 0.01 && abs(pet.position.y - y) < 0.01)
+    }
+    // Держим за точку (6, 60) от лап.
+    try desk.send(.leftMouseDown, at: CGPoint(x: pet.position.x + 6, y: pet.position.y + 60))
+    try desk.send(.leftMouseDragged, at: CGPoint(x: 400, y: 600))
+    expectPet(at: 394, 540)
+    // Левее ноутбука, но ниже внешнего экрана: там экрана нет.
+    try desk.send(.leftMouseDragged, at: CGPoint(x: -100, y: 200))
+    #expect(desk.window?.frame == builtIn.frame && pet.frame.minX == 0)
+
+    // Точка (-100, 600) стола — это (1820, 200) на внешнем экране.
+    try desk.send(dropAtOnce ? .leftMouseUp : .leftMouseDragged, at: CGPoint(x: -100, y: 600))
+    #expect(desk.window?.frame == external.frame && desk.scene.playArea == externalArea)
+    #expect(desk.controller.simulation.isHeld != dropAtOnce)
+    #expect(try desk.store.load()?.display == "external")
+    expectPet(at: 1814, 140)
+    if !dropAtOnce {
+        // Дальше координаты события считаются уже от нового окна.
+        try desk.send(.leftMouseDragged, at: CGPoint(x: 1700, y: 300))
+        expectPet(at: 1694, 240)
+        try desk.send(.leftMouseUp, at: CGPoint(x: 1700, y: 300))
+    }
+    #expect(!desk.controller.simulation.isHeld && desk.controller.needsUpdate)
+    #expect(desk.window?.frame == external.frame)
+}
+
+@MainActor
+@Test func onlySenecaCrossesDisplaysAndNotAtTheTopEdge() throws {
+    let desk = try Desk()
+    defer { desk.cleanUp() }
+    let above = Display(
+        id: "above", name: "Сверху", frame: CGRect(x: 0, y: 982, width: 1920, height: 1080),
+        visibleFrame: CGRect(x: 0, y: 982, width: 1920, height: 1055))
+    desk.displays = [builtIn, above]
+    desk.launch()
+    let scene = desk.scene
+    scene.toggleBall()
+    let ball = try #require(scene.ball)
+    try desk.send(.leftMouseDown, at: ball.node.position)
+    try desk.send(.leftMouseDragged, at: CGPoint(x: 700, y: 1200))
+    #expect(ball.isHeld && desk.window?.frame == builtIn.frame)
+    #expect(builtInArea.contains(ball.node.frame))
+    try desk.send(.leftMouseUp, at: CGPoint(x: 700, y: 600))
+
+    let paws = scene.pet.position
+    try desk.send(.leftMouseDown, at: CGPoint(x: paws.x + 6, y: paws.y + 60))
+    try #require(desk.controller.simulation.isHeld)
+    try desk.send(.leftMouseDragged, at: CGPoint(x: 300, y: 982))
+    #expect(desk.window?.frame == builtIn.frame)
+    try desk.send(.leftMouseDragged, at: CGPoint(x: 300, y: 983))
+    #expect(desk.window?.frame == above.frame && desk.controller.simulation.isHeld)
+    #expect(try desk.store.load()?.display == "above")
+}
+
+@MainActor
 @Test func hiddenSenecaReturnsOnTheRemainingDisplay() throws {
     let desk = try Desk(display: "external")
     defer { desk.cleanUp() }

@@ -56,6 +56,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         }
         try pet.play(previewClip ?? "sit")
         scene = OverlayScene(pet: pet, fps: fps)
+        super.init()
+        scene.onCarry = { [weak self] point in self?.carryPet(to: point) }
         if let session, session.saved == nil {
             // До подтверждения нет ни отсчёта потребностей, ни автосохранения.
             firstLaunch = { try PetController(pet: pet, creatingIn: session.store, now: now) }
@@ -496,10 +498,20 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         return displays.first { $0.id == scene.controller?.display } ?? displays.first
     }
 
-    private func placeOverlay() {
+    /// Кота пронесли через край. Окно едет за курсором, захват продолжается.
+    private func carryPet(to point: CGPoint) {
+        // У верхней кромки экрана Y курсора равен maxY, CGRect.contains отнёс бы его к соседнему.
+        guard !NSMouseInRect(point, window.frame, false),
+            let next = displays().first(where: { NSMouseInRect(point, $0.frame, false) })
+        else { return }
+        scene.controller?.saveNow(display: next.id)
+        placeOverlay(carrying: true)
+    }
+
+    private func placeOverlay(carrying: Bool = false) {
         guard let screen = currentDisplay else { return }
-        // На новом экране прежние координаты захвата не годятся. Кот и мячик падают на пол.
-        if window.frame != screen.frame { scene.cancelMouseInteraction() }
+        // Окно уехало не вслед за рукой, поэтому кот и мячик из неё выпадают.
+        if !carrying, window.frame != screen.frame { scene.cancelMouseInteraction() }
         window.setFrame(screen.frame, display: true)
         let visible = screen.visibleFrame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
         if let controller = scene.controller {
@@ -521,6 +533,8 @@ final class OverlayScene: SKScene {
     let fps: Int
     let pet: PetSprite
     var controller: PetController?
+    /// Получает точку рабочего стола, пока кот в руке. Может перенести окно на другой экран.
+    var onCarry: ((CGPoint) -> Void)?
     private var firstUpdate = true
     private var receivedFrame = false
     private(set) var frameCheck: DispatchWorkItem?
@@ -659,6 +673,16 @@ final class OverlayScene: SKScene {
         return convertPoint(fromView: view.convert(event.locationInWindow, from: nil))
     }
 
+    /// Берём координаты рабочего стола: окно могло переехать уже после этого события.
+    private func dragPoint(_ event: NSEvent) -> CGPoint? {
+        guard let view, let window = view.window, event.window === window,
+            let point = event.cgEvent?.unflippedLocation
+        else { return localPoint(event) }
+        if controller?.simulation.isHeld == true { onCarry?(point) }
+        return convertPoint(
+            fromView: view.convert(window.convertPoint(fromScreen: point), from: nil))
+    }
+
     private enum MouseTarget { case ball, pet }
 
     private func target(at point: CGPoint) -> MouseTarget? {
@@ -690,7 +714,7 @@ final class OverlayScene: SKScene {
             }
             return
         case .leftMouseDragged:
-            if let point = localPoint(event) {
+            if let point = dragPoint(event) {
                 if let ball, ball.isHeld {
                     ball.drag(to: point, time: event.timestamp)
                     controller?.updateBallLook()
@@ -703,7 +727,7 @@ final class OverlayScene: SKScene {
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
             heldButtons.remove(event.buttonNumber)
             if event.type == .leftMouseUp {
-                endDrag(at: localPoint(event), time: event.timestamp)
+                endDrag(at: dragPoint(event), time: event.timestamp)
             }
         case .mouseMoved:
             // После системного перетаскивания монитор может пропустить mouseUp.
