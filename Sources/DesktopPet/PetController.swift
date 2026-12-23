@@ -34,6 +34,8 @@ final class PetController {
     private var purrPending = false
     private(set) var soundEnabled: Bool
     private(set) var bowlSoundEnabled: Bool
+    /// Остаётся и тогда, когда выбранный экран отключён: Сенека вернётся на него сам.
+    private(set) var display: String?
     private var store: PetStore?
     private var journal: Journal?
     private let now: () -> EventTime
@@ -126,6 +128,7 @@ final class PetController {
         let saved = session?.saved
         soundEnabled = saved?.soundEnabled ?? false
         bowlSoundEnabled = saved?.bowlSoundEnabled ?? false
+        display = saved?.display
         simulation = PetSimulation(
             facesLeft: pet.xScale < 0, saved: saved, sayings: SayingCatalog.lines,
             at: lastEvent.local, using: &rng)
@@ -165,8 +168,9 @@ final class PetController {
 
     func saveNow(
         dayShift: DayShift? = nil, soundEnabled: Bool? = nil, bowlSoundEnabled: Bool? = nil,
-        meowEnabled: Bool? = nil, sayingFrequency: SayingFrequency? = nil
+        meowEnabled: Bool? = nil, sayingFrequency: SayingFrequency? = nil, display: String? = nil
     ) {
+        if let display { self.display = display }
         if let sayingFrequency {
             send(.setSayingFrequency(sayingFrequency))
             if sayingFrequency == .off { dismissSaying() }
@@ -222,7 +226,7 @@ final class PetController {
             eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled,
             bowlSoundEnabled: bowlSoundEnabled, meowEnabled: simulation.meowEnabled,
             quietUntil: simulation.quietUntil, sayingFrequency: simulation.sayingFrequency,
-            journalEnabled: journalEnabled)
+            journalEnabled: journalEnabled, display: display)
     }
 
     private func save() {

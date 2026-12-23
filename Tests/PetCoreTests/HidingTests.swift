@@ -192,6 +192,10 @@ func callingToFoodReplacesHidingEvenOnTheWayOut(walking: Bool) throws {
         hiding: .init(left: -48, right: 848))
     #expect(game.send(wider) == [.position(x: 848, y: 0, facesLeft: false)])
     #expect(game.snapshot.animation == .pose(.hide))
+    // Так же и на экране поуже, если прежний отключили.
+    var narrower = game
+    #expect(narrower.send(area) == [.position(x: 648, y: 20, facesLeft: false)])
+    #expect(narrower.snapshot.animation == .pose(.hide))
     let dock = WorldEvent.place(
         facingLeft: 48...650, facingRight: 80...682, vertical: 0...400, center: 365,
         hiding: .init(left: -48))

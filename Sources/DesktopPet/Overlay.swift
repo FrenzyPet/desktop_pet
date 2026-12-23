@@ -22,6 +22,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
     private let loginItem: (any LoginItem)?
     private var firstLaunch: (() throws -> PetController)?
     var quit: () -> Void = { NSApp.terminate(nil) }
+    var displays: @MainActor () -> [Display] = Display.connected
     private var loadFailure: (url: URL, reason: PetStore.LoadError)?
     private var mouseMonitors: [Any] = []
 
@@ -200,7 +201,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         let login = loginItem.map { LoginPreference(item: $0) }
         let welcome = firstLaunch != nil
         let settings = SettingsView(
-            preview: preview, login: login, welcome: welcome,
+            preview: preview, displays: displays(), currentDisplay: currentDisplay?.id,
+            login: login, welcome: welcome,
             apply: { [weak self] in self?.applySettings(preview, login: login) },
             cancel: { [weak self] in self?.settingsPanel?.close() })
         let panel = makePanel(
@@ -232,7 +234,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             scene.controller?.saveNow(
                 dayShift: preview.dayShift, soundEnabled: preview.soundEnabled,
                 bowlSoundEnabled: preview.bowlSoundEnabled, meowEnabled: preview.meowEnabled,
-                sayingFrequency: preview.sayingFrequency)
+                sayingFrequency: preview.sayingFrequency, display: preview.display)
+            if preview.display != nil { placeOverlay() }
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {
                 host.rootView.portrait = scene.pet.portrait
             }
@@ -487,8 +490,16 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         placeOverlay()
     }
 
+    /// Пока выбранный экран отключён, Сенека живёт на основном.
+    private var currentDisplay: Display? {
+        let displays = displays()
+        return displays.first { $0.id == scene.controller?.display } ?? displays.first
+    }
+
     private func placeOverlay() {
-        guard let screen = NSScreen.screens.first else { return }
+        guard let screen = currentDisplay else { return }
+        // На новом экране прежние координаты захвата не годятся. Кот и мячик падают на пол.
+        if window.frame != screen.frame { scene.cancelMouseInteraction() }
         window.setFrame(screen.frame, display: true)
         let visible = screen.visibleFrame.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
         if let controller = scene.controller {
@@ -497,6 +508,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         } else {
             scene.pet.position = CGPoint(x: visible.midX, y: visible.minY)
         }
+        scene.updateMouseTarget()
         scene.requestFrame()
     }
 }
