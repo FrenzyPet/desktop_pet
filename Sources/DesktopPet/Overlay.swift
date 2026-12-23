@@ -441,7 +441,8 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         if notification.name == .NSSystemTimeZoneDidChange {
             NSTimeZone.resetSystemTimeZone()
         }
-        scene.controller?.systemDidWake()
+        let woke = notification.name == NSWorkspace.didWakeNotification
+        scene.controller?.systemDidWake(reason: woke ? "Mac проснулся" : "Изменилось время")
     }
 
     private func showOverlay() {

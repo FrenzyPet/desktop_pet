@@ -6,6 +6,8 @@ import PetCore
 struct Journal {
     static let daysKept = 30
     let directory: URL
+    /// Mac засыпает не сразу. Занятие, начатое в этот промежуток, растянулось бы на всю ночь.
+    var isPaused = false
     private var last: BehaviorSnapshot?
 
     init(directory: URL) { self.directory = directory }
@@ -14,7 +16,7 @@ struct Journal {
         _ snapshot: BehaviorSnapshot, status: PetStatus, after commands: [PetCommand],
         at time: LocalTime
     ) {
-        guard snapshot.blocker != .hidden, snapshot.blocker != .inactive else { return }
+        guard !isPaused, snapshot.blocker != .hidden, snapshot.blocker != .inactive else { return }
         // Решение, принятое до начала записи, к текущему занятию может не относиться.
         let decided = last.map { $0.decisionCount != snapshot.decisionCount } ?? false
         if decided || last?.occupation != snapshot.occupation {
@@ -57,18 +59,17 @@ struct Journal {
             try handle.seekToEnd()
             let line = ([stamp] + columns).joined(separator: "\t") + "\n"
             try handle.write(contentsOf: Data(line.utf8))
-            if isNewDay { try removeOldDays(at: time) }
+            if isNewDay { try removeOldDays() }
         } catch {
             NSLog("Не удалось записать журнал Сенеки: %@", String(describing: error))
         }
     }
 
-    private func removeOldDays(at time: LocalTime) throws {
-        let oldest = Self.stamp(
-            time.date.addingTimeInterval(-Double(Self.daysKept) * 24 * 3600), in: time.zone
-        ).prefix(10)
-        for name in try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        where name.wholeMatch(of: /\d{4}-\d{2}-\d{2}\.tsv/) != nil && name.prefix(10) < oldest {
+    /// Считаем файлы, а не дни: сбой часов не должен стереть собранную неделю.
+    private func removeOldDays() throws {
+        let days = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.wholeMatch(of: /\d{4}-\d{2}-\d{2}\.tsv/) != nil }
+        for name in days.sorted().dropLast(Self.daysKept) {
             try FileManager.default.removeItem(at: directory.appending(path: name))
         }
     }

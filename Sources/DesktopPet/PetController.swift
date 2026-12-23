@@ -130,6 +130,8 @@ final class PetController {
             facesLeft: pet.xScale < 0, saved: saved, sayings: SayingCatalog.lines,
             at: lastEvent.local, using: &rng)
         if saved?.journalEnabled == true { journal = store.map { Journal(directory: $0.journal) } }
+        // После сбоя строки о закрытии нет, разрыв виден только по запуску.
+        journal?.interrupt("Приложение запущено", at: lastEvent.local)
         if store != nil { scheduleAutosave() }
     }
 
@@ -147,8 +149,7 @@ final class PetController {
         pendingAutosave?.cancel()
         pendingAutosave = nil
         // Учитываем время с последнего события, даже если панель давно скрыта.
-        suspend()
-        journal?.interrupt("Приложение закрыто", at: lastEvent.local)
+        suspend(reason: "Приложение закрыто")
         save()
     }
 
@@ -413,11 +414,11 @@ final class PetController {
         send(.release)
     }
 
-    func suspend() {
+    func suspend(reason: String = "Сенека скрыт") {
         cancelSounds()
         let wasVisible = !simulation.isSuspended
         send(.suspend)
-        if wasVisible { journal?.interrupt("Сенека скрыт", at: lastEvent.local) }
+        if wasVisible { journal?.interrupt(reason, at: lastEvent.local) }
     }
 
     func resume() {
@@ -427,12 +428,15 @@ final class PetController {
     func systemWillSleep() {
         cancelSounds()
         journal?.interrupt("Mac засыпает", at: now().local)
+        journal?.isPaused = true
     }
 
-    func systemDidWake() {
+    /// Так же начинаем заново после перевода часов и смены пояса.
+    func systemDidWake(reason: String = "Mac проснулся") {
         cancelSounds()
         endStroke()
-        journal?.interrupt("Mac проснулся", at: now().local)
+        journal?.isPaused = false
+        journal?.interrupt(reason, at: now().local)
         send(.systemWake)
     }
 

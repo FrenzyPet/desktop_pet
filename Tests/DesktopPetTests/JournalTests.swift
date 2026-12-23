@@ -51,7 +51,6 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
     #expect(host.rootView.journal)
     #expect(try entries(in: store.journal) == [["Занятие", "Прогулка", "", ""] + needs])
     #expect(try store.load()?.journalEnabled == true)
-    controller.suspend()
     controller.terminate()
     overlay.behaviorPanel?.close()
 
@@ -62,21 +61,32 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
     next.showSaying()
     #expect(next.bubble != nil)
     next.systemWillSleep()
-    next.systemDidWake()
+    // Mac ещё не уснул, но новых строк до пробуждения быть не должно.
+    _ = next.currentStatus()
+    for name in [NSWorkspace.didWakeNotification, .NSSystemClockDidChange] {
+        restored.perform(
+            NSSelectorFromString("systemDidWake:"), with: NSNotification(name: name, object: nil))
+    }
+    next.suspend()
+    next.terminate()
+    // У скрытого кота выход ничего не добавляет.
     // Реплику выбирает случай, поэтому её текст не сверяем.
     let rows = try entries(in: store.journal).dropFirst().map {
         $0[0] == "Реплика" ? [$0[0]] : $0
     }
     #expect(
         rows == [
-            ["Перерыв", "Сенека скрыт"],
             ["Перерыв", "Приложение закрыто"],
+            ["Перерыв", "Приложение запущено"],
             ["Занятие", "Покой", "", ""] + needs,
             ["Занятие", "Кошачий быт", "Умыться · вручную", "Сравнение оценок пропущено"] + needs,
             ["Реплика"],
             ["Перерыв", "Mac засыпает"],
             ["Перерыв", "Mac проснулся"],
             ["Занятие", "Покой", "", ""] + needs,
+            ["Перерыв", "Изменилось время"],
+            ["Занятие", "Покой", "", ""] + needs,
+            ["Перерыв", "Сенека скрыт"],
         ])
     next.setJournal(false)
     let count = try entries(in: store.journal).count
@@ -142,7 +152,9 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
     let directory = files.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? files.removeItem(at: directory) }
     try files.createDirectory(at: directory, withIntermediateDirectories: true)
-    for name in ["2000-12-01.tsv", "2000-12-02.tsv", "2000-12-03.tsv", "1999-notes.tsv"] {
+    // Вместе с двумя новыми днями получится на один файл больше, чем храним.
+    let old = (1..<Journal.daysKept).map { String(format: "2000-11-%02d.tsv", $0) }
+    for name in old + ["1999-notes.tsv"] {
         try Data("было\n".utf8).write(to: directory.appending(path: name))
     }
     var journal = Journal(directory: directory)
@@ -154,9 +166,8 @@ private func entries(in directory: URL, day: String = "2001-01-01") throws -> [[
     journal.interrupt(
         "Сенека скрыт", at: LocalTime(date: noon.date.addingTimeInterval(9.5 * 3600), zone: moscow))
     #expect(
-        try files.contentsOfDirectory(atPath: directory.path).sorted() == [
-            "1999-notes.tsv", "2000-12-03.tsv", "2001-01-01.tsv", "2001-01-02.tsv",
-        ])
+        try files.contentsOfDirectory(atPath: directory.path).sorted()
+            == ["1999-notes.tsv"] + old.dropFirst() + ["2001-01-01.tsv", "2001-01-02.tsv"])
     #expect(try entries(in: directory).count == 2)
     #expect(
         try String(contentsOf: directory.appending(path: "2001-01-02.tsv"), encoding: .utf8)
