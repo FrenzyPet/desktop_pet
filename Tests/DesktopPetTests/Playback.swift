@@ -30,19 +30,26 @@ extension AnimationManifest {
 
 /// Проживает время за `PetController`: выполняет `play` и `schedule`, шлёт кадры движения
 /// и двигает условные часы. Окно и рендер не нужны, поэтому сутки проходят за секунду.
-/// Хозяин всё время рядом, но ничего не делает. Курсора на экране нет, поэтому Сенека
-/// не просит внимания и не подходит понаблюдать.
+/// Без `owner` хозяин всё время рядом, но ничего не делает, а курсора на экране нет.
+/// Тогда Сенека не просит внимания и не подходит понаблюдать.
 ///
 /// shortcut: конец тыгыдыка и начало моргания не подгоняем под текущий кадр, это доли секунды.
 /// Высоту мячика не считаем, она нужна только для бросков хозяина.
 struct Playback {
+    typealias Step = (
+        time: Double, animation: PetCommand.Animation, occupation: BehaviorSnapshot.Occupation
+    )
+
     static let width = 1440.0
     private static let frame = 1.0 / 60
 
     private let manifest: AnimationManifest
     private(set) var pet: PetSimulation
     private(set) var time: Double
-    private(set) var history: [(time: Double, animation: PetCommand.Animation)] = []
+    private(set) var history: [Step] = []
+    /// Сколько реплик прозвучало.
+    private(set) var sayings = 0
+    var owner: Owner?
 
     private var rng: SeededRandom
     private var lastEvent: Double
@@ -51,8 +58,9 @@ struct Playback {
     private var autosave: Double
 
     /// Время считаем в секундах от полудня, как в `EventTime` для тестов.
-    init(manifest: AnimationManifest, seed: UInt64, at time: Double = 0) {
+    init(manifest: AnimationManifest, seed: UInt64, at time: Double = 0, owner: Owner? = nil) {
         self.manifest = manifest
+        self.owner = owner
         self.time = time
         lastEvent = time
         autosave = time + 60
@@ -109,7 +117,9 @@ struct Playback {
         let elapsed = time - lastEvent
         lastEvent = time
         let commands = pet.handle(
-            event, elapsed: elapsed, userIdle: 0, ball: ball, at: Self.local(time), using: &rng)
+            event, elapsed: elapsed, userIdle: owner?.userIdle(at: time) ?? 0,
+            keyDownCount: owner?.keyDownCount(at: time) ?? 0, cursorX: owner?.cursorX(at: time),
+            ball: ball, at: Self.local(time), using: &rng)
         // Команда ниже может сменить режим.
         if case .frame = event { tick = (time + Self.frame, event) }
         for command in commands {
@@ -117,10 +127,11 @@ struct Playback {
             case .position(let x, _, let facesLeft):
                 petX = x
                 self.facesLeft = facesLeft
-            case .bowl, .say: break
+            case .bowl: break
+            case .say: sayings += 1
             case .ball(let action): apply(action)
             case .play(let animation):
-                history.append((time, animation))
+                history.append((time, animation, pet.behavior(localHour: 12).occupation))
                 clip = nil
                 if let next = manifest.clip(for: animation), !next.loop {
                     let ms = next.frames.reduce(0) { $0 + $1.ms }
