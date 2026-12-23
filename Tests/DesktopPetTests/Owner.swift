@@ -24,7 +24,8 @@ struct Owner {
     /// Время, как в `Playback`, считаем в секундах от полудня первого дня.
     init(seed: UInt64, days: Int) {
         rng = SeededRandom(seed: seed)
-        append(.away, at: -.infinity)
+        // С полуночи первого дня. Бесконечный простой ядро не считает уходом хозяина.
+        append(.away, at: -12 * 3600)
         for day in 0..<days {
             func hour(_ range: ClosedRange<Double>) -> Double {
                 (Double(day * 24 - 12) + Double.random(in: range, using: &rng)) * 3600

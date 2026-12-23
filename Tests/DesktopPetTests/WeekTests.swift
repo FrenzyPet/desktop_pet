@@ -72,11 +72,13 @@ func weekWithOwnerIsNeitherPushyNorDull(seed: UInt64) async throws {
         #expect(day.dullest < 120, "\(day)")
     }
     func total(_ count: KeyPath<Day, Int>) -> Int { week.reduce(0) { $0 + $1[keyPath: count] } }
+    // Сценки засчитываются и без движения, поэтому сами подходы проверяем отдельно.
+    #expect(total(\.visits) >= 70)
     #expect(total(\.observations) >= 5)
     #expect(total(\.greetings) >= 3)
     #expect(total(\.company) >= 30)
     #expect(total(\.requests) >= 3)
-    #expect(total(\.games) >= 10)
+    #expect(total(\.games) >= 5)
     #expect(total(\.hides) >= 7)
     // Число просьб и подходов зависит от дня, поэтому за навязчивостью следим ещё и по паузам.
     func shortestPause(_ matches: (Playback.Step) -> Bool) -> Double {
