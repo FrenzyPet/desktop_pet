@@ -105,9 +105,11 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             menu.addItem(
                 withTitle: "Настройки", action: #selector(showSettings), keyEquivalent: ","
             ).target = self
-            menu.addItem(
-                withTitle: "Отладка Сенеки", action: #selector(showBehavior), keyEquivalent: ""
-            ).target = self
+            #if !DISTRIBUTION  // в сборке для друга (`make dmg`) отладки нет
+                menu.addItem(
+                    withTitle: "Отладка Сенеки", action: #selector(showBehavior), keyEquivalent: ""
+                ).target = self
+            #endif
             menu.addItem(.separator())
         }
         menu.addItem(
@@ -255,32 +257,34 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
         settingsPanel?.close()
     }
 
-    @objc private func showBehavior() {
-        guard let controller = scene.controller else { return }
-        // Пока кот скрыт, без автосохранения могло не прийти ни одного события.
-        let snapshot = controller.currentBehavior()
-        if let behaviorPanel {
-            behaviorPanel.orderFrontRegardless()
-            return
-        }
-        let host = NSHostingController(
-            rootView: BehaviorView(
-                snapshot: snapshot, say: controller.showSaying, run: controller.startActivity,
-                journal: controller.journalEnabled))
-        if controller.canJournal {
-            host.rootView.setJournal = { [weak host] enabled in
-                controller.setJournal(enabled)
-                host?.rootView.journal = controller.journalEnabled
+    #if !DISTRIBUTION
+        @objc private func showBehavior() {
+            guard let controller = scene.controller else { return }
+            // Пока кот скрыт, без автосохранения могло не прийти ни одного события.
+            let snapshot = controller.currentBehavior()
+            if let behaviorPanel {
+                behaviorPanel.orderFrontRegardless()
+                return
             }
+            let host = NSHostingController(
+                rootView: BehaviorView(
+                    snapshot: snapshot, say: controller.showSaying, run: controller.startActivity,
+                    journal: controller.journalEnabled))
+            if controller.canJournal {
+                host.rootView.setJournal = { [weak host] enabled in
+                    controller.setJournal(enabled)
+                    host?.rootView.journal = controller.journalEnabled
+                }
+            }
+            let panel = makePanel(title: "Отладка Сенеки", host: host)
+            behaviorPanel = panel
+            controller.onBehaviorChange = { [weak host] snapshot in
+                guard let host, host.rootView.snapshot != snapshot else { return }
+                host.rootView.snapshot = snapshot
+            }
+            panel.orderFrontRegardless()
         }
-        let panel = makePanel(title: "Отладка Сенеки", host: host)
-        behaviorPanel = panel
-        controller.onBehaviorChange = { [weak host] snapshot in
-            guard let host, host.rootView.snapshot != snapshot else { return }
-            host.rootView.snapshot = snapshot
-        }
-        panel.orderFrontRegardless()
-    }
+    #endif
 
     private func makePanel(title: String, host: NSViewController) -> NSPanel {
         host.view.setFrameSize(host.view.fittingSize)
