@@ -1,6 +1,6 @@
 .PHONY: build run app dmg test format clean
 
-APP := dist/DesktopPet.app
+APP := dist/Seneca.app
 APP_BUILD := .build
 
 build:
@@ -50,4 +50,4 @@ format:
 
 clean:
 	swift package clean
-	rm -rf dist/DesktopPet.app
+	rm -rf dist/Seneca.app
