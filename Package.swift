@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "DesktopPet",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("27.0")],
     targets: [
         // Чистая логика питомца: без AppKit/SpriteKit, полностью тестируемая.
         .target(name: "PetCore"),

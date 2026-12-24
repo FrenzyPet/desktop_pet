@@ -11,12 +11,9 @@ permissions:
 
 jobs:
   test:
-    # Минимальная система проекта.
-    runs-on: macos-15
+    # Минимальная система проекта: под этой меткой GitHub держит macOS 27.
+    runs-on: xcode-27
     timeout-minutes: 20
-    env:
-      # По умолчанию здесь стоит старый Xcode 16.
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - run: swift --version
