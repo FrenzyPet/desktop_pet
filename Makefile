@@ -1,4 +1,4 @@
-.PHONY: build run app test format clean
+.PHONY: build run app zip test format clean
 
 APP := dist/DesktopPet.app
 
@@ -19,6 +19,15 @@ app:
 	codesign --verify --strict "$(APP)"
 	# Обновляем дату пакета, чтобы macOS перечитала иконку при повторной сборке.
 	touch "$(APP)"
+
+# Архив для друга. Собираем в новой папке: в dist могли остаться ресурсы, удалённые из проекта.
+# Расширенные атрибуты не берём, чтобы распаковка не добавила в пакет файлы `._*`.
+zip:
+	mkdir -p dist
+	dir=$$(mktemp -d) && $(MAKE) app APP="$$dir/DesktopPet.app" && \
+	version=$$(plutil -extract CFBundleShortVersionString raw Packaging/Info.plist) && \
+	ditto -c -k --keepParent --norsrc --noextattr --noqtn \
+		"$$dir/DesktopPet.app" "dist/DesktopPet-$$version.zip"
 
 # Без полного Xcode SwiftPM не находит макро-плагин Swift Testing сам — подсказываем путь.
 TESTING_PLUGINS := $(shell xcode-select -p)/usr/lib/swift/host/plugins/testing
