@@ -14,8 +14,11 @@ app:
 	cp Packaging/Info.plist "$(APP)/Contents/"
 	install -m 755 .build/release/DesktopPet "$(APP)/Contents/MacOS/"
 	ditto .build/release/DesktopPet_DesktopPet.bundle "$(APP)/Contents/Resources/DesktopPet_DesktopPet.bundle"
+	cp Packaging/AppIcon.icns "$(APP)/Contents/Resources/"
 	codesign --force --sign - "$(APP)"
 	codesign --verify --strict "$(APP)"
+	# Обновляем дату пакета, чтобы macOS перечитала иконку при повторной сборке.
+	touch "$(APP)"
 
 # Без полного Xcode SwiftPM не находит макро-плагин Swift Testing сам — подсказываем путь.
 TESTING_PLUGINS := $(shell xcode-select -p)/usr/lib/swift/host/plugins/testing

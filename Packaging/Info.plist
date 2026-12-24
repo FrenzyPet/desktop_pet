@@ -4,6 +4,8 @@
 <dict>
     <key>CFBundleExecutable</key>
     <string>DesktopPet</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>CFBundleIdentifier</key>
     <string>com.github.FrenzyPet.DesktopPet</string>
     <key>CFBundleName</key>
