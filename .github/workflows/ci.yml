@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -29,4 +29,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift --version
-      - run: make test ARGS="--filter ${{ matrix.target }}"
+      # Если фильтр ничего не нашёл, swift test завершается успешно, поэтому проверяем число тестов.
+      - run: |
+          set -o pipefail
+          make test ARGS="--filter ${{ matrix.target }}" | tee test.log
+          grep -Eq 'Test run with [1-9]' test.log
