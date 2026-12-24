@@ -17,6 +17,8 @@ app:
 	cp Packaging/AppIcon.icns "$(APP)/Contents/Resources/"
 	codesign --force --sign - "$(APP)"
 	codesign --verify --strict "$(APP)"
+	# Обновляем дату пакета, чтобы macOS перечитала иконку при повторной сборке.
+	touch "$(APP)"
 
 # Без полного Xcode SwiftPM не находит макро-плагин Swift Testing сам — подсказываем путь.
 TESTING_PLUGINS := $(shell xcode-select -p)/usr/lib/swift/host/plugins/testing
