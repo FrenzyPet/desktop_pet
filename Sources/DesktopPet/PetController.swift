@@ -132,7 +132,10 @@ final class PetController {
         simulation = PetSimulation(
             facesLeft: pet.xScale < 0, saved: saved, sayings: SayingCatalog.lines,
             at: lastEvent.local, using: &rng)
-        if saved?.journalEnabled == true { journal = store.map { Journal(directory: $0.journal) } }
+        journalEnabled = saved?.journalEnabled == true
+        #if !DISTRIBUTION  // без отладки журнал не выключить, поэтому не пишем, но выбор храним
+            if journalEnabled { journal = store.map { Journal(directory: $0.journal) } }
+        #endif
         // После сбоя строки о закрытии нет, разрыв виден только по запуску.
         journal?.interrupt("Приложение запущено", at: lastEvent.local)
         if store != nil { scheduleAutosave() }
@@ -202,12 +205,13 @@ final class PetController {
         save()
     }
 
-    var journalEnabled: Bool { journal != nil }
+    private(set) var journalEnabled = false
     /// Без сохранения выбор не пережил бы перезапуск.
     var canJournal: Bool { store != nil }
 
     func setJournal(_ enabled: Bool) {
         journal?.interrupt("Журнал выключен", at: now().local)
+        journalEnabled = enabled
         journal = enabled ? store.map { Journal(directory: $0.journal) } : nil
         // Первой строкой записываем текущее занятие.
         send(.status)

@@ -10,11 +10,21 @@ do {
     let defaults = UserDefaults.standard
     let store = PetStore(
         url: URL.applicationSupportDirectory.appending(path: "DesktopPet/state.json"))
+    let previewClip = defaults.string(forKey: "OverlayClip")
+    let fps = defaults.integer(forKey: "OverlayFPS")
+    // Предпросмотр и замеры сохранение не трогают, их можно запускать рядом с Сенекой.
+    if previewClip == nil, fps <= 0, !store.lock() {
+        let alert = NSAlert()
+        alert.messageText = "Сенека уже здесь"
+        alert.informativeText = "Чтобы открыть эту копию, сначала закрой другую через 🐾 → «Выйти»."
+        app.activate()
+        alert.runModal()
+        exit(EXIT_SUCCESS)
+    }
     overlay = try Overlay(
         store: store,
         loginItem: Bundle.main.bundleURL.pathExtension == "app" ? SMAppService.mainApp : nil,
-        previewClip: defaults.string(forKey: "OverlayClip"),
-        fps: defaults.integer(forKey: "OverlayFPS"), coat: defaults.string(forKey: "OverlayCoat"),
+        previewClip: previewClip, fps: fps, coat: defaults.string(forKey: "OverlayCoat"),
         eyes: defaults.string(forKey: "OverlayEyes"), flip: defaults.bool(forKey: "OverlayFlip"),
         previewMood: defaults.string(forKey: "OverlayMood").flatMap(Mood.init(rawValue:)))
 } catch {
