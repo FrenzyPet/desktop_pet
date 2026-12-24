@@ -14,6 +14,7 @@ app:
 	cp Packaging/Info.plist "$(APP)/Contents/"
 	install -m 755 .build/release/DesktopPet "$(APP)/Contents/MacOS/"
 	ditto .build/release/DesktopPet_DesktopPet.bundle "$(APP)/Contents/Resources/DesktopPet_DesktopPet.bundle"
+	cp Packaging/AppIcon.icns "$(APP)/Contents/Resources/"
 	codesign --force --sign - "$(APP)"
 	codesign --verify --strict "$(APP)"
 
