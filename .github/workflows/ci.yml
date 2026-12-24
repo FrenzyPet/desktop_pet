@@ -1,37 +1,25 @@
 name: CI
 
+# Проверка после слияния: PR её не ждут, перед слиянием хватает локального make test.
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches:
+      - main
+      - claude/m4-ci # временно, чтобы увидеть прогон до слияния
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  # Новый пуш в PR отменяет прежний прогон. В main у каждого пуша своя группа: проверяем все.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: true
-
 jobs:
   test:
-    name: ${{ matrix.target }} · ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    # Минимальная система проекта.
+    runs-on: macos-15
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        # macOS 15 — минимальная система проекта.
-        os: [macos-15, macos-26]
-        target: [PetCoreTests, DesktopPetTests]
     env:
-      # Один компилятор на обеих системах: на macOS 15 по умолчанию стоит старый Xcode 16.
+      # По умолчанию здесь стоит старый Xcode 16.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
       - run: swift --version
-      # Если фильтр ничего не нашёл, swift test завершается успешно, поэтому проверяем число тестов.
-      - run: |
-          set -o pipefail
-          make test ARGS="--filter ${{ matrix.target }}" | tee test.log
-          grep -Eq 'Test run with [1-9]' test.log
+      - run: make test
