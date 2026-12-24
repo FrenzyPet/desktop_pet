@@ -1,0 +1,23 @@
+name: CI
+
+# Проверка после слияния: PR её не ждут, перед слиянием хватает локального make test.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Минимальная система проекта.
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      # По умолчанию здесь стоит старый Xcode 16.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift --version
+      - run: make test
