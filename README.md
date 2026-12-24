@@ -22,7 +22,7 @@
 
 ## Запуск
 
-Нужен macOS 15+ и Swift 6 (хватает Command Line Tools, полный Xcode не обязателен).
+Нужен Mac на Apple Silicon с macOS 27 или новее и Swift 6 (хватает Command Line Tools, полный Xcode не обязателен).
 
 ```bash
 make run     # собрать и запустить
