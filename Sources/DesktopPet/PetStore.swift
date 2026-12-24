@@ -22,6 +22,17 @@ struct PetStore {
         let saved: PetState?
     }
 
+    /// Не даёт двум копиям приложения перезаписывать сохранение друг друга. Блокируем отдельный файл:
+    /// `state.json` при каждой записи подменяется новым. Файл не закрываем, блокировку снимет система
+    /// при завершении процесса, даже аварийном. Другие ошибки запуску не мешают.
+    func lock() -> Bool {
+        let directory = url.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let path = directory.appending(path: "state.lock").path
+        return Darwin.open(path, O_CREAT | O_RDONLY | O_EXLOCK | O_NONBLOCK, 0o600) >= 0
+            || errno != EWOULDBLOCK
+    }
+
     // Спрайт и симуляция должны стартовать из одного снимка.
     func open() throws(LoadError) -> Session {
         do {

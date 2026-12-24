@@ -1,4 +1,4 @@
-# Desktop Pet
+# Seneca
 
 Настольный питомец-тамагочи для macOS. Питомца зовут **Сенека** — это кот-мудрец породы мейн-кун.
 Он живёт поверх рабочего стола, созерцает, наблюдает за тобой, иногда срывается в охоту на курсор,
@@ -26,13 +26,13 @@
 
 ```bash
 make run     # собрать и запустить
-make app     # собрать dist/DesktopPet.app с локальной подписью ad-hoc
-make zip     # собрать приложение и упаковать в dist/DesktopPet-<версия>.zip
+make app     # собрать dist/Seneca.app с локальной подписью ad-hoc
+make dmg     # собрать установщик для друга dist/Seneca-<версия>.dmg
 make test    # тесты ядра и оболочки
 make format  # отформатировать код
 ```
 
-После `make app` приложение можно открыть из Finder или командой `open dist/DesktopPet.app`.
+После `make app` приложение можно открыть из Finder или командой `open dist/Seneca.app`.
 В Dock иконки нет. При первом запуске откроется окно «Знакомьтесь, Сенека».
 Выбери окрас, глаза и размер и нажми «Познакомиться». Приложение запомнит выбор.
 Сенека выйдет из-за края экрана, сядет и осмотрится. Если уже ночь, он тут же
@@ -43,7 +43,7 @@ make format  # отформатировать код
 после входа, включи «Запускать Сенеку при входе в macOS» перед знакомством.
 Позже переключатель можно включить или выключить через 🐾 → «Настройки» → «Применить».
 Если macOS требует разрешения, нажми «Настройки macOS…» в этом же окне.
-Автозапуск доступен в собранном `DesktopPet.app`. При запуске через `make run`
+Автозапуск доступен в собранном приложении. При запуске через `make run`
 переключатель скрыт.
 
 Если во время примерки появился файл сохранения, приложение оставит его нетронутым
@@ -263,10 +263,16 @@ make format  # отформатировать код
 ### Журнал занятий
 
 Чтобы разобраться, чем Сенека занимался весь день, выбери 🐾 → «Отладка Сенеки»
-и включи «Вести журнал занятий». Приложение будет записывать занятия, причины выбора,
-три шкалы, просьбы и реплики в `~/Library/Application Support/DesktopPet/journal/`, по файлу на день.
+и включи «Вести журнал занятий». Этот пункт есть только в `make run` и `make app`.
+Приложение будет записывать занятия, причины выбора, три шкалы, просьбы и реплики в `~/Library/Application Support/DesktopPet/journal/`, по файлу на день.
 Хранятся 30 последних файлов, записи никуда не отправляются. Названия приложений и нажатия клавиш
 в журнал не попадают.
+
+### Если Сенека уже запущен
+
+Две копии приложения не работают одновременно, чтобы не испортить общее сохранение. Вторая покажет
+«Сенека уже здесь» и закроется. Чтобы открыть именно её, сначала выйди из первой через 🐾 → «Выйти».
+Предпросмотр клипов и замеры можно запускать рядом с Сенекой.
 
 ### Если сохранение отключено
 
@@ -275,7 +281,7 @@ make format  # отформатировать код
 До перезапуска изменения не записываются даже при выходе. Исходный файл остаётся целым.
 
 - Если формат устарел или файл создала более новая версия приложения, открой его
-  в совместимой версии Desktop Pet. Сохранения версии 1 без настроек внешности работают как раньше.
+  в совместимой версии Seneca. Сохранения версии 1 без настроек внешности работают как раньше.
 - Если файл не читается, проверь доступ к нему. Если он повреждён, можно восстановить
   его из своей резервной копии после выхода из приложения.
 - Чтобы начать заново, покажи файл в Finder, выйди через 🐾 и переименуй `state.json`,
@@ -475,15 +481,17 @@ make format  # отформатировать код
 Между запусками выходи через 🐾, чтобы сразу сохранить выбор.
 
 ```bash
-open dist/DesktopPet.app --args -OverlayCoat silver -OverlayEyes green
-open dist/DesktopPet.app --args -OverlayEyes amber  # окрас останется серебристым
-open dist/DesktopPet.app                           # серебристый с янтарными глазами
+open dist/Seneca.app --args -OverlayCoat silver -OverlayEyes green
+open dist/Seneca.app --args -OverlayEyes amber  # окрас останется серебристым
+open dist/Seneca.app                           # серебристый с янтарными глазами
 ```
 
 Для примерки без сохранения добавь `-OverlayClip sit`. Предпросмотр клипов и замеры
 с положительным `-OverlayFPS` используют только флаги и базовые цвета палитры.
 
 ### Отладка поведения
+
+Отладка есть в `make run` и `make app`. В установщик из `make dmg` она не попадает.
 
 Открой 🐾 → «Отладка Сенеки». Плавающее окно можно оставить открытым, пока наблюдаешь
 за котом. Сверху видны занятие и текущий шаг. Например, по пути к миске Сенека идёт,
@@ -513,9 +521,9 @@ open dist/DesktopPet.app                           # серебристый с �
 Покормить его можно как обычно, в обеденный перерыв он получит полную порцию.
 
 ```bash
-open dist/DesktopPet.app --args -OverlayWalkTo 0      # до левого края
-open dist/DesktopPet.app --args -OverlayWalkTo 900    # до точки
-open dist/DesktopPet.app --args -OverlayWalkTo 10000  # до правого края
+open dist/Seneca.app --args -OverlayWalkTo 0      # до левого края
+open dist/Seneca.app --args -OverlayWalkTo 900    # до точки
+open dist/Seneca.app --args -OverlayWalkTo 10000  # до правого края
 ```
 
 Для прогулки направление выбирается по цели. Предпросмотр `-OverlayClip` и замеры
@@ -532,33 +540,33 @@ open dist/DesktopPet.app --args -OverlayWalkTo 10000  # до правого кр
 этот флаг игнорируется. Предпросмотр не меняет сохранение.
 
 ```bash
-open dist/DesktopPet.app --args -OverlayClip sit -OverlayMood hungry
-open dist/DesktopPet.app --args -OverlayClip walk -OverlayMood sleepy
-open dist/DesktopPet.app --args -OverlayClip blink       # моргнуть
-open dist/DesktopPet.app --args -OverlayClip tailTwitch  # дёрнуть кончиком хвоста
-open dist/DesktopPet.app --args -OverlayClip earTwitch   # дёрнуть одним ухом
-open dist/DesktopPet.app --args -OverlayClip hungry_stare  # молча попросить еды
-open dist/DesktopPet.app --args -OverlayClip bowlTap -OverlayMood hungry  # постучать по миске
-open dist/DesktopPet.app --args -OverlayClip bowlMeow -OverlayMood hungry  # попросить обед (без звука)
-open dist/DesktopPet.app --args -OverlayClip aloof       # обиженно отвернуться
-open dist/DesktopPet.app --args -OverlayClip walk        # шагать на месте
-open dist/DesktopPet.app --args -OverlayClip eat         # еда и облизывание без миски
-open dist/DesktopPet.app --args -OverlayClip purr        # зажмуриться и замурчать
-open dist/DesktopPet.app --args -OverlayClip curlUp      # свернуться клубком
-open dist/DesktopPet.app --args -OverlayClip sleep       # дышать во сне
-open dist/DesktopPet.app --args -OverlayClip wakeUp      # проснуться и сесть
-open dist/DesktopPet.app --args -OverlayClip yawn        # зевнуть
-open dist/DesktopPet.app --args -OverlayClip stretch     # потянуться
-open dist/DesktopPet.app --args -OverlayClip wash        # умыться лапкой
-open dist/DesktopPet.app --args -OverlayClip scratch     # почесать за ухом
-open dist/DesktopPet.app --args -OverlayClip run         # бежать на месте
-open dist/DesktopPet.app --args -OverlayClip sulk        # обидеться на побудку
-open dist/DesktopPet.app --args -OverlayClip held        # свесить лапы
-open dist/DesktopPet.app --args -OverlayClip fall        # поза в полёте
-open dist/DesktopPet.app --args -OverlayClip land        # приземлиться
-open dist/DesktopPet.app --args -OverlayClip lieDown     # лечь буханкой
-open dist/DesktopPet.app --args -OverlayClip sitUp       # подняться
-open dist/DesktopPet.app --args -OverlayClip loaf -OverlayFlip YES  # отразить буханку
+open dist/Seneca.app --args -OverlayClip sit -OverlayMood hungry
+open dist/Seneca.app --args -OverlayClip walk -OverlayMood sleepy
+open dist/Seneca.app --args -OverlayClip blink       # моргнуть
+open dist/Seneca.app --args -OverlayClip tailTwitch  # дёрнуть кончиком хвоста
+open dist/Seneca.app --args -OverlayClip earTwitch   # дёрнуть одним ухом
+open dist/Seneca.app --args -OverlayClip hungry_stare  # молча попросить еды
+open dist/Seneca.app --args -OverlayClip bowlTap -OverlayMood hungry  # постучать по миске
+open dist/Seneca.app --args -OverlayClip bowlMeow -OverlayMood hungry  # попросить обед (без звука)
+open dist/Seneca.app --args -OverlayClip aloof       # обиженно отвернуться
+open dist/Seneca.app --args -OverlayClip walk        # шагать на месте
+open dist/Seneca.app --args -OverlayClip eat         # еда и облизывание без миски
+open dist/Seneca.app --args -OverlayClip purr        # зажмуриться и замурчать
+open dist/Seneca.app --args -OverlayClip curlUp      # свернуться клубком
+open dist/Seneca.app --args -OverlayClip sleep       # дышать во сне
+open dist/Seneca.app --args -OverlayClip wakeUp      # проснуться и сесть
+open dist/Seneca.app --args -OverlayClip yawn        # зевнуть
+open dist/Seneca.app --args -OverlayClip stretch     # потянуться
+open dist/Seneca.app --args -OverlayClip wash        # умыться лапкой
+open dist/Seneca.app --args -OverlayClip scratch     # почесать за ухом
+open dist/Seneca.app --args -OverlayClip run         # бежать на месте
+open dist/Seneca.app --args -OverlayClip sulk        # обидеться на побудку
+open dist/Seneca.app --args -OverlayClip held        # свесить лапы
+open dist/Seneca.app --args -OverlayClip fall        # поза в полёте
+open dist/Seneca.app --args -OverlayClip land        # приземлиться
+open dist/Seneca.app --args -OverlayClip lieDown     # лечь буханкой
+open dist/Seneca.app --args -OverlayClip sitUp       # подняться
+open dist/Seneca.app --args -OverlayClip loaf -OverlayFlip YES  # отразить буханку
 ```
 
 Без `-OverlayFPS` или при значении ≤ 0 SpriteKit встаёт на паузу, когда картинка неподвижна.
@@ -567,8 +575,8 @@ open dist/DesktopPet.app --args -OverlayClip loaf -OverlayFlip YES  # отраз
 движение вдоль экрана.
 
 ```bash
-open dist/DesktopPet.app --args -OverlayFPS 15  # неподвижный кот
-open dist/DesktopPet.app --args -OverlayFPS 60  # тестовое движение
+open dist/Seneca.app --args -OverlayFPS 15  # неподвижный кот
+open dist/Seneca.app --args -OverlayFPS 60  # тестовое движение
 ```
 
 ## Структура

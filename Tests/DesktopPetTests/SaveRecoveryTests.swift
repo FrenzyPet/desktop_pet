@@ -162,3 +162,16 @@ func invalidSaveExplainsTheProblemAndSurvivesQuit(json: String, message: String)
     restored.applicationWillTerminate(quit)
     #expect(try Data(contentsOf: backup) == original)
 }
+
+@Test func onlyOneCopyOwnsTheSave() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = PetStore(url: directory.appending(path: "state.json"))
+    // До знакомства папки ещё нет.
+    #expect(store.lock())
+    #expect(!store.lock())
+    // Запись подменяет файл сохранения, но блокировку не снимает.
+    try store.save(PetState(sleep: SleepCycle(needs: Needs()), savedAt: .now))
+    #expect(!store.lock())
+    #expect(PetStore(url: directory.appending(path: "other/state.json")).lock())
+}
