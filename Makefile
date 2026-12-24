@@ -22,14 +22,15 @@ app:
 	touch "$(APP)"
 
 # Установщик для друга, без отладки. Собираем в новой папке: в dist могли остаться ресурсы,
-# удалённые из проекта. Каталог сборки свой, чтобы флаг не сбрасывал кэш `make app`.
+# удалённые из проекта. Каталог сборки свой, чтобы флаги не сбрасывали кэш `make app`.
+# `-S` убирает из программы отладочную карту с путями к исходникам на этом Mac.
 # shortcut: hdiutil устарел, но `diskutil image create from` теряет .DS_Store с раскладкой окна.
 # Когда hdiutil уберут из macOS, копировать файлы в пустой образ из `diskutil image create blank`.
 dmg:
 	mkdir -p dist
-	dir=$$(mktemp -d) && chmod 755 "$$dir" && \
+	dir=$$(mktemp -d) && trap 'rm -rf "$$dir"' EXIT && chmod 755 "$$dir" && \
 	$(MAKE) app APP="$$dir/Seneca.app" APP_BUILD=.build/distribution \
-		APP_FLAGS="-Xswiftc -DDISTRIBUTION" && \
+		APP_FLAGS="-Xswiftc -DDISTRIBUTION -Xlinker -S" && \
 	ln -s /Applications "$$dir/Программы" && \
 	mkdir "$$dir/.background" && cp Packaging/dmg/background.tiff "$$dir/.background/" && \
 	cp Packaging/dmg/DS_Store "$$dir/.DS_Store" && \
