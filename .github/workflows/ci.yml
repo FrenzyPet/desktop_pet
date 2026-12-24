@@ -3,9 +3,7 @@ name: CI
 # Проверка после слияния: PR её не ждут, перед слиянием хватает локального make test.
 on:
   push:
-    branches:
-      - main
-      - claude/m4-ci # временно, чтобы увидеть прогон до слияния
+    branches: [main]
   workflow_dispatch:
 
 permissions:
