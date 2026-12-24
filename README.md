@@ -27,6 +27,7 @@
 ```bash
 make run     # собрать и запустить
 make app     # собрать dist/DesktopPet.app с локальной подписью ad-hoc
+make zip     # собрать приложение и упаковать в dist/DesktopPet-<версия>.zip
 make test    # тесты ядра и оболочки
 make format  # отформатировать код
 ```
