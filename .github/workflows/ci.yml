@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.target }} · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS 15 — минимальная система проекта.
+        os: [macos-15, macos-26]
+        target: [PetCoreTests, DesktopPetTests]
+    env:
+      # Один компилятор на обеих системах: на macOS 15 по умолчанию стоит старый Xcode 16.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift --version
+      - run: make test ARGS="--filter ${{ matrix.target }}"
