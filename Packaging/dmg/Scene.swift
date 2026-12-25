@@ -157,24 +157,29 @@ func draw(scale: Int) throws {
                 box(x+dx,y+2,6,2,0xFFBB75)
             }
         }
-        // Окошко-сердечко под коньком.
-        glow(x,112,32,0xFF9044,0.65)
-        for (i,row) in ["0110110","1111111","1111111","0111110","0011100","0001000"].enumerated() {
-            for (j,pixel) in row.enumerated() where pixel == "1" {
-                box(x-14+j*4,102+i*4,4,4,i<3 ? 0xFFF4BB : 0xFFCD76)
+        // Круглое окошко под коньком. Центральные ряд и столбец образуют переплёт.
+        glow(x,114,26,0xFF9044,0.45)
+        for dy in -5...5 {
+            for dx in -5...5 {
+                let radiusSquared = dx*dx + dy*dy
+                guard radiusSquared <= 30 else { continue }
+                let frame = radiusSquared > 20 || dx == 0 || dy == 0
+                let glass = dy < 0 ? 0xFFF4BB : 0xFFCD76
+                box(x+dx*2-1,113+dy*2,2,2,frame ? 0x502E39 : glass)
             }
         }
         // Свет из двери падает на порог и на подпись ярлыка.
-        box(x-66,130,132,116,0x452837)
-        box(x-64,132,128,114,0xC27753)
-        box(x-60,136,120,110,0xFFB55F)
-        glow(x,198,84,0xFFF1A9,1)
+        box(x-62,138,124,108,0x452837)
+        box(x-60,140,120,106,0xC27753)
+        box(x-56,144,112,92,0xFFB55F)
+        glow(x,194,74,0xFFF1A9,1)
+        box(x-56,236,112,6,0xE99958)
         box(x-80,242,160,6,0x4A2D40)
-        box(x-64,242,128,4,0xFFD58D)
-        box(x-86,248,26,4,0x43354F,0.35)
-        box(x+60,248,26,4,0x43354F,0.35)
+        box(x-60,242,120,4,0xFFD58D)
+        box(x-86,248,30,4,0x43354F,0.35)
+        box(x+56,248,30,4,0x43354F,0.35)
         for i in 0..<12 {
-            box(x-60-i*2,246+i*4,120+i*4,4,0xFFDB94,Double(12-i)/16)
+            box(x-56-i*2,246+i*4,112+i*4,4,0xFFDB94,Double(12-i)/16)
         }
     }
     home(512)
