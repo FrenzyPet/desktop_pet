@@ -61,13 +61,13 @@ func draw(scale: Int) throws {
         if abs(x-320)<170 && y<112 || abs(x-562)<30 && y<90 {continue}
         box(x,y,2,2,0xFDEBCA,0.20+0.12*Double(rand(5)))
     }
-    for (x,y) in [(42,94),(130,36),(105,119),(478,38),(590,115),(202,143),(426,126)] {
+    for (x,y) in [(42,94),(130,36),(105,119),(478,38),(610,110),(202,143),(404,134)] {
         star(x,y,1,0xFFE4AD)
     }
-    glow(561,52,54,0xFFF0AD,0.12)
+    glow(567,44,54,0xFFF0AD,0.12)
     for y in -9...9 {for x in -9...9 {
         if x*x+y*y <= 82 && (x-4)*(x-4)+(y+3)*(y+3)>76 {
-            box(560+x*2,52+y*2,2,2,0xFFE3A7)
+            box(566+x*2,44+y*2,2,2,0xFFE3A7)
         }
     }}
     func wisp(_ x:Int,_ y:Int,_ w:Int,_ hex:Int,_ opacity:Double) {
@@ -77,7 +77,7 @@ func draw(scale: Int) throws {
         box(x-18,y+4,w/2,2,hex,opacity)
     }
     wisp(-22,64,114,0x8792C1,0.20); wisp(92,70,34,0x8792C1,0.14)
-    wisp(524,92,76,0x8591C3,0.18); wisp(596,88,84,0x8591C3,0.22)
+    wisp(586,88,84,0x8591C3,0.22)
     wisp(8,132,90,0xC0ACC8,0.17); wisp(404,162,94,0xCAB4D6,0.14)
     // Дальние крыши и окна.
     for layer in 0...1 {
@@ -119,7 +119,7 @@ func draw(scale: Int) throws {
             }
         }
     }
-    house(-18,186,78,26); house(580,190,84,610)
+    house(-18,186,78,26); house(600,190,84,622)
     // Светлый подоконник.
     gradient(234,360,0xC4CADB,0x9EABC7)
     box(0,232,640,2,0x222744)
@@ -133,6 +133,51 @@ func draw(scale: Int) throws {
         if abs(x-128)<60 || abs(x-512)<60 {continue}
         box(x,y,rand(12)*2+4,2,0xFDF3E1,0.24)
     }
+    // Дом вокруг ярлыка «Программы». Центр проёма задан раскладкой Finder в DS_Store.
+    func home(_ x: Int) {
+        // Труба и деревянный фасад.
+        box(x+44,84,18,38,0x38283F)
+        box(x+48,88,10,26,0x8B5051)
+        box(x+42,80,22,8,0x38283F)
+        box(x+44,80,18,4,0xCE7260)
+        box(x-78,132,156,114,0x302339)
+        for i in 0..<12 {
+            let half = min(74, 24+i*18)
+            box(x-half,96+i*12,2*half,12,0x613947)
+            box(x-half,98+i*12,2*half,8,0x915053)
+            box(x-half,98+i*12,2*half,2,0xB96556)
+        }
+        // Два ската с подсвеченной кромкой.
+        for i in 0..<15 {
+            let y = 76+i*4
+            for dx in [-6-i*6, i*6] {
+                box(x+dx,y,6,18,0x302339)
+                box(x+dx,y+2,6,12,0x9E4851)
+                box(x+dx,y+2,6,8,0xE97658)
+                box(x+dx,y+2,6,2,0xFFBB75)
+            }
+        }
+        // Окошко-сердечко под коньком.
+        glow(x,112,32,0xFF9044,0.65)
+        for (i,row) in ["0110110","1111111","1111111","0111110","0011100","0001000"].enumerated() {
+            for (j,pixel) in row.enumerated() where pixel == "1" {
+                box(x-14+j*4,102+i*4,4,4,i<3 ? 0xFFF4BB : 0xFFCD76)
+            }
+        }
+        // Свет из двери падает на порог и на подпись ярлыка.
+        box(x-66,130,132,116,0x452837)
+        box(x-64,132,128,114,0xC27753)
+        box(x-60,136,120,110,0xFFB55F)
+        glow(x,198,84,0xFFF1A9,1)
+        box(x-80,242,160,6,0x4A2D40)
+        box(x-64,242,128,4,0xFFD58D)
+        box(x-86,248,26,4,0x43354F,0.35)
+        box(x+60,248,26,4,0x43354F,0.35)
+        for i in 0..<12 {
+            box(x-60-i*2,246+i*4,120+i*4,4,0xFFDB94,Double(12-i)/16)
+        }
+    }
+    home(512)
     func paw(_ x:Int,_ y:Int,_ a:Double) {
         let rows = ["0010100","0010100","1000001","1001001","0011100","0111110","0110110"]
         for (j,row) in rows.enumerated() {
@@ -155,9 +200,9 @@ func draw(scale: Int) throws {
             box(400+i*4,202-i*3+dy,8,6,ink)
         }
     }
-    label("Сенека",52,39,.heavy,0xFFE6B7)
-    star(222,52,2,0xFAD59A);star(418,52,2,0xFAD59A)
-    label("Перетащи значок слева в «Программы»",96,16,.semibold,0xFAF8FF)
+    label("Сенека",46,39,.heavy,0xFFE6B7)
+    star(222,46,2,0xFAD59A);star(418,46,2,0xFAD59A)
+    label("Перетащи значок слева в «Программы»",84,15,.semibold,0xFAF8FF)
     label("«Кажется, я нашёл себе место»",330,14,.medium,0x3A4968)
     NSGraphicsContext.restoreGraphicsState()
     let path="bg"+(scale==2 ? "@2x" : "")+".png"
