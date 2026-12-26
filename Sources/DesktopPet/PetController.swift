@@ -34,6 +34,7 @@ final class PetController {
     var greetingTrill: any SoundPlaying = PetSound("trill1")
     var foodTrill: any SoundPlaying = PetSound("trill2")
     var chirp: any SoundPlaying = PetSound("chirp")
+    private var awaitingWake = false
     private var purrPending = false
     private(set) var soundEnabled: Bool
     private(set) var bowlSoundEnabled: Bool
@@ -450,6 +451,8 @@ final class PetController {
     }
 
     func systemWillSleep() {
+        // До засыпания Mac ещё может сработать таймер следующего кадра.
+        awaitingWake = true
         cancelSounds()
         journal?.interrupt("Mac засыпает", at: now().local)
         journal?.isPaused = true
@@ -459,8 +462,11 @@ final class PetController {
     func systemDidWake(clockChanged: Bool = false) {
         cancelSounds()
         endStroke()
-        // Время может смениться и до пробуждения. Тогда журнал молчит дальше.
-        if !clockChanged { journal?.isPaused = false }
+        // Перевод часов и смена пояса могут произойти ещё до пробуждения.
+        if !clockChanged {
+            awaitingWake = false
+            journal?.isPaused = false
+        }
         journal?.interrupt(clockChanged ? "Изменилось время" : "Mac проснулся", at: now().local)
         send(.systemWake)
     }
@@ -539,6 +545,7 @@ final class PetController {
             case .say(let text):
                 showSaying(text)
             case .voice(let voice):
+                guard !awaitingWake else { continue }
                 switch voice {
                 case .greeting: greetingTrill.play()
                 case .food: foodTrill.play()
@@ -607,6 +614,7 @@ final class PetController {
                     }
                     send(.animationFinished(animation))
                 }
+                guard !awaitingWake else { return }
                 if animation == .idleClip("bowlTap"), bowlSoundEnabled {
                     // Пока Сенека смотрит на хозяина, успеваем подготовить первый удар.
                     clink.prepare()

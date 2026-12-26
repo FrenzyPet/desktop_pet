@@ -149,6 +149,7 @@ func interruptedWakeUpKeepsPurrSilentUntilNextStroke(interruption: SoundInterrup
     for i in 31...120 { renderer.update(atTime: 1 + Double(i) / 60) }
     #expect(controller.currentBehavior().animation == .idleClip("purr"))
     #expect(purr.starts == 0)
+    if interruption == .sleep { controller.systemDidWake() }
     for i in 121...360 { renderer.update(atTime: 1 + Double(i) / 60) }
     try #require(controller.canPet)
     controller.strokePet()

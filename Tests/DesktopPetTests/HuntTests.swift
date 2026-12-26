@@ -33,6 +33,39 @@ func turningAtTheEdgeKeepsTheDartUntilThereIsRoom(left: Bool) throws {
 }
 
 @MainActor
+@Test func huntTimerCannotStartChirpingWhileMacFallsAsleep() throws {
+    _ = NSApplication.shared
+    let pet = try PetSprite()
+    let screen = CGRect(x: 0, y: 0, width: 800, height: 400)
+    var time = 0.0
+    let controller = PetController(
+        pet: pet, schedule: { _, _ in }, now: { .init(total: time, awake: time) })
+    let chirp = TestSound()
+    let trill = TestSound()
+    controller.chirp = chirp
+    controller.foodTrill = trill
+    controller.saveNow(trillsEnabled: true)
+    controller.place(in: screen)
+    controller.start(walkingTo: nil)
+    controller.moveCursor(at: CGPoint(x: 454, y: 64), in: screen)
+    time = 0.14
+    controller.moveCursor(at: CGPoint(x: 566, y: 64), in: screen)
+    try #require(controller.currentBehavior().animation == .idleClip("listen"))
+    pet.resumeTimedClip()
+    let timer = try #require(pet.pendingFrame)
+    controller.systemWillSleep()
+    time += 0.82
+    timer.perform()
+    timer.cancel()
+    #expect(controller.currentBehavior().animation == .idleClip("stalk"))
+    #expect(chirp.starts == 0)
+    controller.systemDidWake()
+    #expect(chirp.starts == 0)
+    controller.feed()
+    #expect(trill.starts == 1)
+}
+
+@MainActor
 @Test(arguments: [false, true], PetSize.allCases)
 func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool, size: PetSize) throws {
     _ = NSApplication.shared

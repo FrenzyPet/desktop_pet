@@ -22,6 +22,27 @@ import Testing
     try check(controller.chirp, "chirp.wav", during: "stalk", "stalkLoaf")
 }
 
+@MainActor
+@Test func clockChangeBeforeWakeKeepsSoundsMuted() throws {
+    _ = NSApplication.shared
+    let controller = PetController(pet: try PetSprite(), now: PetController.EventTime.noon)
+    let purr = TestSound()
+    let trill = TestSound()
+    controller.purr = purr
+    controller.foodTrill = trill
+    controller.saveNow(soundEnabled: true, trillsEnabled: true)
+    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
+    controller.start(walkingTo: nil)
+    controller.systemWillSleep()
+    controller.systemDidWake(clockChanged: true)
+    controller.strokePet()
+    #expect(controller.currentBehavior().animation == .idleClip("purr"))
+    controller.feed()
+    #expect(controller.currentBehavior().occupation == .meal)
+    controller.systemDidWake()
+    #expect(purr.starts == 0 && trill.starts == 0)
+}
+
 enum SoundInterruption: CaseIterable {
     case hide, sleep, wake, pickUp, mute, quiet, terminate
 }
