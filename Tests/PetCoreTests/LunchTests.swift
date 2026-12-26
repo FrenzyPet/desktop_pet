@@ -43,6 +43,20 @@ private struct LunchScene {
 
 private let hint = PetCommand.Animation.idleClip("bowlTap")
 
+@Test func trillWhenFoodArrivesDuringWalkWithoutChangingClip() {
+    var scene = LunchScene()
+    scene.pet.trillsEnabled = true
+    let start = scene.send(.start(walkingTo: nil))
+    #expect(start.contains(empty) && !start.contains(.voice(.food)))
+    scene.send(.animationFinished(stand))
+    var quiet = scene
+    quiet.pet.quietUntil = .distantFuture
+    #expect(quiet.send(.feed) == [full])
+    #expect(scene.send(.feed) == [full, .voice(.food)])
+    #expect(scene.send(.feed).isEmpty)
+    #expect(!scene.send(.frame(delta: 3)).contains(.voice(.food)))
+}
+
 @Test(arguments: [false, true])
 func meowReplacesOnlySomeTapsAndSharesTheirCooldown(enabled: Bool) throws {
     var scene = LunchScene(at: utc(13, 10), satiety: 0.1)

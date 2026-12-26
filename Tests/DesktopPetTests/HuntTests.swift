@@ -49,6 +49,9 @@ func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool, size: PetSize) thro
         pet: pet, schedule: { _, work in ticks.append(work) },
         now: { .init(total: time, awake: time) })
     scene.controller = controller
+    let chirp = TestSound()
+    controller.chirp = chirp
+    controller.saveNow(trillsEnabled: true)
     controller.place(in: scene.frame)
     controller.start(walkingTo: nil)
     let side: CGFloat = left ? -1.0 : 1.0
@@ -76,15 +79,18 @@ func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool, size: PetSize) thro
         }
     }
     let tip = CGPoint(x: left ? -14 : 19, y: 45)
+    #expect(chirp.starts == 0)
     #expect(pet.hits(tip))
     try playTimedClip(left ? "listenBack" : "listen")
     #expect(pet.hits(tip))
     try #require(animation == .idleClip("stalk"))
+    #expect(chirp.playing && chirp.starts == 1)
     for _ in 0..<180 {
         if animation == .idleClip("wiggle") { break }
         render()
     }
     try #require(animation == .idleClip("wiggle"))
+    #expect(!chirp.playing)
     func render() {
         time += 1.0 / 60
         renderer.update(atTime: time)
@@ -109,4 +115,5 @@ func cursorHuntRunsThroughTheRealClipsAndHitMask(left: Bool, size: PetSize) thro
     for _ in 0..<360 { render() }
     #expect(animation == .pose(.sit) && !controller.needsUpdate)
     #expect(ticks.last?.isCancelled == false)
+    #expect(chirp.starts == 1)
 }

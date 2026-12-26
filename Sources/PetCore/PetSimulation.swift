@@ -60,6 +60,10 @@ public enum PetCommand: Equatable, Sendable {
         }
     }
 
+    public enum Voice: Sendable {
+        case greeting, food, chirp
+    }
+
     public enum Tick: Equatable, Sendable {
         case frame
         case after(Double)
@@ -91,6 +95,7 @@ public enum PetCommand: Equatable, Sendable {
     case ball(Ball?)
     case say(String)
     case play(Animation)
+    case voice(Voice)
     case schedule(Tick)
 }
 
@@ -104,6 +109,7 @@ public struct PetSimulation {
     private var timeSincePet = 0.0
     private var lunchWait = 0.0
     package var meowEnabled: Bool
+    package var trillsEnabled: Bool
     package var quietUntil: Date?
     /// Сенека не ищет внимания, но живёт по распорядку и отвечает на уход.
     public var isQuiet: Bool { quietUntil.map { localTime.date < $0 } ?? false }
@@ -260,6 +266,7 @@ public struct PetSimulation {
     ) {
         self.sayings = Sayings(lines: sayings, frequency: saved?.sayingFrequency ?? .regular)
         meowEnabled = saved?.meowEnabled ?? false
+        trillsEnabled = saved?.trillsEnabled ?? false
         quietUntil = saved?.quietUntil
         motion = PetMotion(facesLeft: facesLeft)
         var cycle = saved?.sleep ?? SleepCycle()
@@ -536,6 +543,14 @@ public struct PetSimulation {
         let newStep =
             changed && wasStarted && motion.animation != .pose(.sit)
             && event != .resume && event != .systemWake
+        if trillsEnabled, !isQuiet, !isSuspended {
+            // Если Сенека уже идёт к миске, корм появляется без смены клипа.
+            if event == .feed, previousBowl?.isEmpty != false, motion.bowl?.isEmpty == false {
+                commands.append(.voice(.food))
+            } else if newStep, let voice = motion.voiceAtStepStart {
+                commands.append(.voice(voice))
+            }
+        }
         if newStep || event == .manualSaying, let moment = sayingMoment,
             let text = sayings.choose(
                 for: moment, mood: sleep.mood, hour: localTime.hour, manual: event == .manualSaying,

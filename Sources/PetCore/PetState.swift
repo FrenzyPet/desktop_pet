@@ -25,6 +25,7 @@ public struct PetState: Codable, Sendable {
     public let soundEnabled: Bool?
     public let bowlSoundEnabled: Bool?
     public let meowEnabled: Bool?
+    public let trillsEnabled: Bool?
     public let quietUntil: Date?
     public let journalEnabled: Bool?
     /// Экран, выбранный хозяином. Без выбора Сенека живёт на основном.
@@ -41,7 +42,7 @@ public struct PetState: Codable, Sendable {
     public init(
         sleep: SleepCycle, savedAt: Date, coat: String? = nil, eyes: String? = nil,
         petSize: PetSize = .regular, soundEnabled: Bool = false, bowlSoundEnabled: Bool = false,
-        meowEnabled: Bool = false, quietUntil: Date? = nil,
+        meowEnabled: Bool = false, trillsEnabled: Bool = false, quietUntil: Date? = nil,
         sayingFrequency: SayingFrequency = .regular, journalEnabled: Bool = false,
         display: String? = nil
     ) {
@@ -53,6 +54,7 @@ public struct PetState: Codable, Sendable {
         self.soundEnabled = soundEnabled
         self.bowlSoundEnabled = bowlSoundEnabled
         self.meowEnabled = meowEnabled
+        self.trillsEnabled = trillsEnabled
         self.quietUntil = quietUntil
         self.journalEnabled = journalEnabled
         self.display = display

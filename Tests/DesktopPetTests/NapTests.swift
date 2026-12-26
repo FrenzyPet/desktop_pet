@@ -118,8 +118,8 @@ import Testing
 }
 
 @MainActor
-@Test(arguments: [PurrInterruption.hide, .sleep, .wake, .mute])
-func interruptedWakeUpKeepsPurrSilentUntilNextStroke(interruption: PurrInterruption) throws {
+@Test(arguments: [SoundInterruption.hide, .sleep, .wake, .mute])
+func interruptedWakeUpKeepsPurrSilentUntilNextStroke(interruption: SoundInterruption) throws {
     _ = NSApplication.shared
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     let pet = try PetSprite()

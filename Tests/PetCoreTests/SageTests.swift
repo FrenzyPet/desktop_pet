@@ -170,6 +170,7 @@ func appSwitchRequiresAnAlertAndContentCat(needs: Needs) {
 
 @Test func greetingStopsBesideTheOriginalCursorThenStretchesAndBlinks() {
     var scene = Scene()
+    scene.pet.trillsEnabled = true
     scene.send(.idlePauseFinished, after: 600, idle: 600)
     scene.send(.animationFinished(scene.snapshot.animation))
     scene.send(.idlePauseFinished, after: 5, idle: 605)
@@ -185,11 +186,29 @@ func appSwitchRequiresAnAlertAndContentCat(needs: Needs) {
         scene.send(.frame(delta: 4), after: 4, cursor: 0).first
             == .position(x: 692, y: 20, facesLeft: false))
     let stretch = PetCommand.Animation.idleClip("stretch")
-    #expect(scene.send(.animationFinished(sit)).first == .play(stretch))
+    #expect(
+        scene.send(.animationFinished(sit)) == [
+            .play(stretch), .voice(.greeting), .schedule(.none),
+        ])
     #expect(scene.send(.animationFinished(stretch), after: 3).first == .play(blink))
     #expect(scene.send(.animationFinished(blink), after: 3).first == .play(.pose(.sit)))
     #expect(scene.send(.hover).isEmpty)
     #expect(scene.snapshot.occupation == .idle)
+}
+
+@Test func greetingTrillBelongsOnlyToTheWelcomeStretch() {
+    var scene = Scene()
+    scene.pet.trillsEnabled = true
+    var casual = scene
+    let stretch = PetCommand.Animation.idleClip("stretch")
+    let habit = casual.send(.manualActivity(.habit(.stretch)))
+    #expect(habit.contains(.play(stretch)) && !habit.contains(.voice(.greeting)))
+    scene.send(.idlePauseFinished, after: 600, idle: 600)
+    scene.send(.animationFinished(scene.snapshot.animation))
+    let nearby = scene.send(.idlePauseFinished, after: 5, cursor: 596)
+    #expect(nearby.contains(.play(stretch)) && nearby.contains(.voice(.greeting)))
+    #expect(scene.send(.status).isEmpty)
+    #expect(!scene.send(.animationFinished(stretch)).contains(.voice(.greeting)))
 }
 
 @Test(arguments: [0, 119.9, 120, 599.9, -1, Double.infinity, .nan])

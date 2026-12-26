@@ -118,6 +118,7 @@ func approachingCursorCancelsFlightButKeepsThePauseAndWash(side: Double) throws 
 
 @Test func loafHuntYieldsToPettingAndFood() throws {
     var scene = HuntScene()
+    scene.pet.trillsEnabled = true
     scene.send(.manualActivity(.settle))
     scene.send(.animationFinished(.transition(from: .sit, to: .walk)))
     scene.send(.frame(delta: 30))
@@ -128,11 +129,34 @@ func approachingCursorCancelsFlightButKeepsThePauseAndWash(side: Double) throws 
     if !scene.send(.cursorDart(x: 50)).contains(.play(stalk)) {
         try #require(scene.send(.cursorDart(x: 950)).contains(.play(stalk)))
     }
+    var hunting = scene
+    #expect(hunting.send(.animationFinished(stalk)).contains(.voice(.chirp)))
     for event in [WorldEvent.feed, .pet] {
         var interrupted = scene
         #expect(interrupted.send(event).contains(.play(.transition(from: .loaf, to: .sit))))
         #expect(interrupted.send(.animationFinished(stalk)).isEmpty)
         #expect(interrupted.behavior.occupation == (event == .feed ? .meal : .petting))
+    }
+}
+
+@Test func oneChirpPerHuntWithTwoMinutesBetweenAttempts() {
+    var scene = HuntScene()
+    scene.pet.trillsEnabled = true
+    for attempt in 0..<3 {
+        let dart = WorldEvent.cursorDart(x: 650)
+        if attempt > 0 { #expect(scene.send(dart, after: 119).isEmpty) }
+        let listen = PetCommand.Animation.idleClip("listen")
+        #expect(scene.send(dart, after: 1) == [.play(listen), .schedule(.none)])
+        var quiet = scene
+        quiet.pet.quietUntil = .distantFuture
+        #expect(!quiet.send(.animationFinished(listen)).contains(.voice(.chirp)))
+        #expect(
+            scene.send(.animationFinished(listen)) == [
+                .play(.idleClip("stalk")), .voice(.chirp), .schedule(.none),
+            ])
+        #expect(scene.send(.animationFinished(listen)).isEmpty)
+        scene.send(.pet)
+        scene.send(.animationFinished(.idleClip("purr")))
     }
 }
 
