@@ -188,6 +188,7 @@ struct SettingsView: View {
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // Одной строкой, чтобы окно помещалось по высоте на экране 1440×900.
                 HStack {
