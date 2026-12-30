@@ -1117,6 +1117,15 @@ struct PetMotion {
 }
 
 extension PetMotion {
+    /// Так же потягивается по утрам и среди дня, но здоровается только при встрече.
+    var voiceAtStepStart: PetCommand.Voice? {
+        switch step {
+        case .habit(.stretch) where occupation == .sage: .greeting
+        case .hunt(.stalk), .hunt(.stalkLoaf): .chirp
+        default: nil
+        }
+    }
+
     /// Реплика привязана к конкретному шагу. Во время прыжка, переноски мяча,
     /// молчаливой просьбы и самого сна Сенека ничего не говорит.
     var sayingMoment: Sayings.Moment? {

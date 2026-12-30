@@ -148,6 +148,9 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
         now: { .init(total: time, awake: time) })
     let meow = TestSound()
     let clink = TestSound()
+    let trill = TestSound()
+    controller.foodTrill = trill
+    controller.saveNow(trillsEnabled: true)
     controller.meow = meow
     controller.clink = clink
     controller.userIdle = { 1 }
@@ -174,7 +177,9 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
                 controller.saveNow(meowEnabled: false)
                 controller.saveNow(meowEnabled: true)
             case .quiet: controller.setQuiet(.hour)
-            case .feed: controller.feed()
+            case .feed:
+                controller.feed()
+                #expect(!meow.playing && trill.playing)
             case .hide:
                 controller.suspend()
                 #expect(!meow.playing)
@@ -197,6 +202,7 @@ func meowCanBeInterruptedBeforeAndDuringSound(scenario: MeowScenario, started: B
     }
     #expect(meow.starts == (started || scenario == .complete ? 1 : 0))
     #expect(!meow.playing && clink.starts == 0)
+    #expect(trill.starts == (scenario == .feed ? 1 : 0))
 }
 
 @MainActor
@@ -245,6 +251,9 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let scene = overlay.scene
     let pet = scene.pet
     let controller = try #require(scene.controller)
+    let trill = TestSound()
+    controller.foodTrill = trill
+    controller.saveNow(trillsEnabled: true)
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     scene.size = CGSize(width: 480, height: 140)
     renderer.scene = scene
@@ -263,10 +272,12 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let empty = try #require(waiting.texture)
     let position = waiting.position
     #expect(waiting !== pet && controller.currentBehavior().occupation == .lunch)
+    #expect(trill.starts == 0)
     menu.performActionForItem(at: menu.index(of: item))
     menu.update()
     #expect(!item.isEnabled)
     controller.feed()
+    #expect(trill.playing && trill.starts == 1)
     try #require(scene.children.count == 2)
     let bowl = try #require(scene.children.last as? SKSpriteNode)
     let full = try #require(bowl.texture)
@@ -290,6 +301,7 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
         }
     }
     #expect(bites == 2)
+    #expect(!trill.playing && trill.starts == 1)
     #expect(bowl.parent == nil)
     #expect(pet.tail == .raised && pet.texture !== hungry)
     #expect(!pet.hasActions() && !controller.needsUpdate)
@@ -310,6 +322,9 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let overlay = try Overlay(now: PetController.EventTime.noon)
     let scene = overlay.scene
     let controller = try #require(scene.controller)
+    let trill = TestSound()
+    controller.foodTrill = trill
+    controller.saveNow(trillsEnabled: true)
     let renderer = SKRenderer(device: try #require(MTLCreateSystemDefaultDevice()))
     scene.size = CGSize(width: 128, height: 140)
     renderer.scene = scene
@@ -319,7 +334,9 @@ func feedingFromMenuWalksToOneBowlEatsAndReturnsToRest(left: Bool) throws {
     let bowl = try #require(scene.children.last as? SKSpriteNode)
     #expect(bowl !== scene.pet && scene.frame.contains(bowl.frame))
     #expect(bowl.hasActions())
+    #expect(trill.playing)
     controller.pickUp(at: scene.pet.position)
+    #expect(!trill.playing)
     #expect(bowl.parent == nil && !bowl.hasActions())
     for tick in 0...240 { renderer.update(atTime: 1 + Double(tick) / 60) }
     #expect(!controller.canFeed)

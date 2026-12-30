@@ -16,6 +16,7 @@ final class AppearancePreview {
     var soundEnabled: Bool
     var bowlSoundEnabled: Bool
     var meowEnabled: Bool
+    var trillsEnabled: Bool
     var sayingFrequency: SayingFrequency
     /// nil — экран в этом окне не меняли.
     var display: String?
@@ -28,12 +29,13 @@ final class AppearancePreview {
 
     init(
         pet: PetSprite, dayShift: DayShift, soundEnabled: Bool, bowlSoundEnabled: Bool,
-        meowEnabled: Bool, sayingFrequency: SayingFrequency
+        meowEnabled: Bool, trillsEnabled: Bool, sayingFrequency: SayingFrequency
     ) {
         self.dayShift = dayShift
         self.soundEnabled = soundEnabled
         self.bowlSoundEnabled = bowlSoundEnabled
         self.meowEnabled = meowEnabled
+        self.trillsEnabled = trillsEnabled
         self.sayingFrequency = sayingFrequency
         self.pet = pet
         size = pet.petSize
@@ -174,15 +176,19 @@ struct SettingsView: View {
                 daySchedule
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Звуки").font(.headline)
-                    HStack {
-                        Toggle("Мурчание", isOn: $preview.soundEnabled)
-                        Spacer()
-                        Toggle("Звон миски", isOn: $preview.bowlSoundEnabled)
-                        Spacer()
-                        Toggle("Мяуканье", isOn: $preview.meowEnabled)
+                    Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 6) {
+                        GridRow {
+                            Toggle("Мурчание", isOn: $preview.soundEnabled)
+                            Toggle("Звон миски", isOn: $preview.bowlSoundEnabled)
+                        }
+                        GridRow {
+                            Toggle("Мяуканье", isOn: $preview.meowEnabled)
+                            Toggle("Трели и чириканье", isOn: $preview.trillsEnabled)
+                        }
                     }
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // Одной строкой, чтобы окно помещалось по высоте на экране 1440×900.
                 HStack {

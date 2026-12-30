@@ -35,3 +35,18 @@
 тишина по краям. Все три приведены к одной громкости, такой же тихой, как у прежней записи.
 Формат — моно, PCM 16 бит, 22 050 Гц, 0,6, 0,5 и 0,85 с. Рот в клипе `bowlMeow`
 открыт 0,96 с, поэтому каждая запись успевает закончиться.
+
+## trill1.wav, trill2.wav, chirp.wav
+
+Две трели и двойное чириканье. Все три записи с Freesound под лицензией
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Время отсчитано от начала MP3 в [Assets/Sounds](../../../Assets/Sounds/README.md).
+
+| Файл | Автор и источник | Фрагмент | Длительность |
+|---|---|---|---|
+| `trill1.wav` | dreamstobecome, [catpurrchirp](https://freesound.org/people/dreamstobecome/sounds/535318/) | 10,54–11,31 с | 0,835 с |
+| `trill2.wav` | jsbarrett, [Cat trilling](https://freesound.org/people/jsbarrett/sounds/200336/) | 6,01–6,73 с | 0,785 с |
+| `chirp.wav` | Keskaowl, [Autumn_Mehs1](https://freesound.org/people/Keskaowl/sounds/646955/) | 0–0,79 с | 0,855 с |
+
+Убрали низкочастотный шум, сгладили начало и конец. Громкость привели к уровню
+мяуканья (−30 LUFS). Высоту и скорость не меняли. Формат — моно, PCM 16 бит, 22 050 Гц.

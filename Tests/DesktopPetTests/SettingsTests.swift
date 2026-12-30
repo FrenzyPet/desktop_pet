@@ -526,27 +526,35 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
     #expect(!settings.preview.soundEnabled)
     #expect(!settings.preview.bowlSoundEnabled)
     #expect(!settings.preview.meowEnabled)
+    #expect(!settings.preview.trillsEnabled)
     settings.preview.soundEnabled = true
     settings.preview.bowlSoundEnabled = true
     settings.preview.meowEnabled = true
+    settings.preview.trillsEnabled = true
     controller.saveNow()
     settings.cancel()
     #expect(!controller.soundEnabled)
     #expect(!controller.bowlSoundEnabled)
     #expect(!controller.simulation.meowEnabled)
+    #expect(!controller.simulation.trillsEnabled)
+    #expect(try store.load()?.trillsEnabled == false)
     #expect(try store.load()?.meowEnabled == false)
     #expect(try store.load()?.bowlSoundEnabled == false)
     #expect(try store.load()?.soundEnabled == false)
 
     let reopened = try openSettings(overlay).rootView
     reopened.preview.soundEnabled = true
+    reopened.preview.trillsEnabled = true
     reopened.apply()
     #expect(controller.soundEnabled)
+    #expect(controller.simulation.trillsEnabled)
     let restored = try Overlay(store: store, now: { noon })
     let afterRestart = try openSettings(restored).rootView
     #expect(afterRestart.preview.soundEnabled)
+    #expect(afterRestart.preview.trillsEnabled)
     #expect(!afterRestart.preview.bowlSoundEnabled)
     afterRestart.preview.soundEnabled = false
+    afterRestart.preview.trillsEnabled = false
     afterRestart.preview.bowlSoundEnabled = true
     afterRestart.apply()
     #expect(try store.load()?.soundEnabled == false)
@@ -555,6 +563,7 @@ func resizingAtTheEdgeKeepsPawsClicksAndSpeechOnScreen(left: Bool) throws {
     #expect(bowlOnly.scene.controller?.soundEnabled == false)
     let sounds = try openSettings(bowlOnly).rootView
     #expect(!sounds.preview.meowEnabled)
+    #expect(!sounds.preview.trillsEnabled)
     sounds.preview.bowlSoundEnabled = false
     sounds.preview.meowEnabled = true
     sounds.apply()

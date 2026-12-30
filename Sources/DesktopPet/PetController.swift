@@ -31,6 +31,10 @@ final class PetController {
     var purr: any SoundPlaying = PetSound("purr")
     var clink: any SoundPlaying = PetSound("clink")
     var meow: any SoundPlaying = PetSound("meow1", "meow2", "meow3")
+    var greetingTrill: any SoundPlaying = PetSound("trill1")
+    var foodTrill: any SoundPlaying = PetSound("trill2")
+    var chirp: any SoundPlaying = PetSound("chirp")
+    private var awaitingWake = false
     private var purrPending = false
     private(set) var soundEnabled: Bool
     private(set) var bowlSoundEnabled: Bool
@@ -171,7 +175,8 @@ final class PetController {
 
     func saveNow(
         dayShift: DayShift? = nil, soundEnabled: Bool? = nil, bowlSoundEnabled: Bool? = nil,
-        meowEnabled: Bool? = nil, sayingFrequency: SayingFrequency? = nil, display: String? = nil
+        meowEnabled: Bool? = nil, trillsEnabled: Bool? = nil,
+        sayingFrequency: SayingFrequency? = nil, display: String? = nil
     ) {
         if let display { self.display = display }
         if let sayingFrequency {
@@ -181,6 +186,10 @@ final class PetController {
         if let meowEnabled {
             simulation.meowEnabled = meowEnabled
             if !meowEnabled { cancelMeow() }
+        }
+        if let trillsEnabled {
+            simulation.trillsEnabled = trillsEnabled
+            if !trillsEnabled { cancelTrills() }
         }
         if let bowlSoundEnabled {
             self.bowlSoundEnabled = bowlSoundEnabled
@@ -229,6 +238,7 @@ final class PetController {
             sleep: simulation.sleep, savedAt: simulation.localTime.date, coat: pet.coat,
             eyes: pet.eyes, petSize: pet.petSize, soundEnabled: soundEnabled,
             bowlSoundEnabled: bowlSoundEnabled, meowEnabled: simulation.meowEnabled,
+            trillsEnabled: simulation.trillsEnabled,
             quietUntil: simulation.quietUntil, sayingFrequency: simulation.sayingFrequency,
             journalEnabled: journalEnabled, display: display)
     }
@@ -308,6 +318,13 @@ final class PetController {
         cancelBowlSound()
         cancelMeow()
         cancelPurr()
+        cancelTrills()
+    }
+
+    private func cancelTrills() {
+        greetingTrill.stop()
+        foodTrill.stop()
+        chirp.stop()
     }
 
     private func cancelMeow() {
@@ -434,6 +451,8 @@ final class PetController {
     }
 
     func systemWillSleep() {
+        // До засыпания Mac ещё может сработать таймер следующего кадра.
+        awaitingWake = true
         cancelSounds()
         journal?.interrupt("Mac засыпает", at: now().local)
         journal?.isPaused = true
@@ -443,8 +462,11 @@ final class PetController {
     func systemDidWake(clockChanged: Bool = false) {
         cancelSounds()
         endStroke()
-        // Время может смениться и до пробуждения. Тогда журнал молчит дальше.
-        if !clockChanged { journal?.isPaused = false }
+        // Перевод часов и смена пояса могут произойти ещё до пробуждения.
+        if !clockChanged {
+            awaitingWake = false
+            journal?.isPaused = false
+        }
         journal?.interrupt(clockChanged ? "Изменилось время" : "Mac проснулся", at: now().local)
         send(.systemWake)
     }
@@ -511,6 +533,7 @@ final class PetController {
             case .bowl(let placement):
                 (pet.scene as? OverlayScene)?.requestFrame()
                 guard let placement, let bowl else {
+                    foodTrill.stop()
                     bowl?.remove()
                     continue
                 }
@@ -521,6 +544,13 @@ final class PetController {
                 if bowl.node.parent == nil { pet.scene?.addChild(bowl.node) }
             case .say(let text):
                 showSaying(text)
+            case .voice(let voice):
+                guard !awaitingWake else { continue }
+                switch voice {
+                case .greeting: greetingTrill.play()
+                case .food: foodTrill.play()
+                case .chirp: chirp.play()
+                }
             case .play(let animation):
                 if animation.hidesSaying { dismissSaying() }
                 behaviorChanged = true
@@ -545,7 +575,9 @@ final class PetController {
     }
 
     private func play(_ animation: PetCommand.Animation) {
-        // Звук относится к конкретному показу клипа. После паузы его не повторяем.
+        // Трель при виде еды связана с миской и может закончиться уже на ходу.
+        greetingTrill.stop()
+        chirp.stop()
         purr.stop()
         cancelBowlSound()
         cancelMeow()
@@ -582,6 +614,7 @@ final class PetController {
                     }
                     send(.animationFinished(animation))
                 }
+                guard !awaitingWake else { return }
                 if animation == .idleClip("bowlTap"), bowlSoundEnabled {
                     // Пока Сенека смотрит на хозяина, успеваем подготовить первый удар.
                     clink.prepare()

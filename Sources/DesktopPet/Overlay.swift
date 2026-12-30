@@ -202,6 +202,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             soundEnabled: scene.controller?.soundEnabled ?? false,
             bowlSoundEnabled: scene.controller?.bowlSoundEnabled ?? false,
             meowEnabled: scene.controller?.simulation.meowEnabled ?? false,
+            trillsEnabled: scene.controller?.simulation.trillsEnabled ?? false,
             sayingFrequency: scene.controller?.simulation.sayingFrequency ?? .regular)
         let login = loginItem.map { LoginPreference(item: $0) }
         let welcome = firstLaunch != nil
@@ -241,6 +242,7 @@ final class Overlay: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMe
             scene.controller?.saveNow(
                 dayShift: preview.dayShift, soundEnabled: preview.soundEnabled,
                 bowlSoundEnabled: preview.bowlSoundEnabled, meowEnabled: preview.meowEnabled,
+                trillsEnabled: preview.trillsEnabled,
                 sayingFrequency: preview.sayingFrequency, display: display)
             if display != nil { placeOverlay() }
             if let host = statusPopover.contentViewController as? NSHostingController<StatusView> {

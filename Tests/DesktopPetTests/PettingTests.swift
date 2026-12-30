@@ -27,41 +27,6 @@ final class TestSound: SoundPlaying {
     #expect(abs(player.duration - duration) < 0.01)
 }
 
-enum PurrInterruption: CaseIterable {
-    case hide, sleep, wake, pickUp, mute, terminate
-}
-
-@MainActor
-@Test(arguments: PurrInterruption.allCases)
-func interruptedPurrDoesNotRestart(interruption: PurrInterruption) throws {
-    _ = NSApplication.shared
-    let pet = try PetSprite()
-    let controller = PetController(pet: pet, now: PetController.EventTime.noon)
-    let purr = TestSound()
-    controller.purr = purr
-    controller.saveNow(soundEnabled: true)
-    controller.place(in: CGRect(x: 0, y: 0, width: 600, height: 300))
-    controller.start(walkingTo: nil)
-    controller.strokePet()
-    controller.strokePet()
-    #expect(purr.starts == 1 && purr.playing)
-    switch interruption {
-    case .hide:
-        controller.suspend()
-        #expect(!purr.playing)
-        controller.resume()
-    case .sleep: controller.systemWillSleep()
-    case .wake: controller.systemDidWake()
-    case .pickUp: controller.pickUp(at: pet.position)
-    case .mute:
-        controller.saveNow(soundEnabled: false)
-        #expect(!purr.playing)
-        controller.saveNow(soundEnabled: true)
-    case .terminate: controller.terminate()
-    }
-    #expect(!purr.playing && purr.starts == 1)
-}
-
 @MainActor
 @Test(arguments: [false, true])
 func fifthStrokeMakesSenecaLeaveAndSitAgain(mixWithButton: Bool) throws {

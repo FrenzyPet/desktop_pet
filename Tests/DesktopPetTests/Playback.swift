@@ -127,7 +127,7 @@ struct Playback {
             case .position(let x, _, let facesLeft):
                 petX = x
                 self.facesLeft = facesLeft
-            case .bowl: break
+            case .bowl, .voice: break
             case .say: sayings += 1
             case .ball(let action): apply(action)
             case .play(let animation):
